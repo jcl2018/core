@@ -97,3 +97,14 @@
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
 - **Proposed deletions:** Three candidates, all rules in the files that no step used, and Charlie kept all three. (1) The step 6 rules for a product that runs and sends. (2) "Asks on a card" at step 1. (3) "says why each question is asked" in the section "What a card is".
+
+## Step 10. Ship
+
+- **Who:** Claude
+- **In short:** Skipped: the loop had no ship step at the time of this run
+- **What happened:** Skipped because the loop had no ship step at the time of this run. Nobody skipped it: this section was added later so that every report has ten sections.
+- **Evidence:** None.
+- **What changed:** Nothing.
+- **Problems and fixes:** None.
+- **Still open:** Nothing.
+- **Pull request:** None.

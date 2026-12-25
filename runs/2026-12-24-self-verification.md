@@ -114,3 +114,14 @@
 - **Still open:** Nothing.
 - **Proposed deletions:** None. `python breaks.py` lists no check that catches no break and none that only repeats another.
 - **Breaks caught:** No cuts. 67 of 68 before and after.
+
+## Step 10. Ship
+
+- **Who:** Claude
+- **In short:** Skipped: the loop had no ship step at the time of this run
+- **What happened:** Skipped because the loop had no ship step at the time of this run. Nobody skipped it: this section was added later so that every report has ten sections.
+- **Evidence:** None.
+- **What changed:** Nothing.
+- **Problems and fixes:** None.
+- **Still open:** Nothing.
+- **Pull request:** None.

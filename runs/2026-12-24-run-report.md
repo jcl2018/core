@@ -100,3 +100,14 @@ Pass 1 was built on this wording. Promise 1: "`PRINCIPLES.md` says Claude writes
 - **Problems and fixes:** None.
 - **Still open:** Charlie's answer on each of the three proposed deletions.
 - **Proposed deletions:** Three candidates, all of the kind "a rule in the files that no step used". Claude recommends keeping all three. (1) The step 6 rules for a product that runs: "runs the product for real", "the run checks its own output before sending", and "a failed run names the step inside the product that failed, and the reason". Nothing built so far runs or sends. Keep, because the first product that runs needs them. (2) "Asks on a card" at step 1. Charlie stated both goals unprompted. Keep, because Charlie asked for cards at his steps and a vague goal will need one. (3) "says why each question is asked" in the section "What a card is". Two of Claude's cards in this run left the reason out. Keep, and Claude puts the reason back. Nothing qualifies under the other three kinds: each of the 13 checks proves a promise, no code is unused, and no question got a bare yes more than once; the bare-yes answers are listed under step 3. One thing sits outside the four kinds: Claude asked "Can you picture the result of every line?" in both runs and Charlie never answered it. It is in no file, so there is nothing to delete, and Claude will stop asking it unless Charlie objects.
+
+## Step 10. Ship
+
+- **Who:** Claude
+- **In short:** Skipped: the loop had no ship step at the time of this run
+- **What happened:** Skipped because the loop had no ship step at the time of this run. Nobody skipped it: this section was added later so that every report has ten sections.
+- **Evidence:** None.
+- **What changed:** Nothing.
+- **Problems and fixes:** None.
+- **Still open:** Nothing.
+- **Pull request:** None.

@@ -112,3 +112,14 @@
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
 - **Proposed deletions:** None. The old four-line printout was replaced during the build, which Charlie's yes on the promises covered. Each of the 22 checks proves a promise, no code is unused, and the three unused rules Charlie chose to keep in the run before are not asked again.
+
+## Step 10. Ship
+
+- **Who:** Claude
+- **In short:** Skipped: the loop had no ship step at the time of this run
+- **What happened:** Skipped because the loop had no ship step at the time of this run. Nobody skipped it: this section was added later so that every report has ten sections.
+- **Evidence:** None.
+- **What changed:** Nothing.
+- **Problems and fixes:** None.
+- **Still open:** Nothing.
+- **Pull request:** None.
