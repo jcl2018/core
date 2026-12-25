@@ -4,13 +4,13 @@
 
 - **Goal:** "we can potentially be able to do multiple rounds concurrently, right? ... We still use one artifact, but we can switch between each rounds. ... I want it to be more like actual round report. You want the timestamp, starting timestamp, the progress bar to make it more delicate control, and the ETA, things like that. So it can be part of the round log, so we can learn from this behavior later."
 - **Result:** Charlie called the build right with his "Yes". 45 of 45 promises pass; promise 6 of the run is met for new runs and partly met for the two that began before the script. Claude is shipping it.
-- **Files and lines:** `test.py` 1917, `breaks.py` 640, `page.py` 883, `run.py` 218, `PRINCIPLES.md` 210, `TESTS.md` 67, `CLAUDE.md` 15, `GAPS.md` 130, `TESTED.md` 106. Against `main`: `run.py`, this report and two logs of times are new.
+- **Files and lines:** `test.py` 1917, `breaks.py` 640, `page.py` 883, `run.py` 218, `PRINCIPLES.md` 210, `TESTS.md` 67, `CLAUDE.md` 15, `GAPS.md` 130, `TESTED.md` 114. Against `main`: `run.py`, this report and two logs of times are new.
 - **Needs Charlie:** Nothing. Unchecked: whether each message and each "yes" is about the right run rests on Claude.
 - **Now at:** Step 10. Ship
 - **Ways back taken:** None
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Read again after the last fix
-- **Skill questions:** `/build-check` asked nothing. `/review` leaves it to Claude whether an outside second model also reads the change. Claude chose no, because that is an outside service that costs money.
+- **Skill questions:** `/build-check` asked nothing. `/review` leaves it to Claude whether an outside second model also reads the change. Claude chose no, because that is an outside service that costs money. `/gstack-ship` rated 65 of 104 paths as well covered, and that leaves it to Claude whether to write tests now or ship. Claude chose to ship, because Charlie had said that findings go to another run. Its gate led to one question to Charlie, told under step 10.
 
 ## The promises of this run
 
@@ -65,7 +65,7 @@
 - **Who:** Claude
 - **In short:** 6 promises drafted; 2 change earlier promises; 4 are new; drawn as when, must and never
 - **What happened:** Claude read the rules, the page and the merge, which are all written for one run at a time, and drafted six promises. Two change promises on the page. Four are new: which run a message is about, how runs stay apart, the status at the top, and the log of times. Claude also measured the last run from the times in the chat: 85 minutes from "Go" to the merge, of which 7 were spent waiting for Charlie.
-- **Evidence:** The table below. The columns Script and Checker are filled in at steps 5 and 6. The chat of 2026-12-25: "Go" at 09:07, the merge at 10:32, and answers that took 4.9 and 1.8 minutes.
+- **Evidence:** The table below. The columns Script and Checker are filled in at steps 5 and 6. The chat of 2026-12-25: "Go" at 09:07, the merge at 10:32, and answers that took about 5 and 2 minutes.
 - **What changed:** This report. No rule, test or code yet.
 - **Problems and fixes:** The first principle says that one session does all the writing. Two runs that build at the same time need a builder each, so this went to Charlie as a decision. `python test.py` shows 40 of 41 promises at this stop: the check on Charlie's words asks for his yes at step 3, and there is none yet.
 - **Still open:** Charlie's yes at step 3.
@@ -107,7 +107,7 @@
 - **Evidence:** `python test.py`: 45 of 45 promises pass. The planted faults: 209 of 210 caught; the one miss is known from an earlier run. `/build-check`: the test command passes. Its second check stays open, so it does not say ready: it finds no test for `run.py` and the logs, because it does not know `test.py` as a test file by its name.
 - **What changed:** `run.py` is new. `page.py`, `PRINCIPLES.md`, `CLAUDE.md`, `TESTS.md`, `runs/TEMPLATE.md`, `test.py` and `breaks.py` changed. The times of the last run and the first steps of this one were read from the record of the chat, and the log says so.
 - **Problems and fixes:** A look at the page at phone width found two old runs that were stopped at step 6 shown as open, and a finished run called a new run: both became failing checks first, then were fixed. A quick first part made the estimate far too short: also a failing check first. A planted fault showed that no check noticed a new run taking the folder of a run that is not merged: the check now does.
-- **Still open:** `.gstack/pregate.json` now says that the test command covers `run.py` and the logs, as it already said for the other three scripts. gstack reads that line only from `main`, so it counts from the next run on.
+- **Still open:** `.gstack/pregate.json` now says that the test command covers `run.py` and the logs, as it already said for the other three scripts. gstack reads that line only from `main`; how it got there during this run is told under step 10.
 
 ## Step 6. Evidence
 
@@ -142,22 +142,22 @@
 ## Step 9. Clean-up
 
 - **Who:** Charlie approves the cuts at step 7; Claude deletes what he approved, brings this report up to date and commits the run on its branch
-- **In short:** no cuts proposed, nothing deleted; the run is committed on its branch
-- **What happened:** Claude had proposed no cut, so nothing was deleted. Claude brought this report up to date and committed the run on its branch.
+- **In short:** one cut asked about and kept, nothing deleted; the run is committed on its branch
+- **What happened:** One thing could be cut: the command that stops a run, which no promise asked for. Claude recommended to keep it and Charlie's "Yes" kept it, so nothing was deleted. Claude brought this report up to date and committed the run on its branch.
 - **Evidence:** `git log` on the branch `run/2026-12-25-runs-side-by-side`.
 - **What changed:** This report.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
-- **Proposed deletions:** None.
+- **Proposed deletions:** The command that stops a run: "keep" recommended, kept by Charlie. No check is proposed: the tests grew more than what they test, 479 lines against 436, and the break script finds no check that catches no break and none that only repeats another, so no merge is possible without losing a catch.
 - **Breaks caught:** No cuts.
 
 ## Step 10. Ship
 
 - **Who:** Claude, after Charlie's "right" at step 7
 - **In short:** waited once for Charlie: gstack's gate did not know the new files; seven faults go to the next run
-- **What happened:** Waiting for `/gstack-ship` to finish. Its gate first refused, before anything was pushed: it did not know `run.py` and the logs of times. Claude had seen the same open check at `/build-check` and did not tell Charlie at step 7. Charlie answered "Yes" to adding them. The settings went into `main` as a pull request of their own, this branch took in the new `main`, and every check and every planted fault ran again. Charlie called the stop a bug: "whenever you find something that needs to be, like I cannot stop on this part, plan it as another run". Then he said "merge it and start the new run". The reader of the tests found six small faults in the scripts. By Charlie's word they are not fixed here and were not put to him one by one: they are on the list of gaps as to be fixed, together with the bug of the gate, and are the start of the next run.
+- **What happened:** Waiting for `/gstack-ship` to finish. Its gate first refused, before anything was pushed: it did not know `run.py` and the logs of times. Claude had seen the same open check at `/build-check` and did not tell Charlie at step 7. Charlie answered "Yes" to adding them. The settings went into `main` as a pull request of their own, this branch took in the new `main`, every check and every planted fault ran again, and the checker with the clean context read what had come in. Charlie called the stop a bug: "whenever you find something that needs to be, like I cannot stop on this part, plan it as another run". Then he said "merge it and start the new run". The reader of the tests found six small faults in the scripts. By Charlie's word they are not fixed here and were not put to him one by one: they are on the list of gaps as to be fixed, together with the bug of the gate, and are the start of the next run.
 - **Evidence:** gstack: "PREGATE: fail", "1 stray file(s): run.py", "3 touched file(s) with no test lane"; after the settings "PREGATE: warn", "LANE: test pass". The settings: https://github.com/jcl2018/core/pull/4. The reader of the tests: 78 of 104 paths covered, 65 of them well. `python test.py`: "45 of 45 promises pass". Planted faults: 232 of 233 caught.
 - **What changed:** `GAPS.md`: seven faults to be fixed (rows 116 to 122) and two weak checks (rows 123 and 124), so 63 weak checks are open and not the 61 Charlie was shown at step 7. `TESTED.md` and this report. `.gstack/pregate.json` came in with `main`.
-- **Problems and fixes:** The gate of gstack, as told above. The reader of the tests proposed five tests; Claude wrote none, because the test cases are Charlie's. They are in the pull request.
+- **Problems and fixes:** The gate of gstack, as told above. The reader of the tests proposed five tests; Claude wrote none, because by Charlie's word they belong to the next run. They are in the pull request. The reader of the documentation found five places in this report and its record that were wrong or missing; they are corrected. A first try at the last run of the planted faults broke off on a mistyped command of Claude and was done again.
 - **Still open:** Nothing.
 - **Pull request:** None yet.
