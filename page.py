@@ -3,7 +3,7 @@
     python page.py runs/2026-12-24-some-goal.md
 
 writes pages/2026-12-24-some-goal.html. The page is the flowchart Charlie reads:
-the nine steps in two lanes, what happened at each step of this run, the ways
+the ten steps in two lanes, what happened at each step of this run, the ways
 back that were taken, and the decisions that wait for him.
 """
 import html
@@ -23,6 +23,7 @@ STEPS = [
     (7, "Real run", "Charlie", 1, 4),
     (8, "Correction", "Charlie", 1, 5),
     (9, "Clean-up", "Claude", 2, 5),
+    (10, "Ship", "Claude", 2, 6),
 ]
 BACKS = [
     ("3-2", "no", "Charlie says no: Claude rewrites, back to 2"),
@@ -30,7 +31,7 @@ BACKS = [
     ("8-2", "want", "the want is new: back to 2"),
 ]
 OUTSIDE_QUOTES = r'(?=(?:[^"]*"[^"]*")*[^"]*$)'  # split only where no quote of Charlie's is open
-FINISHED = 10
+FINISHED = 11
 STATES = {"done": "Done", "current": "You are here", "earlier": "Done in an earlier pass", "skipped": "Skipped", "todo": "Not started"}
 
 
@@ -97,12 +98,40 @@ def promises(step_two):
     return f'<h4>The promises now, with the script result</h4><ol class="promises">{items}</ol>'
 
 
+def bullets(text, heading):
+    return [line[2:] for line in section(text, heading).splitlines() if line.startswith("- ") and line != "- None"]
+
+
 def tested_part(tested):
-    """The part "What is tested": three numbers, the table of promises and checks, and the checks to cut or merge."""
+    """The part "What is tested": one verdict line, the exceptions and the growth of the tests, then the full table folded shut."""
     esc = html.escape
     rows = [row for row in decisions(tested) if len(row) == 9][1:]
     if not rows:
         return '<p class="quiet">Not measured yet. `python breaks.py` writes the table this part is built from.</p>'
+    must = [found.groups() for found in (re.match(r"(.*): (covered|not covered.*)$", item) for item in bullets(tested, "Must never break")) if found]
+    sizes = [int(found.group(1)) if (found := re.search(r"(-?\d+) lines", field(tested, label))) else None
+             for label in ("Tests grew", "What they test grew")]
+    exceptions = [f"A check fails: {row[2]}" for row in rows if row[4] not in ("pass", "no check")]
+    exceptions += [f"A promise has no check: {row[2]}" for row in rows if row[4] == "no check"]
+    exceptions += [f"Must never break, and {state}: {promise}" for promise, state in must if state != "covered"]
+    exceptions += bullets(tested, "Older checks changed in this run")
+    if None not in sizes and sizes[0] > sizes[1]:
+        exceptions.append(f"The tests grew more than what they test: {sizes[0]} lines against {sizes[1]}. "
+                          "Claude proposes merges at clean-up, or says why none is possible.")
+    exceptions += [f"Proposed cut or merge: {item}" for item in bullets(tested, "Checks to cut or merge")]
+    if exceptions:
+        verdict = f'<p class="verdict look">{len(exceptions)} {"thing" if len(exceptions) == 1 else "things"} to look at in the tests</p>'
+    elif not must:
+        verdict = '<p class="verdict">No exceptions, and no promise is marked as must never break yet.</p>'
+    else:
+        verdict = (f'<p class="verdict ok">Healthy: all {len(must)} must-never-break promises are fully covered, '
+                   'no older check changed, and the tests did not outgrow what they test.</p>')
+    listing = "<ul class=\"exceptions\">" + "".join(f"<li>{esc(item)}</li>" for item in exceptions) + "</ul>" if exceptions else ""
+    gapped = sum(1 for row in rows if row[8] != "None")
+    grown = "".join(f"<li><b>{label}</b>{'unknown' if size is None else f'{size:+d} lines'}</li>"
+                    for label, size in zip(("Tests grew in this run", "What they test grew"), sizes))
+    facts = (f'<ul class="facts"><li><b>Must never break</b>{f"{sum(1 for _p, state in must if state == 'covered')} of {len(must)} fully covered" if must else "None marked yet"}</li>'
+             f'{grown}<li><b>Ordinary promises with known gaps</b>{gapped} of {len(rows) - len(must)}</li></ul>')
     numbers = "".join(f"<li><b>{label}</b><span>{esc(field(tested, label) or '-')}</span></li>"
                       for label in ("Promises with a check", "Breaks caught", "Open gaps"))
     bodies, groups = {True: "", False: ""}, {True: "", False: ""}  # weak rows first, fully covered rows folded away
@@ -127,13 +156,14 @@ def tested_part(tested):
             f'<div class="scroll"><table class="tested">{head}<tbody>{bodies[False]}</tbody></table></div></details>') if count[False] else ""
     cut = [line[2:] for line in section(tested, "Checks to cut or merge").splitlines() if line.startswith("- ")]
     general = [line[2:] for line in section(tested, "Gaps that belong to no single promise").splitlines() if line.startswith("- ")]
-    def listed(heading, items):
-        return f"<h3>{heading}</h3><ul>" + "".join(f"<li>{esc(item)}</li>" for item in items) + "</ul>" if items and items != ["None"] else ""
-    general_part = listed("Gaps that touch every promise", general)
-    cut_part = listed("Checks to cut or merge", cut)
+    general = bullets(tested, "Gaps that belong to no single promise")
+    general_part = ("<h3>Gaps that touch every promise</h3><ul>" + "".join(f"<li>{esc(item)}</li>" for item in general) + "</ul>") if general else ""
     what = ('<p class="quiet">A break is a fault planted on purpose in a copy of the repo, one at a time. It is caught when the check '
             'of that promise fails on the copy. A gap is something the checks cannot see, found by reading.</p>')
-    return f'<ul class="facts stats">{numbers}</ul>{what}{general_part}{look}{rest}{cut_part}'
+    return (f'{verdict}{listing}{facts}'
+            f'<details class="all"><summary>Everything, for Claude: {len(rows)} promises, {esc(field(tested, "Breaks caught") or "-")} breaks caught, '
+            f'{esc(field(tested, "Open gaps") or "-")} open gaps</summary>'
+            f'<ul class="facts stats">{numbers}</ul>{what}{general_part}{look}{rest}</details>')
 
 
 def build(report, tested=""):
@@ -141,11 +171,11 @@ def build(report, tested=""):
     name = re.match(r"# Run report: (.*)", report).group(1).strip()
     summary = section(report, "Summary")
     now_text = field(summary, "Now at")
-    now_match = re.search(r"step ([1-9])\b", now_text, re.I)
-    if now_match:
-        now = int(now_match.group(1))
-    elif now_text.lower().startswith("finished"):
+    now_match = re.search(r"step (10|[1-9])\b", now_text, re.I)
+    if now_text.lower().startswith("finished"):
         now = FINISHED
+    elif now_match:
+        now = int(now_match.group(1))
     else:
         raise ValueError('the report\'s summary needs a line "- **Now at:** Step N. Name" or "- **Now at:** Finished"')
     marks = taken(summary)
@@ -205,7 +235,7 @@ TEMPLATE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>@@TITLE@@</title>
-<meta name="claude:search" content="Status page of one run of a nine-step build loop. A two-lane flowchart shows every step with what happened there in this run, the ways back that were taken, and the step the run is at. A table lists the decisions that wait for the owner. Also called a run board or run status.">
+<meta name="claude:search" content="Status page of one run of a ten-step build loop. A two-lane flowchart shows every step with what happened there in this run, the ways back that were taken, and the step the run is at. A table lists the decisions that wait for the owner. Also called a run board or run status.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
 :root {
@@ -242,6 +272,9 @@ td:first-child { font-family: var(--display); font-variant-numeric: tabular-nums
 .tested td:nth-child(2), .tested td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tested .group th { background: var(--ground); letter-spacing: .06em; text-transform: uppercase; }
 .tested td.bad { color: var(--here); font-weight: 600; }
+.verdict { margin: 0; font: 600 18px/1.35 var(--body); } .verdict.ok { color: var(--done); } .verdict.look { color: var(--here); }
+.exceptions { margin: 8px 0 0; padding-left: 20px; } .exceptions li + li { margin-top: 4px; }
+details.all > summary { font-weight: 500; color: var(--quiet); } details.all .stats { margin-top: 10px; }
 details { margin-top: 16px; } summary { cursor: pointer; font: 600 15px/1.3 var(--body); padding: 6px 0; } details .scroll { margin-top: 8px; }
 .miss { margin: 4px 0 0; color: var(--here); }
 section h3 { font: 600 15px/1.3 var(--body); margin: 18px 0 6px; } section > ul:not(.facts):not(.legend) { margin: 0; padding-left: 20px; }
@@ -306,7 +339,7 @@ section h3 { font: 600 15px/1.3 var(--body); margin: 18px 0 6px; } section > ul:
   <div class="lanes"><span>Charlie</span><span>Claude</span></div>
   <div id="board">
 @@CARDS@@
-    <svg id="wires" role="img" aria-label="Arrows join the nine steps in order. Dashed arrows are the three ways back: from step 3 to step 2, from step 8 to step 4 and from step 8 to step 2. A way back that this run took is drawn heavier and in the accent colour."></svg>
+    <svg id="wires" role="img" aria-label="Arrows join the ten steps in order. Dashed arrows are the three ways back: from step 3 to step 2, from step 8 to step 4 and from step 8 to step 2. A way back that this run took is drawn heavier and in the accent colour."></svg>
   </div>
   </div></div>
   <ul class="legend">
@@ -348,8 +381,8 @@ function wire(points, opts) {
 function draw() {
   wires.replaceChildren();
   if (getComputedStyle(wires).display === 'none') return;
-  const s = {}; for (let n = 1; n <= 9; n++) s[n] = box(n);
-  const H = 24, low = Math.max(s[8].b, s[9].b), rail1 = s[2].r + 24, rail2 = s[2].r + 50;
+  const s = {}; for (let n = 1; n <= 10; n++) s[n] = box(n);
+  const H = 24, low = Math.max(s[8].b, s[10].b), rail1 = s[2].r + 24, rail2 = s[2].r + 50;
   const said = (id, words) => words + (TAKEN[id] ? ' · taken ' + TAKEN[id] : '');
   wire([[s[1].r, s[1].t + H], [s[2].l, s[2].t + H]]);
   wire([[s[2].l + 84, s[2].b], [s[2].l + 84, s[3].t - 18], [s[3].r - 44, s[3].t - 18], [s[3].r - 44, s[3].t]]);
@@ -362,6 +395,7 @@ function draw() {
   wire([[s[7].l + 60, s[7].b], [s[7].l + 60, s[8].t]], { label: 'not right', at: [s[7].l + 70, s[8].t - 26], anchor: 'start' });
   wire([[s[7].r - 44, s[7].b], [s[7].r - 44, s[9].t - 18], [s[9].cx, s[9].t - 18], [s[9].cx, s[9].t]],
        { label: 'right, with an answer on each cut', at: [s[7].r - 34, s[9].t - 24], anchor: 'start' });
+  wire([[s[9].cx, s[9].b], [s[9].cx, s[10].t]]);
   wire([[s[8].r - 44, s[8].b], [s[8].r - 44, low + 30], [rail1, low + 30], [rail1, s[4].t + H], [s[4].r, s[4].t + H]],
        { back: true, taken: TAKEN['8-4'], label: said('8-4', 'a promise was broken: back to 4'), at: [(s[8].r + rail1) / 2, low + 24] });
   wire([[s[8].l + 60, s[8].b], [s[8].l + 60, low + 64], [rail2, low + 64], [rail2, s[2].t + H], [s[2].r, s[2].t + H]],

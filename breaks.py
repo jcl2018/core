@@ -7,6 +7,7 @@ whether the check of the promise the break is aimed at failed. Then writes
 TESTED.md: every promise with its check, the last result on the real files, the
 breaks caught and missed, and the open gaps from GAPS.md.
 """
+import ast
 import importlib.util
 import os
 import re
@@ -19,7 +20,9 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).parent
 SKIP = shutil.ignore_patterns(".git", "pages", "__pycache__")
-P, C, T, G = "PRINCIPLES.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py"
+P, C, T, G, S = "PRINCIPLES.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py", "TESTS.md"
+TESTS, TESTED_BY_THEM = ["test.py", "breaks.py"], ["PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "page.py", "runs/TEMPLATE.md"]
+BACK = "runs/2026-12-24-flowchart-and-decision-table.md"  # a finished report of a run that went back to step 4
 R = "runs/2026-12-24-status-printout.md"  # a finished report to break
 HEADER = ["Group", "#", "Promise", "Check", "Last result", "Breaks caught", "Shown to fail by", "Missed", "Open gaps"]
 
@@ -68,6 +71,23 @@ def in_step(n, how):
         match = re.search(rf"^## Step {n}\. [^\n]*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
         return text[:match.start(1)] + how(match.group(1)) + text[match.end(1):] if match else text
     return whole
+
+
+def both(*edits):
+    def edit(root):
+        for one in edits:
+            one(root)
+    return edit
+
+
+def shipped_unasked(body):
+    """Make a step 10 section say the run was shipped, with a pull request."""
+    body = re.sub(r"(\*\*What happened:\*\*)[^\n]*", r"\1 Ran /gstack-ship.", body)
+    return re.sub(r"(\*\*Pull request:\*\*)[^\n]*", r"\1 https://github.com/someone/core/pull/1", body)
+
+
+MARKS_HERE = r"(word for word as the test command prints them:\n\n)"  # where TESTS.md lists the marked promises
+MARK = sub(S, MARKS_HERE, r"\1- The file says who owns the promises, the tests and the code, and who does the work.\n")
 
 
 # ---- the breaks: the check each is aimed at, what is broken, and the edit ---
@@ -125,9 +145,9 @@ BREAKS = [
     ("s8", "CLAUDE.md numbers a round with a digit", add(C, "- This is round 2 of the work.\n")),
     ("s8", "CLAUDE.md numbers a round in words", add(C, "- This is round two of the work.\n")),
     ("w1", "the table of what is tested is deleted", drop("TESTED.md")),
-    ("w1", "a promise loses its row in the table of what is tested", sub("TESTED.md", r"\n\|[^\n]*\|\n(?=\n## Checks)", "\n")),
+    ("w1", "a promise loses its row in the table of what is tested", sub("TESTED.md", r"\n\|[^\n]*\|\n(?=\n## Must)", "\n")),
     ("w2", "no break is aimed at the first promise any more", swap("breaks.py", '("p' + '1",', '("p' + '2",', every=True)),
-    ("w2", "the rule of one break at a time is removed", swap(P, "one break at a time", "all breaks at once")),
+    ("w2", "the rule of one break at a time is removed", swap(S, "one break at a time", "all breaks at once")),
     ("w2", "a promise's count of breaks caught is removed from the table", sub("TESTED.md", r"\| \d+ of \d+ \|", "| some |")),
     ("w3", "the list of gaps is deleted", drop("GAPS.md")),
     ("w3", "the gaps found in one run are removed from the list", sub("GAPS.md", r"^\|[^\n]*2026-12-24-status-printout[^\n]*\n", "", count=0)),
@@ -137,10 +157,42 @@ BREAKS = [
     ("w4", "the template has no place to say when the checker read", swap(T, "- **Checker:**", "- **Reviewer:**")),
     ("w5", "the page no longer fills in the part on what is tested", swap(G, '"@@TESTED' + '@@", ', '"@@NOTHING@@", ')),
     ("w5", "CLAUDE.md no longer tells a session to run the breaks", swap(C, "breaks.py", "the checks", every=True)),
-    ("w5", "the three numbers are removed from the rules", swap(P, "three numbers", "some numbers")),
-    ("w6", "the proof that as many breaks are caught after a cut is removed", swap(P, "as many breaks are caught as before", "the tests still pass")),
+    ("w5", "the three numbers are removed from the rules", swap(S, "three numbers", "some numbers")),
+    ("w6", "the proof that as many breaks are caught after a cut is removed", swap(S, "as many breaks are caught as before", "the tests still pass")),
     ("w6", "the template's clean-up has no place for the breaks caught", swap(T, "- **Breaks caught:**", "- **Tests:**")),
     ("w6", "the script no longer finds a check that catches no break", swap("breaks.py", "if not " + "hits)", "if False)")),
+    ("t1", "a line that is no promise is marked as must never break", sub(S, MARKS_HERE, r"\1- The newsletter is never late.\n")),
+    ("t1", "CLAUDE.md no longer tells a session to read the tests principle", swap(C, "TESTS.md", "the tests file", every=True)),
+    ("t1", "the tests principle is deleted", drop(S)),
+    ("t2", "a must-never-break promise has a break that its check missed", both(MARK, sub("TESTED.md", r"(who owns the promises, the tests and the code[^\n]*?\| pass \| )2 of 2", r"\g<1>1 of 2"))),
+    ("t2", "a must-never-break promise has an open gap in the table", both(MARK, sub("TESTED.md", r"(who owns the promises, the tests and the code[^\n]*)\| None \|$", r"\1| Nobody checks the owner |"))),
+    ("t2", "a gap is filed on a must-never-break promise and the table is not written again", both(MARK, add("GAPS.md", "| 99 | Nobody checks the owner | The principles file, 4 | Claude in a made-up run | Not asked | Open |\n"))),
+    ("t2", "the bar for a must-never-break promise is lowered in the rules", swap(S, "every break caught and no open gap", "most breaks caught")),
+    ("t3", "the script no longer notices that an older check changed", swap("breaks.py", "before[name] != " + "after[name]", "False")),
+    ("t3", "the rule lets Claude change the older check instead of the new work", swap(S, "fixes the new work", "changes the older check", every=True)),
+    ("t3", "the page no longer lists the older checks that changed", sub(G, r"\n    exceptions \+= bullets\(tested, \"Older checks changed[^\n]*", "")),
+    ("t4", "the rule that a fault becomes a failing check first is removed", swap(S, "becomes a failing check before it is fixed", "is fixed", every=True)),
+    ("t4", "a run that went back to step 4 no longer shows a check failing first", change(BACK, in_step(4, lambda body: re.sub(r"Pass 3:[^\n]*", lambda found: found.group(0).replace("fail", "pass"), body)))),
+    ("t5", "the page shows the full table open instead of folded", swap(G, '<details class="' + 'all">', '<details class="all" open>')),
+    ("t5", "the page no longer says when the tests outgrew what they test", swap(G, "The tests grew more " + "than what they test", "Sizes")),
+    ("t5", "the page no longer opens the part on tests with a verdict", swap(G, 'class="' + 'verdict', 'class="note')),
+    ("t5", "the rule that the page shows only the exceptions is removed", swap(S, "only the exceptions", "everything", every=True)),
+    ("h1", "the ship step loses its row in the steps table", sub(P, r"^\| 10\. Ship \| \|[^\n]*\n", "")),
+    ("h1", "the ship step may deploy the product", swap(P, "nothing is deployed anywhere else", "the product is deployed")),
+    ("h1", "the template has no place for the link of the pull request", swap(T, "- **Pull request:**", "- **Link:**")),
+    ("h1", "a saved report says the run was shipped and gives no pull request", change(R, in_step(10, lambda body: re.sub(r"(\*\*What happened:\*\*)[^\n]*", r"\1 Ran /gstack-ship.", body)))),
+    ("h1", "the loop has no arrow from the clean-up to the ship step", swap(P, "    cleanup --> ship\n", "")),
+    ("h1", "CLAUDE.md no longer gives each run a branch of its own", swap(C, "branch of its own", "branch")),
+    ("h1", "the page can no longer read a run that is at step 10", swap(G, "step (10|" + "[1-9])", "step ([1-9])")),
+    ("h2", "a plain yes to the whole table may ship", swap(P, 'ships only on the word "ship"', "ships on any yes")),
+    ("h2", "merging the pull request no longer stays with Charlie", swap(P, "merging the pull request stays with Charlie", "Claude merges the pull request")),
+    ("h2", "a saved report was shipped although Charlie refused", both(change(R, in_step(10, shipped_unasked)), change(R, in_step(7, lambda body: body.rstrip("\n") + '\n- **Shipping:** Charlie answered: "right, but do not ship yet".\n\n')))),
+    ("h3", "a run may be shipped by another route than the skill", swap(P, "Step 10 has no other route", "Step 10 may use another route")),
+    ("h2", "Charlie no longer says at step 7 whether to ship", swap(P, ", and says whether to ship", "")),
+    ("h2", "Claude may ship as soon as the tests pass", swap(P, 'Nothing is shipped before Charlie says "ship" at step 7', "Claude ships when the tests pass")),
+    ("h2", "a saved report was shipped without Charlie saying ship", change(R, in_step(10, shipped_unasked))),
+    ("h3", "the review skill is no longer named at step 6", sub(P, r"^\| 6\. Evidence \| `/review`[^\n]*\n", "")),
+    ("h3", "a skill may ask Charlie its own questions", swap(P, "go into the one table of decisions", "go to Charlie as they come")),
 ]
 
 
@@ -170,6 +222,83 @@ def cuts(caught):
                 covered.append((name, other))
                 break
     return none, covered
+
+
+def checks_in(source):
+    """Every check named in GROUPS, with its code as a tree, so that comments and spacing do not count."""
+    tree = ast.parse(source)
+    code = {node.name: ast.dump(node) for node in tree.body if isinstance(node, ast.FunctionDef)}
+    groups = next((node for node in tree.body if isinstance(node, ast.Assign)
+                   and any(getattr(target, "id", "") == "GROUPS" for target in node.targets)), None)
+    names = [node.id for node in ast.walk(groups) if isinstance(node, ast.Name)] if groups else []
+    return {name: code.get(name, "") for name in names}
+
+
+def changed(old, new):
+    """From two versions of test.py: the older checks whose code changed, and the older checks that are gone."""
+    before, after = checks_in(old), checks_in(new)
+    return (sorted(name for name in before if name in after and before[name] != after[name]),
+            sorted(name for name in before if name not in after))
+
+
+def top(source):
+    """Every top-level function and constant of a script except the lists themselves, as trees."""
+    found = {}
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.FunctionDef):
+            found[node.name] = ast.dump(node)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id not in ("GROUPS", "BREAKS"):
+                    found[target.id] = ast.dump(node.value)
+    return found
+
+
+def listed(source, name):
+    """The tuples of a top-level list such as GROUPS or BREAKS."""
+    node = next((node for node in ast.parse(source).body if isinstance(node, ast.Assign)
+                 and any(getattr(target, "id", "") == name for target in node.targets)), None)
+    return [item for item in ast.walk(node) if isinstance(item, ast.Tuple)] if node else []
+
+
+def promises_in(source):
+    return [(item.elts[0].value, item.elts[1].id) for item in listed(source, "GROUPS")
+            if len(item.elts) == 2 and isinstance(item.elts[0], ast.Constant) and isinstance(item.elts[1], ast.Name)]
+
+
+def others(old, new):
+    """What older checks rely on besides their own code: shared code that changed, and checks whose promise was reworded or removed."""
+    before, after, checks = top(old), top(new), checks_in(old)
+    kept = {text for text, _name in promises_in(new)}
+    return (sorted(name for name in before if name not in checks and before[name] != after.get(name)),
+            sorted(name for text, name in promises_in(old) if text not in kept))
+
+
+def breaks_changed(old, new):
+    """Older breaks whose edit changed, and older breaks that are gone, by what they say they break."""
+    def edits(source):
+        return {(item.elts[0].value, item.elts[1].value): ast.dump(item.elts[2]) for item in listed(source, "BREAKS")
+                if len(item.elts) == 3 and isinstance(item.elts[1], ast.Constant)}
+    before, after = edits(old), edits(new)
+    return ([what for (name, what), edit in before.items() if (name, what) in after and after[(name, what)] != edit],
+            [what for (name, what) in before if (name, what) not in after])
+
+
+def marked_in(rules):
+    found = re.search(r"^## The promises that must never break\n(.*?)(?=^## |\Z)", rules or "", re.M | re.S)
+    return [line[2:].strip() for line in (found.group(1) if found else "").splitlines() if line.startswith("- ")]
+
+
+def at_last_run(name):
+    """A file as it was at the end of the last finished run: where this run's branch left main, or the last commit when git cannot tell; None when there is none."""
+    base = subprocess.run(["git", "-C", str(ROOT), "merge-base", "main", "HEAD"], capture_output=True, text=True, encoding="utf-8")
+    start = base.stdout.strip() if base.returncode == 0 and base.stdout.strip() else "HEAD"
+    done = subprocess.run(["git", "-C", str(ROOT), "show", f"{start}:{name}"], capture_output=True, text=True, encoding="utf-8")
+    return done.stdout if done.returncode == 0 else None
+
+
+def lines(text):
+    return len(text.splitlines()) if text else 0
 
 
 def gaps():
@@ -219,6 +348,43 @@ def main():
                   for name, other in covered]
     general = [text for cell, text in open_gaps if not any(cell == f"{title}, {number}" for title, number, _p, _n in promises)]
 
+    # what changed since the last finished run: the older checks, what they rely on, the older breaks and the marked list
+    old_tests, old_table, old_breaks, old_rules = (at_last_run(name) for name in ("test.py", "TESTED.md", "breaks.py", S))
+    older = []
+    if old_tests is None:
+        older.append("Unknown: git holds no last finished run to compare the checks with")
+    else:
+        new_tests = (ROOT / "test.py").read_text(encoding="utf-8")
+        altered, _removed = changed(old_tests, new_tests)
+        shared, gone = others(old_tests, new_tests)
+        was = {name: text for text, name in promises_in(old_tests)}
+        caught_before = {}
+        for row in (old_table or "").splitlines():
+            cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
+            if len(cells) == len(HEADER) and cells[3] in key:
+                caught_before[cells[3]] = cells[6].split("; ")
+        for name in altered:
+            lost = [what for what in caught_before.get(name, []) if what not in hit[name] and what != "Never shown to fail"]
+            older.append(f'An older check changed, the one for "{told[name]}"'
+                         + (f', and it no longer catches: {"; ".join(lost)}' if lost else ', and it still catches every break it caught before'))
+        older += [f'An older promise was reworded or removed in test.py: "{was[name]}"' for name in gone]
+        if shared:
+            older.append(f"Code that older checks share changed: {', '.join(shared)}")
+        edited, dropped = breaks_changed(old_breaks, Path(__file__).read_text(encoding="utf-8")) if old_breaks else ([], [])
+        if edited:
+            older.append(f"{len(edited)} older breaks changed: {'; '.join(edited)}")
+        if dropped:
+            older.append(f"{len(dropped)} older breaks were removed: {'; '.join(dropped)}")
+    rules = (ROOT / S).read_text(encoding="utf-8") if (ROOT / S).exists() else ""
+    marked = marked_in(rules)
+    if old_rules is not None:
+        older += [f'Added to the must-never-break list: "{line}"' for line in marked if line not in marked_in(old_rules)]
+        older += [f'Taken off the must-never-break list: "{line}"' for line in marked_in(old_rules) if line not in marked]
+    grew = {}
+    for label, names in (("Tests grew", TESTS), ("What they test grew", TESTED_BY_THEM)):
+        now = sum(lines((ROOT / name).read_text(encoding="utf-8")) for name in names if (ROOT / name).exists())
+        grew[label] = (now - sum(lines(at_last_run(name)) for name in names), now)
+
     for _attempt in range(2):  # the table is itself checked, so write it, run the checks again and write the final result
         last = run(ROOT)
         rows = []
@@ -232,16 +398,31 @@ def main():
                          "; ".join(missed.get(name, [])) or "None",
                          "; ".join(mine) or "None"])
         caught, tried = sum(len(v) for v in hit.values()), len(BREAKS)
-        lines = ["# What is tested", "",
+        out = ["# What is tested", "",
                  "Written by `python breaks.py`. Do not edit it by hand.", "",
                  f"- **Promises with a check:** {sum(1 for row in rows if row[4] != 'no check')} of {len(rows)}",
                  f"- **Breaks caught:** {caught} of {tried}",
-                 f"- **Open gaps:** {len(open_gaps)}", "",
+                 f"- **Open gaps:** {len(open_gaps)}",
+                 f"- **Tests grew:** {grew['Tests grew'][0]} lines, to {grew['Tests grew'][1]}",
+                 f"- **What they test grew:** {grew['What they test grew'][0]} lines, to {grew['What they test grew'][1]}", "",
                  "| " + " | ".join(HEADER) + " |", "| " + " | ".join("---" for _ in HEADER) + " |"]
-        lines += ["| " + " | ".join(cell.replace("|", "/") for cell in row) + " |" for row in rows]
-        lines += ["", "## Checks to cut or merge", ""] + [f"- {line}" for line in proposals or ["None"]]
-        lines += ["", "## Gaps that belong to no single promise", ""] + [f"- {text}" for text in general or ["None"]]
-        (ROOT / "TESTED.md").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        out += ["| " + " | ".join(cell.replace("|", "/") for cell in row) + " |" for row in rows]
+        must = []
+        for promise in marked:
+            row = next((row for row in rows if row[2] == promise), None)
+            short = [] if row else ["it is not a promise in test.py"]
+            if row and row[4] != "pass":
+                short.append("its check fails")
+            if row and (row[7] != "None" or row[5].startswith("0 of")):
+                short.append(f"{row[5]} breaks caught")
+            if row and row[8] != "None":
+                short.append("it has an open gap")
+            must.append(f"{promise}: " + (f"not covered ({', '.join(short)})" if short else "covered"))
+        out += ["", "## Must never break", ""] + [f"- {line}" for line in must or ["None"]]
+        out += ["", "## Older checks changed in this run", ""] + [f"- {line}" for line in older or ["None"]]
+        out += ["", "## Checks to cut or merge", ""] + [f"- {line}" for line in proposals or ["None"]]
+        out += ["", "## Gaps that belong to no single promise", ""] + [f"- {text}" for text in general or ["None"]]
+        (ROOT / "TESTED.md").write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
     print(f"Promises with a check: {sum(1 for row in rows if row[4] != 'no check')} of {len(rows)}. "
           f"Breaks caught: {caught} of {tried}. Open gaps: {len(open_gaps)}.")
     for name in key:

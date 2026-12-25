@@ -10,7 +10,7 @@ How to fill this in:
 - "In short" holds two to four short facts for the step's box on the page, split by "; ". After a way back, write: Pass 1: fact; fact | Pass 2: fact. Write - while there is nothing to show, and start with the word Skipped for a step that was skipped.
 - Every hole the checker finds in the checks goes in `GAPS.md` as a row that names this run, not only here.
 - Name every question put to Charlie and quote his answer, so that a one-word answer can be traced to its question.
-- After the verdict, complete steps 7, 8 and 9: his verdict in his words, any correction, and what was deleted.
+- After the verdict, complete steps 7, 8, 9 and 10: his verdict in his words, any correction, what was deleted, and the pull request.
 - A step that did not happen says: Skipped because ..., and only Charlie can skip a step.
 - When the loop went back, a repeated step's section tells every pass in order: "Pass 1: ..." then "Pass 2: ...".
 -->
@@ -77,7 +77,7 @@ How to fill this in:
 - **Who:** Claude
 - **In short:** <two to four short facts for the page>
 - **What happened:** <what was built>
-- **Evidence:** <the test output after the build>
+- **Evidence:** <the test output after the build, and what /build-check found>
 - **What changed:** <each file, new or changed, with its line count>
 - **Problems and fixes:** <each problem and what was done, or None>
 - **Still open:** <what is unanswered, or Nothing>
@@ -87,7 +87,7 @@ How to fill this in:
 - **Who:** Claude, with a checker that has a clean context
 - **In short:** <two to four short facts for the page>
 - **What happened:** <what the checker read and found, the real run, and that this report was then written>
-- **Evidence:** <the test output, the checker's verdicts, and where the real output is>
+- **Evidence:** <the test output, what /review found, the checker's verdicts, and where the real output is>
 - **What changed:** <fixes made after the checker's report>
 - **Problems and fixes:** <each finding and whether it was fixed, sent to Charlie or left; the counts must add up>
 - **Still open:** <each question for Charlie, with Claude's recommendation; later, his answers>
@@ -96,7 +96,7 @@ How to fill this in:
 
 - **Who:** Charlie reads the status printout and the real output, and gives the verdict
 - **In short:** <two to four short facts for the page>
-- **What happened:** <Waiting for Charlie's verdict; later, what he read or ran and his verdict in his words>
+- **What happened:** <Waiting for Charlie's verdict; later, what he read or ran, his verdict in his words, and his answer on shipping in his words>
 - **Evidence:** <what Charlie read: the status printout and the real output named under step 6>
 - **What changed:** <files or decisions, or Nothing>
 - **Problems and fixes:** <each problem and what was done, or None>
@@ -114,7 +114,7 @@ How to fill this in:
 
 ## Step 9. Clean-up
 
-- **Who:** Charlie approves the cuts at step 7; Claude deletes what he approved and completes this report
+- **Who:** Charlie approves the cuts at step 7; Claude deletes what he approved, brings this report up to date and commits the run on its branch
 - **In short:** <two to four short facts for the page>
 - **What happened:** <Waiting for Charlie's answer on the cuts; later, his answer in his words and what was deleted>
 - **Evidence:** <None yet; later, the test output after the deletions>
@@ -123,3 +123,14 @@ How to fill this in:
 - **Still open:** <Charlie's answer on the proposed deletions>
 - **Proposed deletions:** <each cut or merge with a recommendation, or None: a test that proves no promise any more, catches no break or repeats another; code that no promise needs; a rule no step used; a question Charlie answered with a bare yes every time>
 - **Breaks caught:** <the count from `python breaks.py` before and after the cuts, or: No cuts>
+
+## Step 10. Ship
+
+- **Who:** Claude, after Charlie's "ship" at step 7
+- **In short:** <two to four short facts for the page>
+- **What happened:** <Waiting for Charlie's "ship" at step 7; later, what /gstack-ship did, or Skipped because ...>
+- **Evidence:** <None yet; later, the output of /gstack-ship>
+- **What changed:** <Nothing until Charlie says "ship"; later, the branch that was pushed>
+- **Problems and fixes:** <each problem and what was done, or None>
+- **Still open:** <the merge of the pull request, which stays with Charlie>
+- **Pull request:** <none yet; later, its link>
