@@ -2,15 +2,17 @@
 
 <!--
 How to fill this in:
-- Charlie does not read this file. It is the record. What he needs goes on the run's page, which is built from this file, and in the status printout in chat.
+- Charlie does not read this file. It is the record. What he needs goes on the page, which is built from this file, and in the status printout in chat.
 - Copy this file and name the copy YYYY-MM-DD-goal.md, with the date the report was written and the goal in a few words.
 - Fill in every field. Replace every placeholder in angle brackets; `python test.py` fails while one is left.
 - Keep every heading and every field name as written, because `python test.py` checks them.
-- Start the report at step 1 and bring it up to date before every stop: the run's page is built from it with `python page.py`. A step that has not happened yet says: Waiting for <what>.
+- Start the report at step 1 and bring it up to date every time the run moves to another step: the page is built from it with `python page.py`. A step that has not happened yet says: Waiting for <what>.
 - "In short" holds two to four short facts for the step's box on the page, split by "; ". After a way back, write: Pass 1: fact; fact | Pass 2: fact. Write - while there is nothing to show, and start with the word Skipped for a step that was skipped.
 - Every hole the checker finds in the checks goes in `GAPS.md` as a row that names this run, not only here.
 - Name every question put to Charlie and quote his answer, so that a one-word answer can be traced to its question.
-- After the verdict, complete steps 7, 8, 9 and 10: his verdict in his words, any correction, what was deleted, and the pull request.
+- At step 2 draw each promise in the part "The promises of this run": one row for each promise, numbered like the table in step 2.
+- At step 6 fill in the part "What was delivered": the new test cases of each promise first, then one row for each promise of the run. Until then, leave its tables without rows and write "Not yet" in its three fields.
+- After the verdict, complete steps 7, 8, 9 and 10: his verdict in his words, any correction, what was deleted, the pull request and the merge.
 - A step that did not happen says: Skipped because ..., and only Charlie can skip a step.
 - When the loop went back, a repeated step's section tells every pass in order: "Pass 1: ..." then "Pass 2: ...".
 -->
@@ -23,10 +25,31 @@ How to fill this in:
 - **Needs Charlie:** <what Charlie must still decide, and what is unchecked, or Nothing>
 - **Now at:** <Step N. Name of the step the run waits at, or Finished>
 - **Ways back taken:** <None, or for example: the want is new: back to 2 (once)>
-- **Page:** <the link of the run's artifact page, or: none yet>
+- **Page:** <the link of the one page of the repo, from `CLAUDE.md`>
 - **Checker:** <Not read yet; or: Read once, not since the last fix; or: Read again after the last fix>
+- **Skill questions:** <each question a skill asked, with the answer Claude gave, or None>
 
 <the table of decisions that wait for Charlie, with the columns #, Decision, Claude recommends, Why, Reply; leave it out when nothing waits>
+
+## The promises of this run
+
+| # | When | What must happen | What must never happen | Mark | Old wording |
+| --- | --- | --- | --- | --- | --- |
+| 1 | <when the promise applies> | <what must happen then> | <what must never happen> | <New, Changed, Unchanged or Dropped> | <the old wording of a changed promise, or -> |
+
+## What was delivered
+
+| Promise | New test case | It would catch | Result |
+| --- | --- | --- | --- |
+| 1 | <a new test case in plain words> | <the fault it would catch> | <pass or fail> |
+
+| # | Promise | What was built | Not covered |
+| --- | --- | --- | --- |
+| 1 | <promise of the run> | <what was built for it> | <what is still not covered, or Nothing> |
+
+- **Totals:** <how many promises pass, the breaks caught, the open gaps, and how much the tests grew>
+- **For accepting:** <Claude's reasons to call the build right>
+- **Against accepting:** <Claude's reasons not to, or None>
 
 ## Step 1. Goal
 
@@ -96,7 +119,7 @@ How to fill this in:
 
 - **Who:** Charlie reads the status printout and the real output, and gives the verdict
 - **In short:** <two to four short facts for the page>
-- **What happened:** <Waiting for Charlie's verdict; later, what he read or ran, his verdict in his words, and his answer on shipping in his words>
+- **What happened:** <Waiting for Charlie's verdict; later, what he read or ran, and his verdict in his words>
 - **Evidence:** <what Charlie read: the status printout and the real output named under step 6>
 - **What changed:** <files or decisions, or Nothing>
 - **Problems and fixes:** <each problem and what was done, or None>
@@ -126,11 +149,11 @@ How to fill this in:
 
 ## Step 10. Ship
 
-- **Who:** Claude, after Charlie's "ship" at step 7
+- **Who:** Claude, after Charlie's "right" at step 7
 - **In short:** <two to four short facts for the page>
-- **What happened:** <Waiting for Charlie's "ship" at step 7; later, what /gstack-ship did, or Skipped because ...>
+- **What happened:** <Waiting for Charlie's verdict at step 7; later, what /gstack-ship and the merge did, or Skipped because ...>
 - **Evidence:** <None yet; later, the output of /gstack-ship>
-- **What changed:** <Nothing until Charlie says "ship"; later, the branch that was pushed>
+- **What changed:** <Nothing until Charlie says "right"; later, the branch that was pushed and the merge into main>
 - **Problems and fixes:** <each problem and what was done, or None>
-- **Still open:** <the merge of the pull request, which stays with Charlie>
+- **Still open:** <what is unanswered, or Nothing>
 - **Pull request:** <none yet; later, its link>

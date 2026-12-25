@@ -1,11 +1,18 @@
-"""One simple check per approved promise. Run: python test.py"""
+"""One simple check per approved promise. Run: python test.py
+
+`python test.py merge` merges the run's branch into main, and only when every check passes on the commit that is merged.
+"""
 import importlib.util
+import inspect
+import os
 import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # loading the repo's scripts must leave no cache files behind
-ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent
+ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] != "merge" else Path(__file__).parent
 
 FIELDS = ["Who", "What happened", "Evidence", "What changed", "Problems and fixes", "Still open"]
 SUMMARY = ["Goal", "Result", "Files and lines", "Needs Charlie"]
@@ -311,7 +318,7 @@ def table_with(text, header):
 
 
 DECISIONS = ["#", "Decision", "Claude recommends", "Why", "Reply"]
-PROMISES = ["#", "Promise", "Status"]
+PICTURES = ["#", "When", "What must happen", "What must never happen", "Mark", "Old wording"]
 
 
 def s1(text):
@@ -370,20 +377,59 @@ def s3(text):
     return None
 
 
-def s4(text):
-    rows = table_with(text, PROMISES)
-    if not rows or len(rows) < 2:
-        return "the section has no example table with the columns: " + ", ".join(PROMISES)
-    for row in rows[1:]:
-        if len(row) != len(PROMISES) or not re.match(r"(New|Changed|Unchanged|Dropped)\b", row[2]):
-            return "a promise row is not marked New, Changed, Unchanged or Dropped"
-        if row[2].startswith("Changed") and "Was:" not in row[2]:
+def pictures_reason(report):
+    """For a report that draws its promises: a filled picture for each promise, a known mark, and the old wording of a changed one."""
+    part = dict(parts(report)).get("The promises of this run")
+    if part is None:
+        return None
+    bodies, reason = step_bodies(report)
+    if reason:
+        return reason
+    drawn = next((rows for rows in tables(part) if rows[0] == PICTURES), None)
+    if drawn is None:
+        return "the part 'The promises of this run' has no table of pictures"
+    if any(cell.startswith("<") for row in drawn[1:] for cell in row):
+        return None  # the template: a saved report may hold no placeholder
+    if [row[0] for row in drawn[1:]] != [row[0] for row in (tables(bodies[2]) or [[]])[0][1:]]:
+        return "the pictures of the promises do not match the promises of the run, one for each"
+    for row in drawn[1:]:
+        if len(row) != len(PICTURES) or not all(row):
+            return "the picture of a promise has an empty or missing cell"
+        if not re.fullmatch(r"New|Changed|Unchanged|Dropped", row[4]):
+            return "the picture of a promise is not marked New, Changed, Unchanged or Dropped"
+        if row[4] == "Changed" and not row[5].strip("- "):
             return "a changed promise does not show its old wording"
-    if not any(row[2].startswith("Dropped") for row in rows[1:]) or "dropped" not in status(text).replace("Dropped", ""):
-        return "the section does not show a dropped promise as its own row marked Dropped"
-    if "at step 3" not in status(text).lower():
-        return "the section does not say the promises table belongs to step 3"
     return None
+
+
+def s4(text):
+    about = status(text).lower()
+    for words in ("at step 3 each promise is drawn as a small flowchart", "when it applies, what must happen and what must never happen",
+                  "new, changed, unchanged or dropped", "shows its old wording", "from step 3 on the page shows the promises of the run this way",
+                  "each promise is a short list"):
+        if words not in about:
+            return f"the section does not say: {words}"
+    if PICTURES not in [rows[0] for rows in tables(section(read("runs/TEMPLATE.md"), "The promises of this run"))]:
+        return "the template has no part 'The promises of this run' with the table for the pictures"
+    html, reason = sample_page()
+    if reason:
+        return reason
+    top, needs = html.find("<h2>The promises of this run</h2>"), html.find("<h2>What needs Charlie</h2>")
+    if top < 0 or top > needs:
+        return "at step 3 the page does not draw the promises above the decisions"
+    drawn = html[top:needs]
+    order = [drawn.find(word) for word in ("when-one", "must-one", "never-one")]
+    if -1 in order or order != sorted(order) or drawn.count('class="box') < 3 or "<table" in drawn:
+        return "the page does not draw a promise as a flow: when it applies, what must happen, what must never happen"
+    if "Changed" not in drawn or "old-one" not in drawn:
+        return "the picture of a changed promise does not show its mark and its old wording"
+    later = sample_page(now="Step 5. Build")[0]
+    if "<summary>The promises of this run" not in later or later.index("<summary>The promises of this run") < later.index("<h2>What needs Charlie</h2>"):
+        return "after step 3 the page does not keep the promises folded shut below the decisions"
+    full = sample_report()[0]
+    if pictures_reason(full) or not pictures_reason(full.replace("| Changed | old-one |", "| Changed | - |")):
+        return "a report whose changed promise shows no old wording is not caught"
+    return every_report(pictures_reason)
 
 
 def load_script(name):
@@ -401,15 +447,15 @@ def load_page():
     return load_script("page.py")
 
 
-def sample_page(now="Step 3. Yes", checker="", tested=""):
-    """The page of a made-up run: the template, gone back to step 2 once and now waiting at step 3."""
-    page = load_page()
-    if page is None:
-        return None, "page.py is missing"
+BACK_ONCE = "the want is new: back to 2 (once)"
+
+
+def sample_report(now="Step 3. Yes", checker="", went=BACK_ONCE):
+    """The report of a made-up run: the template with facts at every step, and the number of steps that took them."""
     report = read("runs/TEMPLATE.md")
     report = re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** {now}", report)
     report = re.sub(r"(?m)^- \*\*Checker:\*\* .*$", f"- **Checker:** {checker}", report)
-    report = re.sub(r"(?m)^- \*\*Ways back taken:\*\* .*$", "- **Ways back taken:** the want is new: back to 2 (once)", report)
+    report = re.sub(r"(?m)^- \*\*Ways back taken:\*\* .*$", f"- **Ways back taken:** {went}", report)
     count = 0
 
     def fill(_match):
@@ -423,6 +469,20 @@ def sample_page(now="Step 3. Yes", checker="", tested=""):
 
     report = re.sub(r"(?m)^- \*\*In short:\*\* .*$", fill, report)
     report = re.sub(r"(?m)^\| 1 \| <the promise[^\n]*$", "| 1 | promise-one-as-approved | pass | met |", report)
+    report = re.sub(r"(?m)^\| 1 \| <when the promise applies>[^\n]*$", "| 1 | when-one | must-one | never-one | Changed | old-one |", report)
+    report = re.sub(r"(?m)^\| 1 \| <a new test case[^\n]*$", "| 1 | case-one | fault-one | pass |", report)
+    report = re.sub(r"(?m)^\| 1 \| <promise of the run>[^\n]*$", "| 1 | promise-one-as-approved | built-one | hole-one |", report)
+    for name, value in (("Totals", "totals-one"), ("For accepting", "for-one"), ("Against accepting", "against-one")):
+        report = re.sub(rf"(?m)^- \*\*{name}:\*\* .*$", f"- **{name}:** {value}", report)
+    return report, count
+
+
+def sample_page(now="Step 3. Yes", checker="", tested="", went=BACK_ONCE):
+    """The page of a made-up run: gone back to step 2 once and now waiting at step 3, unless told otherwise."""
+    page = load_page()
+    if page is None:
+        return None, "page.py is missing"
+    report, count = sample_report(now, checker, went)
     if count != 10:
         return None, f"the template has an 'In short' field in {count} of the ten steps"
     try:
@@ -439,7 +499,7 @@ def card(html, n):
 def s_facts(text):
     if "what happened at that step in this run" not in status(text):
         return "the section does not say that each step shows what happened at that step in this run"
-    html, reason = sample_page()
+    html, reason = sample_page(now="Finished")  # every step is done, so every step shows what happened there
     if reason:
         return reason
     for n, cells in sorted(step_rows(text).items()):
@@ -451,22 +511,31 @@ def s_facts(text):
                 return f"step {n} on the page does not show what the report says happened there"
     if "promise-one-as-approved" not in card(html, 2):
         return "step 2 on the page does not show the promises themselves"
-    if 'data-state="current"' not in card(html, 3)[:300]:
+    if 'data-state="current"' not in card(sample_page()[0], 3)[:300]:
         return "the page does not mark the step the report says the run is at"
     return None
 
 
 def s_back(text):
-    if "it shows which way back was taken and what each pass did" not in status(text):
-        return "the section does not say the flowchart shows which way back was taken"
-    html, reason = sample_page()
+    for words in ("it shows which way back was taken", "what each pass did", "open again is shown empty"):
+        if words not in status(text):
+            return f"the section does not say: {words}"
+    html, reason = sample_page()  # this run went back to step 2 once and waits at step 3 again
     if reason:
         return reason
     for part in ("Pass 1", "fact-2-old", "Pass 2", "fact-2-new"):
         if part not in card(html, 2):
             return "a step that was done twice does not show what each pass did"
-    if "Pass 1" not in card(html, 8) or "said in one breath&quot;</li>" not in card(html, 8):
-        return "a step shown from an earlier pass loses its pass label, or a quote is cut at its semicolon"
+    for n in range(3, 11):
+        if "fact-" in card(html, n):
+            return f"step {n} is open again after the way back and still shows what an earlier pass did there"
+    if "Open again" not in card(html, 4):
+        return "a step that is open again does not say so"
+    later, _reason = sample_page(now="Step 9. Clean-up")
+    if "Pass 1" not in card(later, 8) or "said in one breath&quot;</li>" not in card(later, 8):
+        return "a finished step loses its pass label, or a quote is cut at its semicolon"
+    if "fact-" in card(later, 10):
+        return "a step after the one the run is at still shows what an earlier pass did there"
     page = load_page()
     report = read("runs/TEMPLATE.md")
     for broken in (re.sub(r"(?m)^- \*\*Now at:\*\* .*$", "", report), report):
@@ -485,17 +554,164 @@ def s_back(text):
 
 def s_page(text):
     about = status(text)
-    for words in ("artifact page", "one per run", "updated at every stop", "link", "text flowchart"):
+    for words in ("one artifact page for the whole repo", "same link", "every time the run moves to another step", "text flowchart"):
         if words not in about:
             return f"the section does not say: {words}"
+    pointer = read("CLAUDE.md")
+    if len(set(re.findall(r"https://claude\.ai/artifact/\w+", pointer))) != 1:
+        return "CLAUDE.md does not hold the one link of the page"
+    if "every time the run moves to another step" not in pointer:
+        return "CLAUDE.md does not tell a session to update the page every time the run moves to another step"
     html, reason = sample_page()
     if reason:
         return reason
     if not html.startswith("<!DOCTYPE html>") or "<title>" not in html or 'name="claude:search"' not in html:
         return "page.py does not build a complete page"
     if "**Page:**" not in read("runs/TEMPLATE.md"):
-        return "the template has no place for the link of the run's page"
+        return "the template has no place for the link of the page"
+    page = load_page()
+    if not hasattr(page, "write"):
+        return "page.py writes one page per run, not one page for the whole repo"
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "runs").mkdir()
+        targets = set()
+        for name in ("one-run.md", "another-run.md"):
+            (Path(folder) / "runs" / name).write_text(sample_report()[0], encoding="utf-8")
+            targets.add(page.write(Path(folder) / "runs" / name))
+        if len(targets) != 1 or not targets.pop().exists():
+            return "page.py writes one page per run, not one page for the whole repo"
     return None
+
+
+def s_new(text):
+    if "what is new since the update before" not in status(text):
+        return "the section does not say that each update of the page marks what is new since the update before"
+    page = load_page()
+    if page is None or not hasattr(page, "snapshot"):
+        return "page.py cannot tell what changed since the update before"
+    old = sample_report(now="Step 5. Build", went="None")[0]
+    new = old.replace("fact-4-b", "fact-4-new").replace("- **Now at:** Step 5. Build", "- **Now at:** Step 6. Evidence")
+    html = page.build(new, "", page.snapshot(old))
+    if '<li class="new">fact-4-new</li>' not in card(html, 4) or '<li class="new">fact-4-a' in card(html, 4):
+        return "the page does not highlight the line that is new, and only that line"
+    for n, moved in ((1, False), (4, True), (5, True), (6, True)):
+        if ('data-changed="yes"' in card(html, n)[:300]) != moved:
+            return f"the page highlights the wrong steps as changed: step {n}"
+    line = re.search(r'<p class="changes">(.*?)</p>', html, re.S)
+    if not line or "4. Tests fail first" not in line.group(1) or "1. Goal" in line.group(1):
+        return "the line at the top of the page does not say what changed"
+    same = page.build(new, "", page.snapshot(new))
+    if 'class="new"' in same or 'data-changed="yes"' in same:
+        return "a page on which nothing changed still highlights something"
+    less = re.search(r'<p class="changes">(.*?)</p>', page.build(new.replace("; fact-4-new", ""), "", page.snapshot(new)), re.S)
+    if not less or "4. Tests fail first" not in less.group(1) or "removed" not in less.group(1):
+        return "the line at the top does not say that a line was removed"
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "runs" / "a-run.md"
+        source.parent.mkdir()
+        source.write_text(old, encoding="utf-8")
+        page.write(source)
+        source.write_text(new, encoding="utf-8")
+        page.write(source)
+        if '<li class="new">fact-4-new</li>' not in page.write(source).read_text(encoding="utf-8"):
+            return "building the page twice before it is sent loses the highlight"
+    return None
+
+
+def s_fresh(text):
+    if "shows that run only" not in status(text):
+        return "the section does not say that the page of a new run shows that run only"
+    page = load_page()
+    if page is None or not hasattr(page, "snapshot"):
+        return "page.py cannot tell a new run from the run before"
+    old = sample_report(now="Finished")[0].replace("<name of the run>", "an-older-run").replace("fact-", "older-fact-").replace("promise-one", "older-promise")
+    new = re.sub(r"(?m)^- \*\*Now at:\*\* .*$", "- **Now at:** Step 1. Goal", read("runs/TEMPLATE.md")).replace("<name of the run>", "a-new-run")
+    html = page.build(new, "", page.snapshot(old))
+    if "older-" in html or "an-older-run" in html:
+        return "the page of a new run still shows something from the run before"
+    if "taken once" in html:
+        return "a new run whose line of ways back is not filled in shows a way back as taken"
+    if "<ul><li" in card(html, 1):
+        return "the step a new run is at shows the placeholder of the template"
+    for n in range(2, 11):
+        if 'data-state="todo"' not in card(html, n)[:300] or "<ul><li" in card(html, n) or "<ol" in card(html, n):
+            return f"step {n} has not happened in the new run and is not shown empty"
+    line = re.search(r'<p class="changes">(.*?)</p>', html, re.S)
+    if not line or "new run" not in line.group(1):
+        return "the page does not say that a new run started"
+    ahead = page.build(sample_report(now="Step 5. Build", went="None so far")[0], "")
+    if "fact-9" in ahead or 'data-state="todo"' not in card(ahead, 9)[:300]:
+        return "a step that has not happened shows facts, in a run that took no way back"
+    return None
+
+
+CASES = ["Promise", "New test case", "It would catch", "Result"]
+BUILT = ["#", "Promise", "What was built", "Not covered"]
+
+
+def delivered_reason(report):
+    """For a report that has the part and has reached step 7: the new test cases and what was built for each promise of the run, the totals and the reasons."""
+    sections = parts(report)
+    part = dict(sections).get("What was delivered")
+    now = field(sections[0][1], "Now at") if sections else ""
+    if part is None or not (re.search(r"step (10|[7-9])\b", now, re.I) or now.lower().startswith("finished")):
+        return None
+    rows = next((rows for rows in tables(part) if rows[0] == BUILT), None)
+    cases = next((rows for rows in tables(part) if rows[0] == CASES), None)
+    bodies, reason = step_bodies(report)
+    if reason:
+        return reason
+    promised = [row for row in (tables(bodies[2]) or [[]])[0][1:]]
+    if not rows or len(rows) - 1 != len(promised):
+        return "the part 'What was delivered' does not have one row for each promise of the run"
+    for number, row in enumerate(rows[1:], start=1):
+        if len(row) != len(BUILT) or not all(row):
+            return "a row of 'What was delivered' has an empty or missing cell"
+        if row[0] != str(number):
+            return "the rows of 'What was delivered' are not numbered like the promises of the run"
+    if not cases or any(len(row) != len(CASES) or not all(row) for row in cases[1:]):
+        return "a new test case in 'What was delivered' has an empty or missing cell"
+    if {row[0] for row in cases[1:]} != {row[0] for row in rows[1:]}:
+        return "the part 'What was delivered' does not name the new test cases of each promise of the run"
+    for name in ("Totals", "For accepting", "Against accepting"):
+        if not field(part, name):
+            return f"the part 'What was delivered' does not give: {name}"
+    return None
+
+
+def s_delivered(text):
+    for words in ('"What was delivered"', "above the table of decisions", "the new test cases come first", "small flowchart", "never a wide table",
+                  "what each would catch", "for and against accepting"):
+        if words not in status(text):
+            return f"the section does not say: {words}"
+    if "What was delivered" not in read("CLAUDE.md"):
+        return "CLAUDE.md does not tell a session to say what was delivered at step 7"
+    part = section(read("runs/TEMPLATE.md"), "What was delivered")
+    heads = [rows[0] for rows in tables(part)]
+    if heads != [CASES, BUILT] or not all(f"**{name}:**" in part for name in ("Totals", "For accepting", "Against accepting")):
+        return "the template has no part 'What was delivered' with the new test cases first, then what was built, the totals and the reasons"
+    html, reason = sample_page(now="Step 7. Real run")
+    if reason:
+        return reason
+    for shown in ("case-one", "fault-one", "built-one", "hole-one", "totals-one", "for-one", "against-one"):
+        if shown not in html:
+            return f"at step 7 the page does not show this from what was delivered: {shown}"
+    if "<h2>What was delivered</h2>" not in html or html.index("<h2>What was delivered</h2>") > html.index("<h2>What needs Charlie</h2>"):
+        return "the page does not put what was delivered above the decisions"
+    drawn = html[html.index("<h2>What was delivered</h2>"):html.index("<h2>What needs Charlie</h2>")]
+    order = [drawn.find(word) for word in ("promise-one-as-approved", "case-one", "built-one", "hole-one")]
+    if -1 in order or order != sorted(order):
+        return "the page does not draw a promise as a flow: the promise, its new test cases first, what was built, what is not covered"
+    if drawn.count('class="box') < 4 or "<table" in drawn:
+        return "the page shows what was delivered as a wide table, not as a small flowchart for each promise"
+    if "built-one" in sample_page()[0]:
+        return "the page shows what was delivered before the run has reached step 7"
+    full = sample_report(now="Step 7. Real run")[0]
+    if delivered_reason(full) or not delivered_reason(re.sub(r"(?m)^\| 1 \| promise-one-as-approved \| built-one[^\n]*\n", "", full)):
+        return "a report at step 7 that leaves a promise out of what was delivered is not caught"
+    if not delivered_reason(re.sub(r"(?m)^\| 1 \| case-one[^\n]*\n", "", full)):
+        return "a report at step 7 that names no new test case for a promise is not caught"
+    return every_report(delivered_reason)
 
 
 def s6(text):
@@ -877,28 +1093,44 @@ def h1(text):
     return None
 
 
-def said_ship(body):
-    """True when the text quotes Charlie saying ship, and the quote does not refuse it."""
-    return any(re.search(r"\bship\b", quote, re.I) and not re.search(r"\b(not|no|never|don'?t)\b", quote, re.I)
-               for quote in re.findall(r'Charlie[^".\n]*"([^"\n]*)"', body))
+def said_right(body):
+    """True when the text quotes Charlie's verdict as right, or as a bare yes."""
+    return any(re.match(r"\W*(right|yes)\b", quote, re.I) for quote in re.findall(r'Charlie[^".\n]*"([^"\n]*)"', body))
 
 
 def h2(text):
     rows = step_rows(text)
-    if "ship" not in rows.get(7, [""] * 4)[1]:
-        return "the steps table does not have Charlie say at step 7 whether to ship"
-    holds = rows.get(10, [""] * 4)[3]
-    if 'Nothing is shipped before Charlie says "ship" at step 7' not in holds or "stays with Charlie" not in holds:
-        return "step 10 does not say that nothing is shipped before Charlie's ship and that merging stays with Charlie"
-    if "asks whether to ship" not in status(text):
-        return "the section on the status printout has no row at step 7 that asks whether to ship"
-    if 'ships only on the word "ship"' not in status(text):
-        return "the section does not say that a plain yes to the whole table never ships"
-    if "before Charlie's \"ship\"" not in read("CLAUDE.md"):
-        return "CLAUDE.md does not forbid a push before Charlie's ship"
+    if '"right" or "not right"' not in rows.get(7, [""] * 4)[1] or "ship" in rows.get(7, [""] * 4)[1]:
+        return "the steps table does not make Charlie's verdict at step 7 the only word that shipping needs"
+    ten = rows.get(10, [""] * 4)
+    if "merges" not in ten[2]:
+        return "step 10 does not have Claude merge the pull request"
+    for words in ('Nothing is pushed or merged before Charlie\'s "right" at step 7', 'after "not right"',
+                  "only when the test command passes on the commit it merges"):
+        if words not in ten[3]:
+            return f"step 10 does not say: {words}"
+    if 'A "yes" with nothing else counts as "right"' not in status(text) or "without another word from him" not in status(text):
+        return "the section on the status printout does not say that right, or a bare yes, starts the shipping and the merge"
+    pointer = read("CLAUDE.md")
+    if 'before Charlie\'s "right"' not in pointer or "python test.py merge" not in pointer:
+        return "CLAUDE.md does not forbid a push before Charlie's right, or does not name the command that merges"
+    script = load_script("test.py")
+    if script is None or not hasattr(script, "blocked") or not hasattr(script, "merge"):
+        return "the test command cannot merge: nothing ties a merge to a passing test command"
+    steps = inspect.getsource(script.merge)
+    if "blocked(ROOT)" not in steps or steps.index("blocked(ROOT)") > steps.index("commit-tree"):
+        return "the merge does not run the test command before it makes the merge commit"
+    with tempfile.TemporaryDirectory() as folder:
+        probe = Path(folder) / "test.py"
+        probe.write_text("import sys\nsys.exit(1)\n", encoding="utf-8")
+        if not script.blocked(Path(folder)):
+            return "the merge would pass a commit on which the test command fails"
+        probe.write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
+        if script.blocked(Path(folder)):
+            return "the merge refuses a commit on which the test command passes"
     for name, bodies in shipped():
-        if not said_ship(bodies[7]):
-            return f"{name}: the run was shipped, and step 7 does not quote Charlie saying ship"
+        if not said_right(bodies[7]):
+            return f"{name}: the run was shipped, and step 7 does not quote Charlie's verdict as right"
     return None
 
 
@@ -908,10 +1140,18 @@ def h3(text):
     for step, skill in (("5. Build", "/build-check"), ("6. Evidence", "/review"), ("10. Ship", "/gstack-ship")):
         if not any(step in line and skill in line for line in lines):
             return f"PRINCIPLES.md does not name the skill {skill} at step {step}"
-    if "one table of decisions" not in about:
-        return "PRINCIPLES.md does not say that a skill's questions go into the one table of decisions"
-    if "Step 10 has no other route" not in about:
-        return "PRINCIPLES.md does not say that nothing is shipped by another route than /gstack-ship"
+    for words in ("answers a skill's question itself", "spends no money, connects no outside service, deletes nothing and sends nothing private",
+                  "stops the run and goes to Charlie", "Step 10 has no other route"):
+        if words not in about:
+            return f"PRINCIPLES.md does not say: {words}"
+    if "spends no money" not in read("CLAUDE.md"):
+        return "CLAUDE.md does not tell a session how to answer a skill's question"
+    if "**Skill questions:**" not in section(read("runs/TEMPLATE.md"), "Summary"):
+        return "the template has no place for the questions a skill asked and the answers Claude gave"
+    for path in reports():
+        summary = (parts(path.read_text(encoding="utf-8")) or [("", "")])[0][1]
+        if path.name != "TEMPLATE.md" and "**Skill questions:**" in summary and not field(summary, "Skill questions"):
+            return f"{path.name}: the report does not record the questions a skill asked"
     for name, bodies in shipped():
         if "/build-check" not in bodies[5] or "/review" not in bodies[6] or "/gstack-ship" not in bodies[10]:
             return f"{name}: the run was shipped, and its report does not say what each of the three skills found"
@@ -939,13 +1179,16 @@ GROUPS = [
         ("Every time Claude stops for Charlie, the message ends with a status printout.", s1),
         ("Every stop shows the whole loop as a flowchart: both lanes, all ten steps and every way back, with the finished steps and the current step marked.", s2),
         ("What needs Charlie is a table with one row per decision: the decision, Claude's recommendation, the reason, and the reply that accepts it.", s3),
-        ("At step 3 the promises are a table that marks each line as new, changed, unchanged or dropped, and a changed line shows its old wording.", s4),
+        ("At step 3 each promise is drawn as a small flowchart: when it applies, what must happen and what must never happen. Each is marked new, changed, unchanged or dropped, and a changed one shows its old wording. From step 3 on the page shows the promises of the run this way.", s4),
         ("Each step in the flowchart shows what happened at that step in this run: the goal in Charlie's words, the promises, his yes, the tests and how they failed and passed, what was built, what the checker found, the verdict, the corrections and the cuts.", s_facts),
-        ("After a way back, the flowchart shows which way back was taken and what each pass did.", s_back),
-        ("The flowchart is an artifact page, one per run, updated at every stop, and the message gives its link. Where no artifact can be made, it is a text flowchart in chat.", s_page),
+        ("After a way back, the flowchart shows which way back was taken. A finished step shows what each pass did, and a step that is open again is shown empty until it is done again.", s_back),
+        ("The flowchart is one artifact page for the whole repo, always at the same link. It shows the run in progress, and Claude updates it every time the run moves to another step, not only at a stop. Where no artifact can be made, it is a text flowchart in chat.", s_page),
         ("A stop asks for at most four decisions; the number is a setting under the guardrails.", s6),
         ("The run report is still saved as a file, and Charlie is never asked to read it.", s7),
         ("Nothing shown to Charlie has a round number. A run is named by its goal, and there can be any number of runs.", s8),
+        ("Each update of the page marks what is new since the update before: the steps and the lines that changed are highlighted, and one line at the top says what changed.", s_new),
+        ("When a new run starts, the page shows that run only: a step that has not happened is empty and carries nothing over from the run before.", s_fresh),
+        ("At step 7 the printout and the page have a part \"What was delivered\", above the decisions: for each promise of the run, what was built for it, the new checks in plain words with what each would catch, their result, and what is still not covered. The new test cases come first, and the page draws each promise as a small flowchart. It ends with the totals and with Claude's reasons for and against accepting the build.", s_delivered),
     ]),
     ("What is tested", [
         ("One table shows every promise with the checks that prove it, their last result, and how each check was shown able to fail.", w1),
@@ -964,8 +1207,8 @@ GROUPS = [
     ]),
     ("Shipping", [
         ("The loop has a tenth step, Ship, after the clean-up: Claude runs /gstack-ship, which pushes the run's own branch to the public GitHub repo and opens a pull request. Nothing is deployed anywhere else.", h1),
-        ("Nothing is shipped before Charlie says \"ship\" at step 7, in a row next to the verdict. Merging the pull request stays with Charlie.", h2),
-        ("Claude runs /build-check at step 5, /review at step 6 and /gstack-ship at step 10. A skill's questions go into the one table of decisions, and a shipped run's report says what each skill found.", h3),
+        ("When Charlie says \"right\" at step 7, Claude cleans up, ships and merges the pull request into main without another word from him. Nothing is pushed or merged before that verdict or after \"not right\", and Claude merges only when the test command passes on the commit it merges.", h2),
+        ("Claude runs /build-check at step 5, /review at step 6 and /gstack-ship at step 10. Claude answers a skill's question itself with the choice that spends no money, connects no outside service, deletes nothing and sends nothing private, and the report records the question and the answer. A question with no such choice stops the run and goes to Charlie. A shipped run's report says what each skill found.", h3),
     ]),
 ]
 
@@ -992,5 +1235,50 @@ def main():
     return 1 if failed else 0
 
 
+# ---- Merging ---------------------------------------------------------------
+
+def blocked(root):
+    """Why the commit in a folder may not be merged, or None when the test command passes on it."""
+    done = subprocess.run([sys.executable, str(Path(root) / "test.py")], cwd=root, capture_output=True, text=True,
+                          encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    if done.returncode == 0:
+        return None
+    return "the test command fails on this commit: " + (done.stdout.strip().splitlines() or ["it printed nothing"])[-1][:120]
+
+
+def git(*words, check=True):
+    done = subprocess.run(["git", "-C", str(ROOT), *words], capture_output=True, text=True, encoding="utf-8")
+    if check and done.returncode:
+        sys.exit(f"refused: git {' '.join(words)} failed: {done.stderr.strip()}")
+    return done.stdout.strip() if check else done.returncode
+
+
+def merge():
+    """Merge the run's branch into main as one merge commit made here, after the ship step has pushed the branch."""
+    branch = git("rev-parse", "--abbrev-ref", "HEAD")
+    if branch == "main":
+        sys.exit("refused: this is main. Merge from the branch of the run.")
+    if git("status", "--porcelain"):
+        sys.exit("refused: a file differs from the last commit, so the checks would not run on the commit that is merged")
+    head = git("rev-parse", "HEAD")
+    git("fetch", "origin", "main", branch)
+    if git("rev-parse", f"origin/{branch}") != head:
+        sys.exit("refused: the branch is not pushed as it stands here")
+    base = git("rev-parse", "origin/main")
+    if git("merge-base", "--is-ancestor", head, base, check=False) == 0:
+        sys.exit("nothing to merge: main already holds this commit")
+    if git("merge-base", "--is-ancestor", base, head, check=False) != 0:
+        sys.exit("refused: main has moved on. Merge main into the branch first.")
+    reason = blocked(ROOT)
+    if reason:
+        sys.exit(f"refused: {reason}")
+    merged = git("commit-tree", f"{head}^{{tree}}", "-p", base, "-p", head, "-m", f"Merge {branch} into main")
+    git("push", "origin", f"{merged}:refs/heads/main")
+    if git("merge-base", "--is-ancestor", "main", merged, check=False) == 0:  # the local main holds nothing that the merge lacks
+        git("update-ref", "refs/heads/main", merged)
+    print(f"merged {head[:7]} into main as {merged[:7]}; every check passed on it")
+    return 0
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(merge() if sys.argv[1:] == ["merge"] else main())
