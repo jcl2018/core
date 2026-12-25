@@ -3,14 +3,14 @@
 ## Summary
 
 - **Goal:** "how would you handle the findings like not covered with gaps in the loop with a proper handling?"
-- **Result:** Charlie called the build right with his "yes". 41 of 41 promises pass; promise 3 of the run is only partly met. Claude ships it next.
+- **Result:** Charlie called the build right with his "yes". 41 of 41 promises pass; promise 3 of the run is only partly met. Every gap has one of three kinds, the page shows faults in full and the rest as counts, and Claude shipped the run with `/gstack-ship`. The merge is `python test.py merge` on the commit that holds this ending.
 - **Files and lines:** `test.py` 1500, `breaks.py` 578, `page.py` 678, `PRINCIPLES.md` 199, `TESTS.md` 67, `CLAUDE.md` 13, `GAPS.md` 113, `TESTED.md` 112. Against `main`: twelve files changed, of which this report is the one new file; two older reports got one line each and one got two.
 - **Needs Charlie:** Nothing. Unchecked: whether each gap has the right kind is Claude's judgment, read by separate readers and checked by no script.
-- **Now at:** Step 10. Ship
+- **Now at:** Finished
 - **Ways back taken:** None
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Read again after the last fix
-- **Skill questions:** None
+- **Skill questions:** `/build-check` asked nothing. `/review` leaves it to Claude whether an outside second model also reads the change. Claude chose no, because that is an outside service that costs money. `/gstack-ship` asked one thing: its reader of the tests rated 17 of 29 changed paths as well covered, just below gstack's floor, and the skill asks whether to write tests now or ship with low coverage. Claude chose to ship: the test cases are Charlie's, so Claude adds none without his yes, and the holes are on the list of gaps.
 
 ## The promises of this run
 
@@ -144,10 +144,10 @@
 ## Step 10. Ship
 
 - **Who:** Claude, after Charlie's "right" at step 7
-- **In short:** -
-- **What happened:** Waiting for `/gstack-ship`, which starts when the run is committed.
-- **Evidence:** None yet.
-- **What changed:** Nothing.
-- **Problems and fixes:** None.
-- **Still open:** Nothing.
-- **Pull request:** None yet.
+- **In short:** `/gstack-ship`: tests pass, no weakened check, documentation current after four readings; two small faults in the new checks fixed; pull request open; the merge is `python test.py merge` on the commit that holds this ending
+- **What happened:** `/gstack-ship` checked the branch against `main`, ran the test command, read the change for weakened checks, had a reader rate how well the tests cover the change, had a reader compare the documentation with the code, pushed the branch and opened the pull request into `main`. Charlie said nothing after his "yes" at step 7. The reader of the tests found two small faults in the checks of this run: a count such as "2 faults" was read as the name of a gap, and a table without a known count from the start of the run was refused. Claude fixed both, each after it was seen to fail, and the same reader confirmed the fixes. After the pull request opened, Claude added this ending and the link on the same branch. The one act left after this commit is the merge: `python test.py merge` runs every check on this commit and merges it into `main` only when all pass.
+- **Evidence:** `gstack-ship-preflight`: "MERGE: up to date", "LANE: test pass (count unavailable) exit=0", "PREGATE: warn". `gstack-gate-diff`: "listed=0 eligible=0 inspected=0". The reader of the tests: 18 of 29 changed paths covered, 17 of them well. `gstack-docs-candidate result`: "DOCS_RESULT: ok status=current files_updated=0". `gstack-ship-release finish`: "EVIDENCE: FRESH label=test exit=0". `gstack-ship-release push`: "SECRETS: pass", "PUSH: pushed remote=origin". `gstack-post`: "POSTED: pr-create". `python test.py`: "41 of 41 promises pass". `python breaks.py`: "Breaks caught: 170 of 171".
+- **What changed:** `/gstack-ship` changed no file in the repo. After Charlie's verdict Claude changed `test.py` (the two fixes), `GAPS.md` (three new weak checks, rows 105 to 107, and one old count) and this report. So the weak checks are 60 and not the 57 Charlie was shown at step 7. The pull request https://github.com/jcl2018/core/pull/3 is open.
+- **Problems and fixes:** The reader of the documentation stopped three times on wrong counts and one wrong sentence in this report, and once named an old wrong count in the list of gaps. Claude corrected them, and the fourth reading found nothing. The reader of the tests proposed seven tests; Claude wrote none, because the test cases are Charlie's. They are in the pull request.
+- **Still open:** Whether the merge ran is not in this report, because the report is part of the commit that is merged; the pull request shows it.
+- **Pull request:** https://github.com/jcl2018/core/pull/3
