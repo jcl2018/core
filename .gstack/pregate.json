@@ -3,6 +3,8 @@
   "dependencies": {
     "breaks.py": [],
     "page.py": [],
-    "test.py": []
+    "test.py": [],
+    "run.py": [],
+    "runs/*.times.jsonl": []
   }
 }

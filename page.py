@@ -1,17 +1,23 @@
-"""Build the status page of one run from its saved run report.
+"""Build the status page of the repo from the saved run reports.
 
     python page.py runs/2026-12-24-some-goal.md
 
 writes pages/live.html, the one page of the repo, whichever run it is given.
-The page is the flowchart Charlie reads: the ten steps in two lanes, what
-happened at each step of this run, the ways back that were taken, what was
-delivered, and the decisions that wait for him. It marks what is new since
-the page was built last, which it remembers in pages/live.json.
+The page holds a view of every run, with a switch between them, and opens on
+the run that waits for Charlie. A view is the flowchart he reads: the status of
+the run, the ten steps in two lanes, what happened at each step, the ways back
+that were taken, what was delivered, and the decisions that wait for him. It
+marks what is new in each run since the page was built last, which it remembers
+in pages/live.json. It also prints the line that opens a message about the run.
 """
+import functools
 import html
+import importlib.util
 import json
 import re
+import subprocess
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 # step, name, lane, column and row on the page
@@ -100,6 +106,7 @@ def entered(n, marks):
     return count
 
 
+@functools.lru_cache(maxsize=None)  # one report is read many times while a page is built
 def run_of(report):
     """What the page shows of a run: its name, the step it is at, the ways back it took, and per step the state and the facts."""
     name = re.match(r"# Run report: (.*)", report).group(1).strip()
@@ -350,7 +357,122 @@ def tested_part(tested):
             f'<ul class="facts stats">{numbers}</ul>{what}{general_part}{look}{rest}</details>')
 
 
+def script(name):
+    """A script that lies next to this one."""
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def title_of(report):
+    name = run_of(report)[0]
+    return name[0].upper() + name[1:]
+
+
+def stopped(report):
+    """True when the run was stopped before its end. A report from before the logs says so in its result."""
+    _name, summary, now_text, now, _marks, _steps = run_of(report)
+    return now != FINISHED and (now_text.endswith("stopped") or bool(re.search(r"\bstopped at step \d", field(summary, "Result"), re.I)))
+
+
+def over(report):
+    return run_of(report)[3] == FINISHED or stopped(report)
+
+
+def opening(report):
+    """The line that opens every message about a run. The page shows the same line."""
+    now = run_of(report)[3]
+    place = "It is finished." if now == FINISHED else f"{'Stopped' if stopped(report) else 'Now'} at step {now} of {len(STEPS)}, {STEPS[now - 1][1]}."
+    return f"Run: {title_of(report)}. {place}"
+
+
+def waits(report):
+    """True when the run waits for Charlie: at step 3 or step 7, on hold inside another step, or with a decision on the table."""
+    _name, summary, now_text, now, _marks, _steps = run_of(report)
+    return not over(report) and (now in (3, 7) or now_text.endswith("waits for Charlie") or len(decisions(summary)) > 1)
+
+
+def also_waiting(reports, name):
+    """The names of the other runs that wait for Charlie."""
+    return [run_of(report)[0] for report in reports if waits(report) and run_of(report)[0] != name]
+
+
+def lasted(minutes):
+    whole = max(0, round(minutes))
+    return f"{whole // 60} h {whole % 60:02d} min" if whole >= 60 else f"{whole} min"
+
+
+def clock_time(moment):
+    return f"{moment:%b} {moment.day}, {moment:%H:%M}"
+
+
+def status_part(log, now):
+    """The status of a run: when it started, how long it has been running, the progress bar and the estimate. Finished: the first estimate next to the time it took."""
+    if not log:
+        return '<p class="quiet">This run is from before the runs kept a log of their times.</p>'
+    run = script("run")
+    start, last = run.when(log[0]), log[-1]
+    ended, halted = last["step"] in run.OVER, last["step"] == "stopped"
+    reached = log[:-1] if halted else log
+    step = len(STEPS) + 1 if ended and not halted else int(reached[-1]["step"])
+    parts = [row for row in run.this_visit(reached) if row.get("done")]
+    inside = parts[-1]["done"] / parts[-1]["of"] if parts else 0
+    filled = [1 if n < step else inside if n == step else 0 for n, *_rest in STEPS]
+    bar = "".join(f'<i data-filled="{share:g}" style="--filled:{share:.0%}"></i>' for share in filled)
+    said = "All ten steps are done" if ended and not halted else f"{step - 1} of {len(STEPS)} steps done" + (
+        f"; in step {step}, {parts[-1]['done']} of {parts[-1]['of']} parts done, the last one: {html.escape(parts[-1]['what'])}" if parts else "")
+    facts = [("Started", f'<time data-start="{start.isoformat()}"{" data-ended" if ended else ""}>{clock_time(start)}</time>')]
+    known = next((row for row in log if row.get("left") is not None), None)
+    if ended:
+        work, waited = sum(run.minutes(log, "Claude").values()), sum(run.minutes(log, "Charlie").values())
+        facts += [("Stopped" if halted else "Finished", clock_time(run.when(last))), ("Took", lasted((run.when(last) - start).total_seconds() / 60))]
+        note = f"{lasted(work)} of Claude's work and {lasted(waited)} waiting for you."
+        if known:
+            before = sum(run.minutes(log[:log.index(known) + 1], "Claude").values())
+            note = f"First estimate: {lasted(before + known['left'])} of work. It took {note}"
+    else:
+        facts.append(("Running for", f'<span class="running">{lasted((now - start).total_seconds() / 60)}</span>'))
+        runs = f"{last.get('runs')} finished {'run' if last.get('runs') == 1 else 'runs'}"
+        if last.get("left") is None:
+            note = "No estimate yet: there is no finished run with a log of its times to base it on."
+        elif last["turn"] == "Charlie":
+            facts.append(("Expected", f"about {lasted(last['left'])} of work after your answer"))
+            note = f"Based on {runs}, and on a build you call right the first time. Time waiting for you is not counted."
+        else:
+            due = run.when(last) + timedelta(minutes=last["left"])
+            over = (now - due).total_seconds() / 60
+            late = f"passed {lasted(over)} ago" if over > 0 else ""
+            facts.append(("Expected done", f'<span class="eta{" late" if late else ""}" data-eta="{due.isoformat()}">{clock_time(due)}</span> <span class="over">{late}</span>'))
+            note = f"Based on {runs}, and on a build you call right the first time. Time waiting for you is not counted."
+    listed = "".join(f"<li><b>{label}</b>{value}</li>" for label, value in facts)
+    return (f'<div class="status"><div class="bar" role="img" aria-label="{said}">{bar}</div><p class="quiet">{said}.</p>'
+            f'<ul class="facts">{listed}</ul><p class="quiet">{note}</p></div>')
+
+
 def build(report, tested="", before=None):
+    """The page with the view of one run."""
+    return page([("run", report, view(report, tested, before))], "run")
+
+
+def page(views, first):
+    """The whole page: a switch with every run by name, the view of one run open and the others ready to be shown."""
+    esc = html.escape
+    def button(key, report):
+        now = run_of(report)[3]
+        state_now = "waits for you" if waits(report) else "finished" if now == FINISHED else f"{'stopped at ' if stopped(report) else ''}step {now} of {len(STEPS)}"
+        return (f'<button type="button" data-to="{esc(key)}"{' aria-current="true"' if key == first else ""}{' class="waits"' if waits(report) else ""}>'
+                f"{esc(title_of(report))}<small>{state_now}</small></button>")
+    still = "".join(button(key, report) for key, report, _view in views if not over(report))
+    past = [button(key, report) for key, report, _view in views if over(report)]
+    switch = still + (f"<details{'' if still else ' open'}><summary>Past runs: {len(past)}</summary>{''.join(past)}</details>" if past else "")
+    shown = "".join(f'<{"main" if key == first else "template"} data-run="{esc(key)}">\n{inner}\n</{"main" if key == first else "template"}>\n'
+                    for key, _report, inner in sorted(views, key=lambda one: one[0] != first))
+    return SHELL.replace("@@SWITCH@@", f'<nav aria-label="Runs">{switch}</nav>' if len(views) > 1 else "").replace("@@VIEWS@@", shown)
+
+
+def view(report, tested="", before=None, status=""):
+    """What the page shows of one run."""
     esc = html.escape
     name, summary, now_text, now, marks, steps = run_of(report)
     fresh = before is None or before.get("run") != name  # nothing to compare with, or a new run: nothing is carried over
@@ -422,16 +544,16 @@ def build(report, tested="", before=None):
     if before is None:
         changes = "First build of this page: there is nothing to compare it with."
     elif fresh:
-        changes = "A new run started. The page shows this run only, and nothing is carried over from the run before."
+        changes = ("A new run: there" if now == 1 else "The page shows this run for the first time: there") + " is nothing to compare it with yet, and nothing is carried over from another run."
     elif moved:
         changes = "Changed since the update before: " + "; ".join(moved) + "."
     else:
         changes = "Nothing in the steps or the decisions changed since the update before."
-    title = name[0].upper() + name[1:]
-    return (TEMPLATE
-            .replace("@@TITLE@@", esc(title))
+    return (VIEW
+            .replace("@@TITLE@@", esc(title_of(report)))
+            .replace("@@STATUS@@", status)
             .replace("@@GOAL@@", esc(field(summary, "Goal").strip('"')))
-            .replace("@@NOW@@", esc(now_text or "Finished"))
+            .replace("@@NOW@@", esc(opening(report)))
             .replace("@@WENT@@", esc(went))
             .replace("@@CHANGES@@", esc(changes))
             .replace("@@DELIVERED@@", delivered_part(report, now, None if fresh else before.get("delivered", [])))
@@ -443,16 +565,16 @@ def build(report, tested="", before=None):
             .replace("@@TESTED@@", ('<p class="quiet">Step 6 has not happened yet, so these numbers may be from the run before.</p>' if now < 6 and entered(6, marks) == 1 and tested else "")
                      + tested_part(tested))
             .replace("@@CARDS@@", "\n".join(cards))
-            .replace("@@TAKEN@@", json.dumps(marks)))
+            .replace("@@TAKEN@@", esc(json.dumps(marks))))
 
 
-TEMPLATE = """<!DOCTYPE html>
+SHELL = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>@@TITLE@@</title>
-<meta name="claude:search" content="Status page of one run of a ten-step build loop. A two-lane flowchart shows every step with what happened there in this run, the ways back that were taken, and the step the run is at. A table lists the decisions that wait for the owner. Also called a run board or run status.">
+<title>core: the runs</title>
+<meta name="claude:search" content="Status page of the runs of a ten-step build loop, with a switch between the runs. Each run shows its start time, a progress bar, the expected end, and a two-lane flowchart with every step, what happened there, the ways back that were taken, and the step the run is at. A table lists the decisions that wait for the owner. Also called a run board or run status.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
 :root {
@@ -553,16 +675,33 @@ li.new, tr.new td { background: var(--here-wash); } li.new { border-radius: 3px;
   .box { flex: none; }
   .box + .box::before { content: "↓"; left: 50%; top: -27px; }
 }
+nav { max-width: 1040px; margin: 0 auto; padding: 16px 20px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+nav button { font: 600 14px/1.3 var(--body); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; min-height: 44px; text-align: left; cursor: pointer; }
+nav button small { display: block; font: 500 11px var(--display); color: var(--quiet); }
+nav button.waits { border-color: var(--here); } nav button.waits small { color: var(--here); }
+nav button[aria-current] { background: var(--done-wash); border: 2px solid var(--done); }
+nav button:focus-visible { outline: 3px solid var(--here); outline-offset: 2px; }
+nav details { margin: 0; flex-basis: 100%; } nav details button { margin: 4px 6px 4px 0; } nav summary { font-size: 14px; color: var(--quiet); }
+.bar { display: flex; gap: 3px; margin: 14px 0 6px; } .bar i { flex: 1; height: 12px; border-radius: 3px; border: 1px solid var(--line); background: linear-gradient(90deg, var(--done) var(--filled), var(--card) var(--filled)); }
+.status .facts { margin: 10px 0 6px; } .late, .over { color: var(--accent); font-weight: 600; }
 </style>
 </head>
 <body>
-<main>
-<section>
+@@SWITCH@@
+@@VIEWS@@<script>
+@@SCRIPT@@
+</script>
+</body>
+</html>
+"""
+
+VIEW = """<section>
   <h2>Run</h2>
   <h1>@@TITLE@@</h1>
+  <p class="now">@@NOW@@</p>
+  @@STATUS@@
   <p class="goal">Goal, in Charlie's words: "@@GOAL@@"</p>
   <ul class="facts">
-    <li><b>Now at</b><span class="now">@@NOW@@</span></li>
     <li><b>Ways back taken</b>@@WENT@@</li>
   </ul>
   <p class="changes">@@CHANGES@@</p>
@@ -579,7 +718,7 @@ li.new, tr.new td { background: var(--here-wash); } li.new { border-radius: 3px;
   <h2>The loop in this run</h2>
   <div class="chart"><div class="chart-inner">
   <div class="lanes"><span>Charlie</span><span>Claude</span></div>
-  <div id="board">
+  <div id="board" data-taken="@@TAKEN@@">
 @@CARDS@@
     <svg id="wires" role="img" aria-label="Arrows join the ten steps in order. Dashed arrows are the three ways back: from step 3 to step 2, from step 8 to step 4 and from step 8 to step 2. A way back that this run took is drawn heavier and in the accent colour."></svg>
   </div>
@@ -593,11 +732,9 @@ li.new, tr.new td { background: var(--here-wash); } li.new { border-radius: 3px;
 <section>
   <h2>What is tested</h2>
   @@TESTED@@
-</section>
-</main>
-<script>
-const TAKEN = @@TAKEN@@;
-const board = document.getElementById('board'), wires = document.getElementById('wires');
+</section>"""
+
+SCRIPT = """let TAKEN, board, wires;
 const NS = 'http://www.w3.org/2000/svg';
 function box(n) {
   const e = board.querySelector('[data-step="' + n + '"]').getBoundingClientRect(), b = board.getBoundingClientRect();
@@ -643,35 +780,103 @@ function draw() {
   wire([[s[8].l + 60, s[8].b], [s[8].l + 60, low + 64], [rail2, low + 64], [rail2, s[2].t + H], [s[2].r, s[2].t + H]],
        { back: true, taken: TAKEN['8-2'], label: said('8-2', 'the want is new: back to 2'), at: [(s[8].l + rail2) / 2, low + 58] });
 }
-draw();
-new ResizeObserver(draw).observe(board);
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
-</script>
-</body>
-</html>
-"""
+const resized = new ResizeObserver(draw), main = document.querySelector('main'), views = {};
+document.querySelectorAll('[data-run]').forEach(e => { views[e.dataset.run] = e.innerHTML; });
+function open(run) {
+  main.innerHTML = views[run];
+  main.dataset.run = run;
+  document.querySelectorAll('nav button').forEach(b => b.dataset.to === run ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'));
+  board = document.getElementById('board');
+  wires = document.getElementById('wires');
+  TAKEN = JSON.parse(board.dataset.taken);
+  resized.disconnect();
+  resized.observe(board);
+  draw();
+  tick();
+}
+function lasted(ms) {
+  const m = Math.max(0, Math.round(ms / 60000));
+  return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min' : m + ' min';
+}
+function tick() {  // the time keeps running while the page is open
+  const start = main.querySelector('[data-start]'), running = main.querySelector('.running'), due = main.querySelector('[data-eta]');
+  if (start && running) running.textContent = lasted(Date.now() - new Date(start.dataset.start));
+  if (due) {
+    const over = Date.now() - new Date(due.dataset.eta);
+    due.classList.toggle('late', over > 0);
+    main.querySelector('.over').textContent = over > 0 ? 'passed ' + lasted(over) + ' ago' : '';
+  }
+}
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => { open(b.dataset.to); window.scrollTo(0, 0); }));
+open(main.dataset.run);
+setInterval(tick, 20000);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);"""
+SHELL = SHELL.replace("@@SCRIPT@@", SCRIPT)
+
+
+def folders(root):
+    """The folders of the repo, each with the branch it is on, the first folder first. Outside a git repo it is the one folder."""
+    if not (root / ".git").exists():
+        return {root: ""}
+    done = subprocess.run(["git", "-C", str(root), "worktree", "list", "--porcelain"], capture_output=True, text=True, encoding="utf-8")
+    found = {}
+    for part in done.stdout.split("\n\n"):
+        lines = dict(line.split(" ", 1) for line in part.splitlines() if " " in line)
+        if "worktree" in lines:
+            found[Path(lines["worktree"])] = lines.get("branch", "").removeprefix("refs/heads/")
+    return found or {root: ""}
+
+
+def every_run(source, homes):
+    """The report of every run, by its file name: from the folder it is given in, and the open ones from the other folders."""
+    found = {}
+    for home, branch in [(source.parent.parent, "")] + list(homes.items()):
+        for path in sorted((home / "runs").glob("*.md")):
+            if path.name == "TEMPLATE.md":
+                continue
+            text = path.read_text(encoding="utf-8")
+            if path.stem not in found or branch == f"run/{path.stem}":  # a run counts as it is in its own folder
+                found[path.stem] = (path, text)
+    return found
 
 
 def write(source):
-    """Build the one page of the repo from a run report, and remember what it showed, to compare with at the next update."""
-    source = Path(source)
-    folder = source.parent.parent / "pages"
+    """Build the one page of the repo from every run report, and remember what it showed of each run, to compare with at the next update."""
+    source = Path(source).resolve()
+    homes = folders(source.parent.parent)
+    folder = next(iter(homes)) / "pages"
     folder.mkdir(exist_ok=True)
-    report = source.read_text(encoding="utf-8")
-    table = source.parent.parent / "TESTED.md"
     memory = folder / "live.json"
-    kept = json.loads(memory.read_text(encoding="utf-8")) if memory.exists() else {}
-    now = snapshot(report)
-    # the same content built again keeps its marks; new content is compared with what the page showed last
-    before = kept.get("before") if kept.get("now") == now else kept.get("now")
+    kept = json.loads(memory.read_text(encoding="utf-8")).get("runs", {}) if memory.exists() else {}
+    runs, run, views, remembered = every_run(source, homes), script("run"), [], {}
+    for key, (path, report) in runs.items():
+        now, was = snapshot(report), kept.get(key, {})
+        # the same content built again keeps its marks; new content is compared with what the page showed last
+        before = was.get("before") if was.get("now") == now else was.get("now")
+        remembered[key] = {"before": before, "now": now}
+        ended, table = over(report), path.parent.parent / "TESTED.md"
+        tested = table.read_text(encoding="utf-8") if table.exists() and (not ended or key == source.stem) else ""
+        inner = view(report, tested, before or {"run": None}, status_part(run.read_log(run.log_of(path)), datetime.now().astimezone()))
+        if ended and not tested:
+            inner = inner.replace(tested_part(""), '<p class="quiet">This run is over. The tests as they stand now are in the view of the newest run.</p>')
+        views.append((key, report, inner))
+    def place(one):  # the runs that wait for Charlie, then the open ones, then the finished ones, the newest first
+        key, report, _inner = one
+        return (0 if waits(report) else 2 if over(report) else 1, key != source.stem)
+    views = sorted(sorted(views, key=lambda one: one[0], reverse=True), key=place)
     target = folder / "live.html"
-    target.write_text(build(report, table.read_text(encoding="utf-8") if table.exists() else "", before), encoding="utf-8", newline="\n")
-    memory.write_text(json.dumps({"before": before, "now": now}), encoding="utf-8")
+    target.write_text(page(views, views[0][0]), encoding="utf-8", newline="\n")
+    memory.write_text(json.dumps({"runs": remembered}), encoding="utf-8")
     return target
 
 
 def main():
-    print(write(sys.argv[1]))
+    source = Path(sys.argv[1]).resolve()
+    print(write(source))
+    report = source.read_text(encoding="utf-8")
+    print(opening(report))
+    others = also_waiting([text for _path, text in every_run(source, folders(source.parent.parent)).values()], run_of(report)[0])
+    print("Also waiting for Charlie: " + (", ".join(others) or "no other run"))
 
 
 if __name__ == "__main__":

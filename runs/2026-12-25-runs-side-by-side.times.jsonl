@@ -1,0 +1,15 @@
+{"at": "2026-12-25T10:39:44-08:00", "step": "1", "turn": "Claude", "source": "the record of the chat"}
+{"at": "2026-12-25T10:41:53-08:00", "step": "3", "turn": "Charlie", "source": "the record of the chat"}
+{"at": "2026-12-25T10:54:42-08:00", "step": "4", "turn": "Claude", "source": "the record of the chat"}
+{"at": "2026-12-25T10:57:45-08:00", "step": "5", "turn": "Claude", "left": 70, "runs": 1, "source": "the record of the chat"}
+{"at": "2026-12-25T10:59:44-08:00", "step": "5", "turn": "Claude", "done": 1, "of": 4, "what": "the scripts for the page, the times and the folders", "left": 60, "runs": 1}
+{"at": "2026-12-25T11:01:48-08:00", "step": "5", "turn": "Claude", "done": 2, "of": 4, "what": "the rules", "left": 64, "runs": 1}
+{"at": "2026-12-25T11:03:42-08:00", "step": "5", "turn": "Claude", "done": 3, "of": 4, "what": "the page looked at on a phone, and three faults fixed", "left": 61, "runs": 1}
+{"at": "2026-12-25T11:21:59-08:00", "step": "5", "turn": "Claude", "done": 4, "of": 4, "what": "planted faults for every new check", "left": 58, "runs": 1}
+{"at": "2026-12-25T11:22:00-08:00", "step": "6", "turn": "Claude", "left": 58, "runs": 1}
+{"at": "2026-12-25T11:29:58-08:00", "step": "6", "turn": "Claude", "done": 1, "of": 3, "what": "first reading by the checker, and its faults fixed", "left": 47, "runs": 1}
+{"at": "2026-12-25T11:33:44-08:00", "step": "6", "turn": "Claude", "done": 2, "of": 3, "what": "planted faults for the fixes", "left": 35, "runs": 1}
+{"at": "2026-12-25T11:51:12-08:00", "step": "6", "turn": "Claude", "done": 3, "of": 3, "what": "four readings done and every fault fixed", "left": 23, "runs": 1}
+{"at": "2026-12-25T11:56:50-08:00", "step": "7", "turn": "Charlie", "left": 23, "runs": 1}
+{"at": "2026-12-25T12:03:13-08:00", "step": "9", "turn": "Claude", "left": 23, "runs": 1}
+{"at": "2026-12-25T12:03:32-08:00", "step": "10", "turn": "Claude", "left": 21, "runs": 1}
