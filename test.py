@@ -2,10 +2,14 @@
 
 `python test.py merge` merges the run's branch into main, and only when every check passes on the commit that is merged.
 """
+import contextlib
 import importlib.util
 import inspect
+import io
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -554,14 +558,15 @@ def s_back(text):
 
 def s_page(text):
     about = status(text)
-    for words in ("one artifact page for the whole repo", "same link", "every time the run moves to another step", "text flowchart"):
+    for words in ("one artifact page for the whole repo", "same link", "every time a run moves to another step or finishes a part of one", "text flowchart",
+                  "switches between the runs by name", "opens on the run that waits for him"):
         if words not in about:
             return f"the section does not say: {words}"
     pointer = read("CLAUDE.md")
     if len(set(re.findall(r"https://claude\.ai/artifact/\w+", pointer))) != 1:
         return "CLAUDE.md does not hold the one link of the page"
-    if "every time the run moves to another step" not in pointer:
-        return "CLAUDE.md does not tell a session to update the page every time the run moves to another step"
+    if "every time a run moves to another step or finishes a part of one" not in pointer:
+        return "CLAUDE.md does not tell a session to update the page every time a run moves to another step or finishes a part of one"
     html, reason = sample_page()
     if reason:
         return reason
@@ -580,7 +585,51 @@ def s_page(text):
             targets.add(page.write(Path(folder) / "runs" / name))
         if len(targets) != 1 or not targets.pop().exists():
             return "page.py writes one page per run, not one page for the whole repo"
-    return None
+    html = page_of({"waits": ("Step 3. Yes", "None"), "builds": ("Step 5. Build", "None"), "is-done": ("Finished", "None")}, source="builds")
+    if [name for name in ("waits", "builds", "is-done") if not re.search(rf'<button[^>]*data-to="{name}"', html)]:
+        return "the page has no switch that names every run"
+    if [name for name in ("waits", "builds", "is-done") if not view(html, name)]:
+        return "a run is named in the switch and has no view on the page"
+    if not re.search(r'<main[^>]*data-run="waits"', html) or len(re.findall(r"<main\b", html)) != 1:
+        return "the page does not open on the run that waits for Charlie"
+    if not re.search(r'<main[^>]*data-run="builds"', page_of({"is-done": ("Finished", "None"), "builds": ("Step 5. Build", "None")}, source="is-done")):
+        return "when no run waits for Charlie, the page opens on a finished run and not on the open one"
+    stopped = re.sub(r"(?m)^- \*\*Result:\*\* .*$", "- **Result:** Stopped at step 7 on Charlie's word.", named_report("halted", "Step 7. Real run"))
+    if page.waits(stopped) or "Stopped at step 7 of 10" not in page.opening(stopped):
+        return "a run that was stopped is shown as a run that waits for Charlie"
+    beside = page.page([("open", named_report("open", "Step 5. Build"), ""), ("halted", stopped, "")], "open")
+    if "Past runs: 1" not in beside or beside.index('data-to="halted"') < beside.index("Past runs: 1"):
+        return "a run that was stopped is listed with the open runs"
+    return every_report(link_reason)
+
+
+def link_reason(report):
+    """A report that has a line for the page gives its link there."""
+    line = re.search(r"(?m)^- \*\*Page:\*\*(.*)$", report)
+    return "the line for the page holds no link" if line and "claude.ai/" not in line.group(1) and "<the link" not in line.group(1) else None
+
+
+def named_report(name, now, went="None"):
+    """The report of a made-up run in which every fact carries the name of the run."""
+    report = sample_report(now=now, went=went)[0].replace("<name of the run>", name)
+    for word in ("fact-", "promise-one", "case-one", "built-one", "when-one", "must-one"):
+        report = report.replace(word, f"{name}-{word}")
+    return report
+
+
+def page_of(runs, source):
+    """The page that page.py writes for a folder that holds these made-up runs: name -> (the step it is at, its ways back)."""
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "runs").mkdir()
+        for name, (now, went) in runs.items():
+            (Path(folder) / "runs" / f"{name}.md").write_text(named_report(name, now, went), encoding="utf-8")
+        return load_page().write(Path(folder) / "runs" / f"{source}.md").read_text(encoding="utf-8")
+
+
+def view(html, name):
+    """What the page shows of one run."""
+    found = re.search(rf'<(main|template)\b[^>]*data-run="{name}"[^>]*>(.*?)</\1>', html, re.S)
+    return found.group(2) if found else ""
 
 
 def s_new(text):
@@ -638,8 +687,9 @@ def s_new(text):
 
 
 def s_fresh(text):
-    if "shows that run only" not in status(text):
-        return "the section does not say that the page of a new run shows that run only"
+    for words in ("Each run has its own view", "nothing is carried over from another run"):
+        if words not in status(text):
+            return f"the section does not say: {words}"
     page = load_page()
     if page is None or not hasattr(page, "snapshot"):
         return "page.py cannot tell a new run from the run before"
@@ -658,9 +708,28 @@ def s_fresh(text):
     line = re.search(r'<p class="changes">(.*?)</p>', html, re.S)
     if not line or "new run" not in line.group(1):
         return "the page does not say that a new run started"
+    if "A new run" in page.build(sample_report(now="Finished")[0], "", {"run": None}):
+        return "a finished run that the page shows for the first time is called a new run"
     ahead = page.build(sample_report(now="Step 5. Build", went="None so far")[0], "")
     if "fact-9" in ahead or 'data-state="todo"' not in card(ahead, 9)[:300]:
         return "a step that has not happened shows facts, in a run that took no way back"
+    both = page_of({"red": ("Step 7. Real run", "None"), "blue": ("Step 5. Build", "None")}, source="blue")
+    if "blue-fact-" in view(both, "red") or "red-" in view(both, "blue") or "red-built-one" not in view(both, "red") or "blue-fact-4" not in view(both, "blue"):
+        return "the view of one run shows something of another run, or misses something of its own"
+    with tempfile.TemporaryDirectory() as folder:  # a new run beside an older one, through the script that writes the page
+        first, second = Path(folder) / "runs" / "older.md", Path(folder) / "runs" / "newer.md"
+        first.parent.mkdir()
+        first.write_text(named_report("older", "Step 5. Build"), encoding="utf-8")
+        page.write(first)
+        second.write_text(new.replace("a-new-run", "newer"), encoding="utf-8")
+        shown = page.write(second).read_text(encoding="utf-8")
+        moved = named_report("older", "Step 5. Build").replace("older-fact-4-b", "older-fact-4-new")
+        first.write_text(moved, encoding="utf-8")
+        later = page.write(first).read_text(encoding="utf-8")
+    if "older-" in view(shown, "newer") or 'data-state="todo"' not in card(view(shown, "newer"), 4)[:300]:
+        return "the script that writes the page carries something of an older run into the view of a new one"
+    if 'class="new">older-fact-4-new' not in view(later, "older") or 'class="new"' in view(later, "newer"):
+        return "a change in one run is not marked in its own view, or is marked in the view of another"
     return None
 
 
@@ -1371,6 +1440,348 @@ def h3(text):
     return None
 
 
+# ---- Runs side by side -----------------------------------------------------
+
+def side(text):
+    return section(text, "Several runs at the same time")
+
+
+def n_named(text):
+    for words in ("opens with the name of the run and its step", "in the same words as the page", "asks about one run only", "counts for that run only", "named in one line"):
+        if words not in side(text):
+            return f"PRINCIPLES.md does not say: {words}"
+    if "opens with the name of the run and its step" not in read("CLAUDE.md"):
+        return "CLAUDE.md does not tell a session to open every message about a run with its name and its step"
+    page = load_page()
+    if page is None or not hasattr(page, "opening"):
+        return "page.py does not give the line that opens a message about a run"
+    for now, words in (("Step 3. Yes", "step 3 of 10, Yes"), ("Step 10. Ship", "step 10 of 10, Ship"), ("Finished", "finished")):
+        line = page.opening(named_report("red", now))
+        if "Red" not in line or words not in line:
+            return f"the line that opens a message does not name the run and its step: {line}"
+        if line not in re.sub(r"<[^>]+>", "", view(page_of({"red": (now, "None")}, "red"), "red")):
+            return "the page does not show the line that opens a message, word for word"
+    if page.also_waiting([named_report("red", "Step 3. Yes"), named_report("blue", "Step 7. Real run"), named_report("green", "Step 5. Build")], "red") != ["blue"]:
+        return "page.py does not name the other runs that wait for Charlie, and only those"
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "runs").mkdir()
+        for name, now in (("red", "Step 5. Build"), ("blue", "Step 5. Build")):
+            (Path(folder) / "runs" / f"{name}.md").write_text(named_report(name, now), encoding="utf-8")
+        said(load_script("run.py"), "step", "1", str(Path(folder) / "runs" / "blue.md"))
+        said(load_script("run.py"), "step", "5", str(Path(folder) / "runs" / "blue.md"))
+        said(load_script("run.py"), "wait", str(Path(folder) / "runs" / "blue.md"))
+        printed = said(page, str(Path(folder) / "runs" / "red.md"))
+        html = (Path(folder) / "pages" / "live.html").read_text(encoding="utf-8")
+    if "Run: Red. Now at step 5 of 10, Build." not in printed or "Also waiting for Charlie: blue" not in printed:
+        return "page.py does not print the opening line and the other run that waits, when that run waits inside a step"
+    if not re.search(r'<main[^>]*data-run="blue"', html):
+        return "the page does not open on a run that waits for Charlie inside a step"
+    return None
+
+
+def said(script, *words):
+    """What a script prints when it is called with these words."""
+    kept, sys.argv = sys.argv, [script.__name__, *words]
+    try:
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            script.main(list(words)) if inspect.signature(script.main).parameters else script.main()
+        return out.getvalue()
+    finally:
+        sys.argv = kept
+
+
+def n_apart(text):
+    for words in ("its own branch and its own folder", "takes in the new `main`", "passes every check again", "goes to Charlie", "one builder"):
+        if words not in side(text):
+            return f"PRINCIPLES.md does not say: {words}"
+    limit = re.search(r"at most (\d+) runs open at the same time", read("CLAUDE.md"))
+    if not limit:
+        return "CLAUDE.md does not hold the limit on open runs"
+    script = load_script("run.py")
+    if script is None or not hasattr(script, "open_run"):
+        return "no script opens a run on its own branch in its own folder"
+    if script.limit() != int(limit.group(1)):
+        return "the script that opens a run does not use the limit from CLAUDE.md"
+    names = {"GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@example.invalid", "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@example.invalid"}
+    kept, out = {name: os.environ.get(name) for name in names}, sys.stdout
+    os.environ.update(names)
+    try:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            return two_runs(Path(folder), script)
+    except SystemExit as stop:
+        return f"the script stops where it should go on: {stop}"
+    finally:
+        sys.stdout.close()
+        sys.stdout = out
+        for name, value in kept.items():
+            os.environ.pop(name) if value is None else os.environ.update({name: value})
+
+
+def two_runs(home, script):
+    """Two runs in a made-up repo, with a stand-in for what GitHub answers: why they do not stay apart, or None."""
+    def at(where, *words):
+        done = subprocess.run(["git", "-C", str(where), "-c", "core.autocrlf=false", *words], capture_output=True, text=True, encoding="utf-8")
+        if done.returncode:
+            raise RuntimeError(f"git {words[0]}: {done.stderr.strip()[:200]}")
+        return done.stdout.strip()
+
+    home = home / "home"
+    (home / "runs").mkdir(parents=True)
+    (home / "CLAUDE.md").write_text("at most 2 runs open at the same time\n", encoding="utf-8")
+    (home / "runs" / "TEMPLATE.md").write_text(read("runs/TEMPLATE.md"), encoding="utf-8")
+    at(home, "init", "-q", "-b", "main")
+    at(home, "add", "-A")
+    at(home, "commit", "-q", "-m", "start")
+    newest = at(home, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "newer than the last commit of this folder")
+    at(home, "update-ref", "refs/remotes/origin/main", newest)
+    real = script.git
+    script.ROOT, script.git = home, lambda where, *words, **more: "" if words[0] == "fetch" else real(where, *words, **more)
+    one, two = script.open_run("one", "One"), script.open_run("two", "Two")
+    if one == two or at(one, "branch", "--show-current") == at(two, "branch", "--show-current"):
+        return "two open runs share a folder or a branch"
+    if {at(one, "rev-parse", "HEAD"), at(two, "rev-parse", "HEAD")} != {newest}:
+        return "a new run does not start from the newest main"
+    if [where for where, name in ((one, "one"), (two, "two")) if len(list((where / "runs").glob(f"*{name}.md"))) != 1 or len(list((where / "runs").glob("*.md"))) != 2]:
+        return "a run does not start with its own report and nothing of the other run"
+    shown = load_page().every_run(next((one / "runs").glob("*one.md")), load_page().folders(home))
+    if not any(name.endswith("two") for name in shown):
+        return "an open run in another folder is not on the page"
+    own = next((two / "runs").glob("*two.md"))
+    (one / "runs" / own.name).write_text("# Run report: an old copy\n", encoding="utf-8")
+    shown = load_page().every_run(next((one / "runs").glob("*one.md")), load_page().folders(home))
+    (one / "runs" / own.name).unlink()
+    if shown[own.stem][0] != own:
+        return "an old copy of a run counts for more than the run in its own folder"
+    at(two, "add", "-A")
+    at(two, "commit", "-q", "-m", "work")
+    try:  # one run has a changed file and the other a commit that is not merged, so both are still open
+        script.open_run("three", "Three")
+        return "a run is opened above the limit, or in the folder of a run that is not merged"
+    except SystemExit:
+        pass
+    at(home, "update-ref", "refs/remotes/origin/main", at(two, "rev-parse", "HEAD"))  # as if the second run is merged
+    at(two, "branch", "-m", "run/merged-and-renamed")
+    try:
+        script.open_run("two", "Two")
+        return "a new run overwrites the report of a merged run with the same name"
+    except SystemExit:
+        pass
+    at(home, "branch", "-m", at(one, "branch", "--show-current"), "somebody-elses-work")  # not a run: never used, never counted
+    if script.open_run("four", "Four") != two:
+        return "a new run does not use the folder of a run that is merged, or takes the folder of an open one"
+    at(one, "stash", "-u", "-q")
+    five = script.open_run("five", "Five")
+    if five in (one, two):
+        return "a new run takes a folder that is not the folder of a run"
+    script.move(next((five / "runs").glob("*five.md")), "stopped")
+    if script.open_run("six", "Six") in (one, two, five):  # above the limit if the stopped run still counted
+        return "a new run takes the folder of a run that was stopped"
+    shutil.rmtree(five)  # a folder of the made-up repo, gone without a word to git
+    try:
+        script.open_run("seven", "Seven")
+    except SystemExit as stop:
+        if "that is the limit" not in str(stop):
+            return f"a folder that was deleted by hand stands in the way of every new run: {stop}"
+    return merge_order()
+
+
+def merge_order():
+    """Whether the merge refuses a run that misses what another run brought into main. Git is a stand-in, so nothing is pushed anywhere."""
+    pushed, local = [], []
+    def answers(moved):
+        def git(*words, check=True):
+            if words[0] == "merge-base":  # is the first commit in the second one?
+                return 0 if words[2:] in (("main-now", "run-now"), ("main", "merged-now")) and not moved else 1
+            if words[0] == "branch":
+                local.append(words)
+                return sys.exit("git refuses: another folder has main open") if check else 128
+            if words[0] == "push":
+                pushed.append(words)
+            if words[0] == "update-ref":
+                pushed.append("main moved in a way that git does not refuse when another folder has main open")
+            return {"rev-parse": {"--abbrev-ref": "run/two", "origin/main": "main-now"}.get(words[1] if len(words) > 1 else "", "run-now"), "commit-tree": "merged-now"}.get(words[0], "")
+        return git
+    for moved in (True, False):
+        merger = load_script("test.py")
+        merger.git, merger.blocked = answers(moved), lambda _root: None
+        try:
+            merger.merge()
+            stopped = ""
+        except SystemExit as stop:
+            stopped = str(stop)
+        if moved and (pushed or "main has moved on" not in stopped):
+            return "a run is merged without the changes that another run brought into main"
+        if not moved and (stopped or len(pushed) != 1):
+            return f"a run that took in the new main cannot be merged: {stopped}"
+    if not local:
+        return "the merge does not bring the local main along"
+    return None
+
+
+MINUTES = [("1", 0, 1), ("2", 1, 4), ("3", 5, 10), ("4", 15, 5), ("5", 20, 20), ("6", 40, 30), ("7", 70, 10), ("9", 80, 5), ("10", 85, 15), ("finished", 100, 0)]
+
+
+def made_up_log(until=100, parts=()):
+    """The log of a made-up run that began at noon, up to a minute: 80 minutes of work and 20 of waiting when it is finished."""
+    def line(minute, **more):
+        return {"at": f"2026-01-01T{12 + minute // 60:02d}:{minute % 60:02d}:00+00:00", **more}
+    rows = [(start, line(start, step=step, turn="Charlie" if step in ("3", "7") else "Claude")) for step, start, _length in MINUTES if start <= until]
+    rows += [(minute, line(minute, step=step, turn="Claude", done=done, of=of, what="a part")) for minute, step, done, of in parts if minute <= until]
+    return [row for _minute, row in sorted(rows, key=lambda pair: pair[0])]
+
+
+def n_status(text):
+    for words in ("when it started", "how long it has been running", "a progress bar over the ten steps that also moves inside a step", "what it is based on",
+                  "leaves out the time spent waiting for Charlie", "says so when it has passed"):
+        if words not in side(text):
+            return f"PRINCIPLES.md does not say: {words}"
+    page, script = load_page(), load_script("run.py")
+    if script is None or not hasattr(script, "left") or not hasattr(page, "status_part"):
+        return "the page has no status with a start time, a progress bar and an estimate"
+    from datetime import datetime
+    clock = lambda minute: datetime.fromisoformat(f"2026-01-01T{12 + minute // 60:02d}:{minute % 60:02d}:00+00:00")
+    past = [made_up_log()]
+    for until, minute, parts, wanted in ((15, 15, (), 75), (20, 30, (), 60), (20, 60, (), 50), (20, 30, ((30, "5", 1, 4),), 80), (20, 21, ((21, "5", 1, 4),), 65), (70, 75, (), 20)):
+        got = script.left(made_up_log(until, parts=[p for p in parts]) if not parts else made_up_log(20) + made_up_log(minute, parts)[-1:], past, clock(minute))
+        if got is None or round(got) != wanted:
+            return f"the estimate at minute {minute} is {got} minutes of work and should be {wanted}"
+    if script.left(made_up_log(20), [], clock(30)) is not None:
+        return "an estimate is made when there is no finished run to base it on"
+    def shown(until, minute, history=past, parts=()):
+        log = made_up_log(until, parts)
+        minutes = script.left(log, history, clock(minute))
+        log[-1]["left"], log[-1]["runs"] = minutes, len(history)
+        return page.status_part(log, clock(minute))
+    back = script.left(made_up_log(70) + [dict(made_up_log(80)[-1], step="8")], past, clock(80))
+    if round(back) != 75:
+        return f"at step 8 the run goes back to step 4, and the estimate is {back} minutes and should be 75"
+    twice = [row for row in made_up_log(70)] + [dict(row, at=f"2026-01-01T{14 + i}:00:00+00:00", step=step, turn="Claude") for i, (row, step) in enumerate(zip(made_up_log(), ("4", "5", "6", "finished")))]
+    if round(script.left(made_up_log(15), [twice], clock(15))) != round((5 + 60) / 2 + (20 + 60) / 2 + (30 + 60) / 2):
+        return "a past run that went back makes the usual time of one pass too long"
+    ended = page.status_part(made_up_log(40) + [{"at": "2026-01-01T13:00:00+00:00", "step": "stopped"}], clock(600))
+    if "Stopped" not in ended or "Running for" in ended or "data-eta" in ended or "1 h 00 min" not in ended:
+        return "a run that was stopped still runs, or still has an estimate"
+    works, plain = shown(20, 20), lambda html: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+    if 'data-start="2026-01-01T12:00:00+00:00"' not in works or "20 min" not in plain(works) or "Started" not in works:
+        return "the status does not show when the run started and how long it has been running"
+    if 'data-eta="2026-01-01T13:30:00+00:00"' not in works or "1 finished run" not in plain(works) or "not counted" not in plain(works):
+        return "the status does not show when the run is expected to be done, what that is based on, and that waiting is not counted"
+    late = page.status_part([dict(row, left=5, runs=1) if row is not None else row for row in made_up_log(20)], clock(40))
+    if "passed" not in plain(late):
+        return "an estimate that has passed does not say so"
+    if "no estimate" not in plain(shown(20, 20, history=[])).lower() or "data-eta" in shown(20, 20, history=[]):
+        return "the status shows an estimate when there is nothing to base it on"
+    waits = shown(70, 70)
+    if "data-eta" in waits or "20 min" not in plain(waits) or "after your answer" not in plain(waits):
+        return "while a run waits for Charlie the status shows a time of day, and not the work that is left after his answer"
+    def filled(html):
+        return [float(share) for share in re.findall(r'data-filled="([\d.]+)"', html)]
+    if filled(works) != [1, 1, 1, 1, 0, 0, 0, 0, 0, 0] or filled(shown(30, 30, parts=((30, "5", 1, 4),))) != [1, 1, 1, 1, 0.25, 0, 0, 0, 0, 0]:
+        return "the progress bar does not show the finished steps and how far the current step is"
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "runs" / "red.md"
+        source.parent.mkdir()
+        source.write_text(named_report("red", "Step 5. Build"), encoding="utf-8")
+        source.with_suffix(".times.jsonl").write_text("\n".join(json.dumps(row) for row in made_up_log(20)) + "\n", encoding="utf-8")
+        other = source.with_name("blue.md")
+        other.write_text(named_report("blue", "Step 5. Build"), encoding="utf-8")
+        other.with_suffix(".times.jsonl").write_text(json.dumps({"at": "2026-01-02T09:00:00+00:00", "step": "5", "turn": "Claude"}) + "\n", encoding="utf-8")
+        html = page.write(source).read_text(encoding="utf-8")
+    if 'data-start="2026-01-02T09:00:00+00:00"' not in view(html, "blue") or 'data-start="2026-01-02' in view(html, "red"):
+        return "the view of one run shows the times of another run"
+    if 'data-start="2026-01-01T12:00:00+00:00"' not in view(html, "red") or view(html, "red").index("data-start") > view(html, "red").index("What needs Charlie"):
+        return "the page does not open a run with its status"
+    return None
+
+
+def n_log(text):
+    for words in ("keeps a log of its times", "written by a script from the computer's clock", "whose turn it was", "every estimate", "the first estimate next to the time it took", "`python run.py stop`"):
+        if words not in side(text):
+            return f"PRINCIPLES.md does not say: {words}"
+    if "python run.py" not in read("CLAUDE.md") or "python run.py stop" not in read("CLAUDE.md"):
+        return "CLAUDE.md does not tell a session to log every step with the script"
+    page, script = load_page(), load_script("run.py")
+    if script is None or not hasattr(script, "move"):
+        return "no script writes the times of a run"
+    from datetime import datetime, timedelta, timezone
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "runs" / "red.md"
+        source.parent.mkdir()
+        source.write_text(named_report("red", "Step 1. Goal"), encoding="utf-8")
+        source.with_name("old.times.jsonl").write_text("\n".join(json.dumps(row) for row in made_up_log()) + "\n", encoding="utf-8")
+        for step, more in (("1", {}), ("5", {}), ("5", {"done": 2, "of": 3, "what": "the page"}), ("7", {}), ("10", {}), ("wait", {}), ("finished", {})):
+            if "done" in more:
+                said(script, "part", str(more["done"]), str(more["of"]), more["what"], str(source))
+            elif step == "wait":
+                said(script, "wait", str(source))
+            else:
+                said(script, "step", step, str(source))
+        busy = source.with_name("busy.md")
+        busy.write_text(named_report("busy", "Step 1. Goal"), encoding="utf-8")
+        said(script, "step", "1", str(busy))
+        for bad in (("part", "5", "4", "x", str(busy)), ("part", "-1", "4", "x", str(busy)), ("part", "1", "0", "x", str(busy)), ("step", "1", str(source.with_name("no-such-run.md")))):
+            before = sorted(path.read_text(encoding="utf-8") for path in source.parent.glob("*.jsonl"))
+            try:
+                said(script, *bad)
+                return f"the script accepts an impossible part or a report that does not exist: {bad[:3]}"
+            except SystemExit:
+                if sorted(path.read_text(encoding="utf-8") for path in source.parent.glob("*.jsonl")) != before:
+                    return "the script writes a log for a step that it refuses"
+        rows = [json.loads(line) for line in source.with_suffix(".times.jsonl").read_text(encoding="utf-8").splitlines()]
+        report = source.read_text(encoding="utf-8")
+        steps = [("step", "5"), ("wait",), ("step", "5"), ("stop",)]
+        halted = source.with_name("halted.md")
+        halted.write_text(named_report("halted", "Step 1. Goal"), encoding="utf-8")
+        said(script, "step", "1", str(halted))
+        for words, now in zip(steps, ("Step 5. Build", "Step 5. Build, waits for Charlie", "Step 5. Build", "Step 5. Build, stopped")):
+            said(script, *words, str(halted))
+            if f"- **Now at:** {now}\n" not in halted.read_text(encoding="utf-8"):
+                return f"after run.py {words[0]} the report does not say: {now}"
+        ended = halted.read_text(encoding="utf-8")
+        if page.waits(ended) or not page.over(ended) or "Stopped" not in page.write(halted).read_text(encoding="utf-8"):
+            return "the page does not show a run as stopped after run.py stop"
+        older = source.with_name("older.md")
+        older.write_text(ended, encoding="utf-8")
+        for bad in (("step", "6", str(halted)), ("step", "7", str(older)), ("stop", str(halted)), ("wait", str(halted)), ("part", "1", "2", "x", str(halted)), ("stop", str(source)), ("stop", str(older)), ("wait", str(older)), ("part", "1", "2", "x", str(older)), ("wait", str(source.with_name("no-such-run.md")))):
+            before = {path: path.read_text(encoding="utf-8") for path in source.parent.iterdir()}
+            try:
+                said(script, *bad)
+                return f"the script goes on with a run that is over, or that has no log: {bad[0]}"
+            except SystemExit:
+                if {path: path.read_text(encoding="utf-8") for path in source.parent.iterdir()} != before:
+                    return "the script writes something for a call that it refuses"
+    if [row["step"] for row in rows] != ["1", "5", "5", "7", "10", "10", "finished"] or [row["turn"] for row in rows[:6]] != ["Claude", "Claude", "Claude", "Charlie", "Claude", "Charlie"]:
+        return "the log does not say which step a run was at and whose turn it was"
+    if (rows[2].get("done"), rows[2].get("of"), rows[2].get("what")) != (2, 3, "the page"):
+        return "the log does not say which part of a step is finished"
+    if any(abs(datetime.now(timezone.utc) - datetime.fromisoformat(row["at"])) > timedelta(minutes=2) for row in rows):
+        return "the times in the log do not come from the computer's clock"
+    if any(row.get("left") is None or row.get("runs") != 1 for row in rows[:5]):
+        return "the log does not keep every estimate with what it is based on"
+    if "- **Now at:** Finished" not in report:
+        return "the script that logs a step does not bring the report to the same step"
+    log = made_up_log()
+    log[3]["left"], log[3]["runs"] = 60, 1  # at minute 15, after 5 minutes of work; the whole run took 80
+    words = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", page.status_part(log, datetime.fromisoformat("2026-01-03T12:00:00+00:00"))))
+    if not all(part in words for part in ("1 h 05 min", "1 h 20 min", "20 min waiting", "1 h 40 min")):
+        return "a finished run does not show the first estimate next to the time it took: " + words[:200]
+    for path in reports():
+        log = path.with_suffix(".times.jsonl")
+        if log.exists():
+            rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+            if [row["at"] for row in rows] != [row["at"] for row in sorted(rows, key=lambda row: datetime.fromisoformat(row["at"]))]:
+                return f"{log.name}: the times do not follow each other"
+            if any(row["step"] in script.STEPS and row.get("turn") not in ("Charlie", "Claude") for row in rows):
+                return f"{log.name}: a line does not say whose turn it was"
+            now = field(parts(path.read_text(encoding="utf-8"))[0][1], "Now at")
+            if script.place(rows) != now:
+                return f"{log.name} and the report do not agree on the step: the report says {now}"
+        elif "2026-12-25" <= path.name[:10] < "3" and path.name != "2026-12-25-one-live-page-and-automatic-shipping.md":  # older than the logs
+            return f"{path.name}: the run has no log of its times"
+    return None
+
+
 GROUPS = [
     ("The principles file", [
         ("One file holds principle 1 and nothing else.", p1),
@@ -1395,12 +1806,12 @@ GROUPS = [
         ("At step 3 each promise is drawn as a small flowchart: when it applies, what must happen and what must never happen. Each is marked new, changed, unchanged or dropped, and a changed one shows its old wording. From step 3 on the page shows the promises of the run this way.", s4),
         ("Each step in the flowchart shows what happened at that step in this run: the goal in Charlie's words, the promises, his yes, the tests and how they failed and passed, what was built, what the checker found, the verdict, the corrections and the cuts.", s_facts),
         ("After a way back, the flowchart shows which way back was taken. A finished step shows what each pass did, and a step that is open again is shown empty until it is done again.", s_back),
-        ("The flowchart is one artifact page for the whole repo, always at the same link. It shows the run in progress, and Claude updates it every time the run moves to another step, not only at a stop. Where no artifact can be made, it is a text flowchart in chat.", s_page),
+        ("The flowchart is one artifact page for the whole repo, always at the same link. It holds every run: Charlie switches between the runs by name, and it opens on the run that waits for him. Claude updates it every time a run moves to another step or finishes a part of one, not only at a stop. Where no artifact can be made, it is a text flowchart in chat.", s_page),
         ("A stop asks for at most four decisions; the number is a setting under the guardrails.", s6),
         ("The run report is still saved as a file, and Charlie is never asked to read it.", s7),
         ("Nothing shown to Charlie has a round number. A run is named by its goal, and there can be any number of runs.", s8),
         ("Each update of the page marks what is new since the update before: the steps and the lines that changed are highlighted, and one line at the top says what changed.", s_new),
-        ("When a new run starts, the page shows that run only: a step that has not happened is empty and carries nothing over from the run before.", s_fresh),
+        ("Each run has its own view on the page: a step that has not happened is empty, and nothing is carried over from another run.", s_fresh),
         ("At step 7 the printout and the page have a part \"What was delivered\", above the decisions: for each promise of the run, what was built for it, the new checks in plain words with what each would catch, their result, and what is still not covered. The new test cases come first, and the page draws each promise as a small flowchart. It ends with the totals and with Claude's reasons for and against accepting the build.", s_delivered),
     ]),
     ("What is tested", [
@@ -1425,6 +1836,12 @@ GROUPS = [
         ("When Charlie says \"right\" at step 7, Claude cleans up, ships and merges the pull request into main without another word from him. Nothing is pushed or merged before that verdict or after \"not right\", and Claude merges only when the test command passes on the commit it merges.", h2),
         ("Claude runs /build-check at step 5, /review at step 6 and /gstack-ship at step 10. Claude answers a skill's question itself with the choice that spends no money, connects no outside service, deletes nothing and sends nothing private, and the report records the question and the answer. A question with no such choice stops the run and goes to Charlie. A shipped run's report says what each skill found.", h3),
     ]),
+    ("Runs side by side", [
+        ("Every message about a run opens with the name of the run and its step, in the same words as the page. A stop asks about one run only, and Charlie's answer counts for that run only. Other runs that wait are named in one line.", n_named),
+        ("Several runs can be open at the same time in one session. Each has its own branch and its own folder, and no run changes the files of another. After one run is merged, every other open run takes in the new main and passes every check again before it is merged. A clash between the promises of two runs goes to Charlie.", n_apart),
+        ("The page opens each run with its status: when it started, how long it has been running, a progress bar over the ten steps that also moves inside a step, and when it is expected to be done. The estimate says what it is based on, leaves out the time spent waiting for Charlie, and says so when it has passed or when there is nothing to base it on.", n_status),
+        ("Every run keeps a log of its times, written by a script from the computer's clock: when each step and each part of a step began and ended, whose turn it was, and every estimate. When the run is finished, the page shows the first estimate next to the time it took.", n_log),
+    ]),
 ]
 
 
@@ -1444,7 +1861,7 @@ def main():
             if reason:
                 print(f"        reason: {reason}")
     files = sorted(p for p in ROOT.rglob("*") if p.is_file() and not {".git", "__pycache__"} & set(p.parts))
-    sizes = ", ".join(f"{p.relative_to(ROOT).as_posix()} {len(p.read_text(encoding='utf-8').splitlines())}"
+    sizes = ", ".join(f"{p.relative_to(ROOT).as_posix()} {len(p.read_text(encoding='utf-8', errors='replace').splitlines())}"
                       for p in files)
     print(f"\n{total - failed} of {total} promises pass. Lines per file: {sizes}")
     return 1 if failed else 0
@@ -1491,7 +1908,7 @@ def merge():
     merged = git("commit-tree", f"{head}^{{tree}}", "-p", base, "-p", head, "-m", f"Merge {branch} into main")
     git("push", "origin", f"{merged}:refs/heads/main")
     if git("merge-base", "--is-ancestor", "main", merged, check=False) == 0:  # the local main holds nothing that the merge lacks
-        git("update-ref", "refs/heads/main", merged)
+        git("branch", "-f", "main", merged, check=False)  # git refuses this when another folder has main open; that folder then stays as it is
     print(f"merged {head[:7]} into main as {merged[:7]}; every check passed on it")
     return 0
 

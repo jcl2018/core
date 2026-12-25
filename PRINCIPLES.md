@@ -49,7 +49,7 @@ Charlie decides at steps 1, 3, 7 and 8. Charlie's yes at step 3 is the only gate
 | 2. Promises | | Writes the promises, one plain line each | Each line can pass or fail |
 | 3. Yes | Reads the lines, edits them, says yes | Asks on a card, and rewrites the lines until Charlie says yes | Nothing is built before the yes |
 | 4. Tests fail first | | Writes a test for each promise and shows them all failing | Every promise has a test |
-| 5. Build | | Builds until the one test command passes | One session does the writing; one command proves every promise |
+| 5. Build | | Builds until the one test command passes | One builder does the writing in each run; one command proves every promise |
 | 6. Evidence | | Fixes what the checker found, runs the product for real, saves the run report and stops with a status printout | A checker with a clean context read the result first, and once more after the last fix; the run checks its own output before sending, and a failed run names the step inside the product that failed, and the reason |
 | 7. Real run | Reads the status printout and the real output, says "right" or "not right", and approves or refuses each cut | | The printout says what was delivered, and has a row for the verdict and a row for every proposed cut; the cuts and merges of checks share one row |
 | 8. Correction | Says what is wrong, as an outcome | If a promise was broken, goes back to step 4; if the want is new, goes back to step 2 with a changed promise for Charlie's yes | Charlie never says how to fix it |
@@ -92,13 +92,13 @@ Charlie reads the promises, the cards, the status printouts and the real output.
 
 | Role | Does | Sees | Cannot |
 | --- | --- | --- | --- |
-| Builder | Everything in Claude's lane, and every card to Charlie | The whole conversation | Change a promise without Charlie's yes |
+| Builder | Everything in Claude's lane, and every card to Charlie. When two runs build at the same time, each run has a builder of its own for its steps in between, and the session keeps the cards, the page, the shipping and the merges | The whole conversation; a builder of one run sees the report, the promises and the folder of that run | Change a promise without Charlie's yes; a builder of one run also cannot write to Charlie, push or merge |
 | Checker | Reads the result against the promises before Claude stops for Charlie at step 6, and once more after the last fix | The promises, the test output and the result, and none of the builder's reasoning | Write or send |
 
-Charlie talks to one Claude session, the builder. Helpers report to the builder, never to Charlie. The loop does not get one agent per step:
+Charlie talks to one Claude session. Builders of a run and helpers report to that session, never to Charlie. The loop does not get one agent per step:
 
 - Most coding work has few parts that can run side by side, and several agents use several times the tokens of one ([Anthropic](https://www.anthropic.com/engineering/multi-agent-research-system)).
-- Several agents work when one does all the writing and the others only add analysis, and a reviewer with a clean context catches what the writer cannot see ([Cognition](https://cognition.ai/blog/multi-agents-working)).
+- Several agents work on one thing when one does all the writing and the others only add analysis, so a run has one builder, and a reviewer with a clean context catches what the writer cannot see ([Cognition](https://cognition.ai/blog/multi-agents-working)).
 - A handful of well-scoped agents beats a long roster, and tightly linked steps belong in one context ([Claude blog](https://claude.com/blog/subagents-in-claude-code)).
 
 ## The tools inside the steps
@@ -113,6 +113,17 @@ Some steps use a skill from gstack, a set of skills installed on Charlie's machi
 
 The report of a shipped run says what each skill found. At steps 5 and 6, a skill that cannot run in this repo is named in the report with the reason, and the step is done without it. Step 10 has no other route: without `/gstack-ship` nothing is shipped. When the pull request is open, Claude merges it with `python test.py merge`. That runs every check on the commit first, and it merges nothing when a check fails or when a file differs from that commit. Charlie decides where the public repo lives, and Claude creates it only on his word.
 
+## Several runs at the same time
+
+Several runs can be open at the same time in one session. How many is a setting kept with the guardrails.
+
+- **Which run a message is about.** Every message about a run opens with the name of the run and its step, in the same words as the page; `python page.py` prints that line. A stop asks about one run only, and Charlie's answer counts for that run only. Other runs that wait are named in one line, and Claude asks about them one after the other.
+- **Runs stay apart.** Each run has its own branch and its own folder, and no run changes the files of another. `python run.py open` makes both from the newest `main`, and uses the folder of a merged run again. When two runs build at the same time, each has one builder.
+- **One merge after the other.** After one run is merged, every other open run takes in the new `main` before its own merge and passes every check again: the planted faults are run again too, and its new gaps get the next free numbers. `python test.py merge` refuses a branch that misses something `main` has. When taking in `main` changed more than the list of gaps and the table of what is tested, the checker reads the run again. A clash between the promises of two runs goes to Charlie as one row, with both lines side by side.
+- **The status of a run.** The page opens each run with its status: when it started, how long it has been running, a progress bar over the ten steps that also moves inside a step, and when it is expected to be done. At the start of a step Claude says into how many parts it falls and logs each part that is finished. The estimate says what it is based on, leaves out the time spent waiting for Charlie, and says so when it has passed or when there is nothing to base it on. It takes the usual time of each step in the finished runs.
+- **Stopping a run.** Charlie can stop a run at any step. Claude ends its log with `python run.py stop` and writes in the report's result at which step and why. The run keeps its folder, because nothing is deleted without him, and it takes no place among the open runs.
+- **The log.** Every run keeps a log of its times next to its report, written by a script from the computer's clock: when each step and each part of a step began and ended, whose turn it was, and every estimate. Claude moves a run only with `python run.py`, and never types a time. When the run is finished, the page shows the first estimate next to the time it took.
+
 ## The status printout
 
 Every time Claude stops for Charlie, the message ends with a status printout. Charlie decides from it and from what it points to in the same message, such as the real output. Nothing shown to Charlie carries a round number: a run is named by its goal, and there can be any number of runs.
@@ -123,9 +134,9 @@ The printout has these parts, in this order: the flowchart; at step 3, the promi
 
 The flowchart shows the whole loop: both lanes, all ten steps with the names from the steps table, and every way back. Each step in the flowchart shows what happened at that step in this run: the goal in Charlie's words, the promises, his yes, the tests and how they failed and passed, what was built, what the checker found, the verdict, the corrections and the cuts. After a way back, it shows which way back was taken. A finished step shows what each pass did, and a step that is open again is shown empty until it is done again.
 
-The flowchart is one artifact page for the whole repo, always at the same link, which `CLAUDE.md` holds. It shows the run in progress. `python page.py` builds the page from the run report, so Claude writes the short facts of each step in the report first. Claude updates the page every time the run moves to another step, not only at a stop, and the message at a stop gives its link.
+The flowchart is one artifact page for the whole repo, always at the same link, which `CLAUDE.md` holds. It holds every run: Charlie switches between the runs by name, and the page opens on the run that waits for him. `python page.py` builds the page from the run reports, so Claude writes the short facts of each step in the report first. Claude updates the page every time a run moves to another step or finishes a part of one, not only at a stop, and the message at a stop gives its link.
 
-Each update of the page marks what is new since the update before: the steps and the lines that changed are highlighted, and one line at the top says what changed. When a new run starts, the page shows that run only: a step that has not happened is empty and carries nothing over from the run before.
+Each update of the page marks what is new since the update before: the steps and the lines that changed are highlighted, and one line at the top says what changed. Each run has its own view on the page: a step that has not happened is empty, and nothing is carried over from another run.
 
 Where no artifact can be made, it is a text flowchart in chat like this one, with one line of short facts under it for each step that has happened:
 

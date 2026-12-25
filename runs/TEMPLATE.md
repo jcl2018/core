@@ -6,7 +6,7 @@ How to fill this in:
 - Copy this file and name the copy YYYY-MM-DD-goal.md, with the date the report was written and the goal in a few words.
 - Fill in every field. Replace every placeholder in angle brackets; `python test.py` fails while one is left.
 - Keep every heading and every field name as written, because `python test.py` checks them.
-- Start the report at step 1 and bring it up to date every time the run moves to another step: the page is built from it with `python page.py`. A step that has not happened yet says: Waiting for <what>.
+- `python run.py open` makes this copy and starts the log of the run's times. Move the run with `python run.py step`, which also writes "Now at", and bring the report up to date every time: the page is built from it with `python page.py`. A step that has not happened yet says: Waiting for <what>.
 - "In short" holds two to four short facts for the step's box on the page, split by "; ". After a way back, write: Pass 1: fact; fact | Pass 2: fact. Write - while there is nothing to show, and start with the word Skipped for a step that was skipped.
 - Every hole the checker finds in the checks goes in `GAPS.md` as a row that names this run, not only here.
 - Name every question put to Charlie and quote his answer, so that a one-word answer can be traced to its question.
