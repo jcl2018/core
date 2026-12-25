@@ -65,6 +65,7 @@ Written by `python breaks.py`. Do not edit it by hand.
 
 ## Older checks changed in this run
 
+- Unknown: the local main is behind the one on GitHub, so changes of an earlier run may be listed as changes of this one
 - An older check changed, the one for "Each run has its own view on the page: a step that has not happened is empty, and nothing is carried over from another run.", and it no longer catches: the rule that the page shows the new run only is removed
 - An older check changed, the one for "The flowchart is one artifact page for the whole repo, always at the same link. It holds every run: Charlie switches between the runs by name, and it opens on the run that waits for him. Claude updates it every time a run moves to another step or finishes a part of one, not only at a stop. Where no artifact can be made, it is a text flowchart in chat.", and it still catches every break it caught before
 - An older promise was reworded or removed in test.py: "When a new run starts, the page shows that run only: a step that has not happened is empty and carries nothing over from the run before."

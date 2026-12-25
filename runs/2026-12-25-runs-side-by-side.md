@@ -4,7 +4,7 @@
 
 - **Goal:** "we can potentially be able to do multiple rounds concurrently, right? ... We still use one artifact, but we can switch between each rounds. ... I want it to be more like actual round report. You want the timestamp, starting timestamp, the progress bar to make it more delicate control, and the ETA, things like that. So it can be part of the round log, so we can learn from this behavior later."
 - **Result:** Charlie called the build right with his "Yes". 45 of 45 promises pass; promise 6 of the run is met for new runs and partly met for the two that began before the script. Claude is shipping it.
-- **Files and lines:** `test.py` 1917, `breaks.py` 640, `page.py` 883, `run.py` 218, `PRINCIPLES.md` 210, `TESTS.md` 67, `CLAUDE.md` 15, `GAPS.md` 121, `TESTED.md` 105. Against `main`: `run.py`, this report and two logs of times are new.
+- **Files and lines:** `test.py` 1917, `breaks.py` 640, `page.py` 883, `run.py` 218, `PRINCIPLES.md` 210, `TESTS.md` 67, `CLAUDE.md` 15, `GAPS.md` 130, `TESTED.md` 106. Against `main`: `run.py`, this report and two logs of times are new.
 - **Needs Charlie:** Nothing. Unchecked: whether each message and each "yes" is about the right run rests on Claude.
 - **Now at:** Step 10. Ship
 - **Ways back taken:** None
@@ -154,10 +154,10 @@
 ## Step 10. Ship
 
 - **Who:** Claude, after Charlie's "right" at step 7
-- **In short:** waited once for Charlie: gstack's gate did not know the new files
-- **What happened:** Waiting for `/gstack-ship` to finish. Its gate first refused, before anything was pushed: it did not know `run.py` and the logs of times. Claude had seen the same open check at `/build-check` and did not tell Charlie at step 7. Charlie answered "Yes" to adding them. The settings went into `main` as a pull request of their own, and this branch took in the new `main`. Charlie called the stop a bug: what Claude finds during a run is to be planned as another run.
-- **Evidence:** gstack: "PREGATE: fail", "1 stray file(s): run.py", "3 touched file(s) with no test lane". Charlie's "Yes" in the chat of 2026-12-25. The settings: https://github.com/jcl2018/core/pull/4.
-- **What changed:** Nothing.
-- **Problems and fixes:** None.
+- **In short:** waited once for Charlie: gstack's gate did not know the new files; seven faults go to the next run
+- **What happened:** Waiting for `/gstack-ship` to finish. Its gate first refused, before anything was pushed: it did not know `run.py` and the logs of times. Claude had seen the same open check at `/build-check` and did not tell Charlie at step 7. Charlie answered "Yes" to adding them. The settings went into `main` as a pull request of their own, this branch took in the new `main`, and every check and every planted fault ran again. Charlie called the stop a bug: "whenever you find something that needs to be, like I cannot stop on this part, plan it as another run". Then he said "merge it and start the new run". The reader of the tests found six small faults in the scripts. By Charlie's word they are not fixed here and were not put to him one by one: they are on the list of gaps as to be fixed, together with the bug of the gate, and are the start of the next run.
+- **Evidence:** gstack: "PREGATE: fail", "1 stray file(s): run.py", "3 touched file(s) with no test lane"; after the settings "PREGATE: warn", "LANE: test pass". The settings: https://github.com/jcl2018/core/pull/4. The reader of the tests: 78 of 104 paths covered, 65 of them well. `python test.py`: "45 of 45 promises pass". Planted faults: 232 of 233 caught.
+- **What changed:** `GAPS.md`: seven faults to be fixed (rows 116 to 122) and two weak checks (rows 123 and 124), so 63 weak checks are open and not the 61 Charlie was shown at step 7. `TESTED.md` and this report. `.gstack/pregate.json` came in with `main`.
+- **Problems and fixes:** The gate of gstack, as told above. The reader of the tests proposed five tests; Claude wrote none, because the test cases are Charlie's. They are in the pull request.
 - **Still open:** Nothing.
 - **Pull request:** None yet.
