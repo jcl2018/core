@@ -6,7 +6,7 @@
 - **Result:** Charlie called the build right with his "Yes" at the third stop. All eight promises pass. The page is one artifact that Claude updates at every step, what was delivered and the promises are drawn as small flowcharts with the test cases first, and `python test.py merge` merges a run only when every check passes on its commit.
 - **Files and lines:** `test.py` 1284, `breaks.py` 474, `page.py` 632, `PRINCIPLES.md` 199, `TESTS.md` 55, `CLAUDE.md` 13, `GAPS.md` 98, `TESTED.md` 88, `runs/TEMPLATE.md` 159. Against `main`: 975 lines added and 169 removed in ten files, of which this report is the one new file. The built page is not kept in git.
 - **Needs Charlie:** Nothing in this run: after his "Yes", the clean-up, the ship and the merge need no other word. The app asks him to confirm the delete of each of the two old pages. Unchecked: the automatic ship and merge have not run on GitHub before this run; nobody but Claude looked at the pictures on a real phone; nobody looked at whether an open page reloads by itself; the outside second reader of /review did not run.
-- **Now at:** Step 9. Clean-up
+- **Now at:** Step 10. Ship
 - **Ways back taken:** a promise was broken: back to 4 (once); the want is new: back to 2 (once)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Read again after the last fix
@@ -182,8 +182,8 @@
 ## Step 10. Ship
 
 - **Who:** Claude, after Charlie's "right" at step 7
-- **In short:** -
-- **What happened:** Waiting for Charlie's verdict at step 7.
+- **In short:** `/gstack-ship` is running
+- **What happened:** Waiting for `/gstack-ship` to open the pull request. Claude started the skill after the clean-up, on Charlie's "Yes" at step 7.
 - **Evidence:** None yet.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
