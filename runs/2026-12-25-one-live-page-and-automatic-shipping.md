@@ -3,10 +3,10 @@
 ## Summary
 
 - **Goal:** "So after you finish, I want to start another round to kind of fix the issue in the sessions."
-- **Result:** Charlie called the build right with his "Yes" at the third stop. All eight promises pass. The page is one artifact that Claude updates at every step, what was delivered and the promises are drawn as small flowcharts with the test cases first, and `python test.py merge` merges a run only when every check passes on its commit.
+- **Result:** Charlie called the build right with his "Yes" at the third stop. All eight promises pass. The page is one artifact that Claude updates at every step, what was delivered and the promises are drawn as small flowcharts, and after the verdict Claude cleaned up, ran `/gstack-ship` and opened the pull request with no other word from him. The merge is `python test.py merge` on the commit that holds this ending.
 - **Files and lines:** `test.py` 1284, `breaks.py` 474, `page.py` 632, `PRINCIPLES.md` 199, `TESTS.md` 55, `CLAUDE.md` 13, `GAPS.md` 100, `TESTED.md` 88, `runs/TEMPLATE.md` 159. Against `main`: ten files changed, of which this report is the one new file; `git diff --shortstat` gives the lines added and removed. The built page is not kept in git.
-- **Needs Charlie:** Nothing in this run: after his "Yes", the clean-up, the ship and the merge need no other word. The app asks him to confirm the delete of each of the two old pages. Unchecked: the automatic ship and merge have not run on GitHub before this run; nobody but Claude looked at the pictures on a real phone; nobody looked at whether an open page reloads by itself; the outside second reader of /review did not run.
-- **Now at:** Step 10. Ship
+- **Needs Charlie:** Nothing in this run. The app asks him to confirm the delete of each of the two older pages. Unchecked: the page on a real phone, whether an open page reloads by itself, the corrected promise pictures by a checker, and the merge code by any check (gap 93). The outside second reader of `/review` did not run, for cost.
+- **Now at:** Finished
 - **Ways back taken:** a promise was broken: back to 4 (once); the want is new: back to 2 (once)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Read again after the last fix
@@ -152,7 +152,7 @@
 - **Who:** Charlie reads the status printout and the real output, and gives the verdict
 - **In short:** Pass 1: Charlie could not see what was delivered on his phone; he asked for small sections, the test cases first, and pictures | Pass 2: the part was redrawn; Charlie asked why the promises were not pictures too, and how gaps are handled | Pass 3: the promises are drawn; "Yes": the build is right
 - **What happened:** Pass 1: Charlie read the first stop on his phone and asked: "Why I didn't see what is delivered?" The part was a table six columns wide, which the phone cut off. He gave no verdict and asked for another shape, as told under step 8. Pass 2: Charlie read the redrawn part and gave no verdict. He asked why the promises were not drawn and how the gaps should be handled, as told under step 8. Pass 3: Charlie read the third stop, with the promises drawn, and answered "Yes". That one word accepted both rows: the build is right, and the two old pages may be deleted. A bare yes counts as "right" when that is what Claude recommends, and it was.
-- **Evidence:** None yet.
+- **Evidence:** Charlie's "Yes" in chat at the third stop, to the two rows put to him: the build is right, and the two older pages may be deleted. At the two stops before it he asked for what was delivered and then for flowcharts in place of tables, which sent the run back.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
@@ -182,10 +182,10 @@
 ## Step 10. Ship
 
 - **Who:** Claude, after Charlie's "right" at step 7
-- **In short:** `/gstack-ship` is running
-- **What happened:** Waiting for `/gstack-ship` to open the pull request. Claude started the skill after the clean-up, on Charlie's "Yes" at step 7.
-- **Evidence:** None yet.
-- **What changed:** Nothing.
-- **Problems and fixes:** None.
-- **Still open:** Nothing.
-- **Pull request:** None yet.
+- **In short:** `/gstack-ship`: tests pass, no weakened check, documentation current; three questions, answered by Claude; branch pushed; pull request open; the merge is `python test.py merge` on the commit that holds this ending
+- **What happened:** `/gstack-ship` checked the branch against `main`, ran the test command, read the change for weakened checks, had a reader rate how well the tests cover the change, had a second reader compare the documentation with the code, pushed the run's branch and opened the pull request into `main`. Charlie said nothing after his "Yes" at step 7. Claude answered the skill's three questions itself; they are in the summary. The documentation reader first stopped on two stale line counts in this report; Claude corrected them and the second reading found nothing. After the pull request opened, Claude added this ending and the link on the same branch. The one act left after this commit is the merge: `python test.py merge` runs every check on this commit and merges it into `main` only when all pass.
+- **Evidence:** `gstack-ship-preflight`: "MERGE: up to date", "LANE: test pass (count unavailable) exit=0", "PREGATE: warn". `gstack-gate-diff`: "listed=0 eligible=0 inspected=0". The reader of the tests: "COVERAGE: 21/40 paths tested (53%)", "VALUE COVERAGE (★★ or better): 18/40 (45%)", "GAPS: 19". `gstack-ship-release version`: "VERSION: skipped (no version source". `gstack-docs-candidate result`: "DOCS_RESULT: ok status=current files_updated=0". `gstack-ship-release finish`: "DOCS: fresh against the Step 14.5 post-audit snapshot", "EVIDENCE: FRESH label=test exit=0". `gstack-ship-release push`: "SECRETS: pass", "PUSH: pushed remote=origin". `gstack-post`: "REPO_VISIBILITY: public", "POSTED: pr-create". `python test.py`: "39 of 39 promises pass". `python breaks.py`: "Breaks caught: 138 of 139".
+- **What changed:** `/gstack-ship` changed no file in the repo. Claude added rows 93 and 94 to `GAPS.md` for the holes its reader of the tests found, so `TESTED.md` now counts 82 open gaps, and corrected the line counts in this report. The branch `run/2026-12-25-one-live-page-and-automatic-shipping` is on GitHub and the pull request https://github.com/jcl2018/core/pull/2 is open.
+- **Problems and fixes:** The reader of the tests rated 18 of 40 changed paths as well covered, below gstack's floor of 60 in 100. Not fixed in this run: the test cases are Charlie's, so Claude wrote none; the holes are gaps 93 and 94 and the reader's sixteen proposed tests are in the pull request. The weakest part is the merge itself: no check runs it. The documentation reader found two stale line counts in this report; fixed, and the second reading found nothing to correct. The skill offered a newer gstack; not installed in the middle of a ship.
+- **Still open:** The merge has not run on GitHub before this run. Whether it ran is not in this report, because the report is part of the commit that is merged; the pull request shows it. The rules say `/gstack-ship` bumps a version and a changelog, and in this repo it does neither. The two older pages are deleted after the merge, and the app asks Charlie to confirm each.
+- **Pull request:** https://github.com/jcl2018/core/pull/2
