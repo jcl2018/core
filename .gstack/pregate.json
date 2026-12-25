@@ -1,8 +1,13 @@
 {
   "$schema": "https://github.com/garrytan/gstack/blob/main/docs/pregate.md#pregate-v1",
+  "strays": {
+    "allow": ["run.py"]
+  },
   "dependencies": {
     "breaks.py": [],
     "page.py": [],
-    "test.py": []
+    "test.py": [],
+    "run.py": [],
+    "runs/*.times.jsonl": []
   }
 }
