@@ -59,7 +59,7 @@
 - **What happened:** Claude drafted four promises from the handling Charlie chose. Promise 1 changes "What is tested, 3": every gap gets one of three kinds. Promise 2 changes "The tests, 2": a fault that is not fixed is fixed before the stop or goes to Charlie as one row, and he is still not asked about the other two kinds. Promises 3 and 4 are new: weak checks do not pile up without the page saying so, and step 7 shows faults in full and the other two kinds as counts. The part "The promises of this run" draws each as when, must and never.
 - **Evidence:** The table below. The columns Script and Checker are filled in at steps 5 and 6.
 - **What changed:** This report. No rule, test or code yet.
-- **Problems and fixes:** The handling cannot be built without changing two promises Charlie approved earlier, because both say he is not asked about gaps. Both are shown to him as changed, with the old wording.
+- **Problems and fixes:** The handling cannot be built without changing two promises Charlie approved earlier, because one names no kind for a gap and the other says he is not asked about gaps. Both are shown to him as changed, with the old wording.
 - **Still open:** Charlie's yes at step 3.
 
 | # | Promise | Script | Checker |
@@ -83,7 +83,7 @@
 
 - **Who:** Claude
 - **In short:** Pass 1: 4 checks written first; all 4 fail; 35 of 41 promises pass before the build | Pass 2: checks for the faults the first two readings found; they fail: 35 and then 37 of 41 pass before the fixes
-- **What happened:** Claude wrote the checks before any rule, list or page changed: the two changed promises got their checks rewritten and the two new promises got new ones. All four fail. Two older checks fail with them, because the table of what is tested and the planted faults do not know the new promises yet.
+- **What happened:** Claude wrote the checks before any rule, list or page changed: the two changed promises got their checks rewritten and the two new promises got new ones. All four fail. Two older checks fail with them, because the table of what is tested and the planted faults do not know the new promises yet. After the first and the second reading at step 6 Claude wrote checks for the faults they had found, again before the fixes: 35 and then 37 of 41 promises passed.
 - **Evidence:** `python test.py` before the build: "35 of 41 promises pass". The four promises of the run fail with these reasons: "TESTS.md does not name this kind of gap: a fault that is not fixed"; "TESTS.md does not say that a fault that is not fixed is fixed before the stop or is a row with the replies fix and accept"; "TESTS.md does not say: closes the weak checks on the promises it changes"; "TESTS.md does not say: shown in full".
 - **What changed:** `test.py`: the checks of "What is tested, 3" and "The tests, 2" rewritten, two new checks, and the wording of the four promises.
 - **Problems and fixes:** None.
@@ -92,7 +92,7 @@
 ## Step 5. Build
 
 - **Who:** Claude
-- **In short:** All gaps sorted into 3 kinds; 7 older faults fixed and parts of 3 others, 2 rows closed that were no gaps; 8 faults left for Charlie; 41 of 41 promises pass
+- **In short:** All gaps sorted into 3 kinds; 7 older faults fixed and parts of 3 others, 2 rows closed that needed no fix; 8 faults left for Charlie; 41 of 41 promises pass
 - **What happened:** Claude sorted every row of `GAPS.md` into the three kinds, wrote the rules into `TESTS.md` with short sentences in `PRINCIPLES.md` and `CLAUDE.md`, and taught `breaks.py` and `page.py` the three kinds. As Charlie approved at step 3, the small faults were fixed in this run: a gap that names no real promise now fails the test command (27); the rules say in the right place that cuts of checks share one row (29); the break script says so when it cannot compare with the right starting point (32); a changed note no longer counts as a changed check, and the page names the right step for merges (41); the pages of three older reports can be built (57); the needed Python version is written down (59); the rules say where a run starts when the last one was not merged (79); a test case that failed no longer looks like one that passed (part of 90); before step 6 the page says that its numbers on the tests may be old (part of 83); and the merge no longer ends like a refusal when `main` already holds the commit (part of 93). Then Claude ran `/build-check`.
 - **Evidence:** `python test.py`: "41 of 41 promises pass". `python breaks.py`: "Breaks caught: 170 of 171"; the one miss is an old one, a round numbered in words. `/build-check`: "CHECK verify PASS", "CHECK tests PASS", "READY_FOR_SHIP". The merge tried on a throwaway copy where `main` already held the commit: "nothing to merge: main already holds this commit", exit status 0.
 - **What changed:** `GAPS.md` (a Kind column for every row, new rows from this run), `TESTS.md`, `PRINCIPLES.md`, `CLAUDE.md`, `test.py`, `breaks.py`, `page.py`, `TESTED.md`, and one or two lines in three older reports so that their page can be built.
