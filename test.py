@@ -603,6 +603,25 @@ def s_new(text):
     same = page.build(new, "", page.snapshot(new))
     if 'class="new"' in same or 'data-changed="yes"' in same:
         return "a page on which nothing changed still highlights something"
+    for path in reports():
+        if path.name != "TEMPLATE.md":
+            try:
+                page.build(path.read_text(encoding="utf-8"))
+            except ValueError as stop:
+                return f"the page of {path.name} cannot be built: {stop}"
+    plain = re.sub(r"(?m)^- \*\*In short:\*\* .*\n", "", sample_report(now="Finished", went="None")[0])
+    plain = re.sub(r"(?s)(## Step 4\..*?- \*\*What happened:\*\*)[^\n]*", r"\1 Skipped, on Charlie's word.", plain, count=1)
+    plain = re.sub(r"(?s)(## Step 10\..*?)(- \*\*What happened:\*\*)", r"\1- **In short:** Skipped: there was no ship step\n\2", plain, count=1)
+    if 'data-state="done"' not in card(page.build(plain), 1)[:300] or 'data-state="skipped"' not in card(page.build(plain), 4)[:300]:
+        return "the page of an older report, which has no short lines, shows a step that happened as skipped"
+    waits = re.sub(r"(?s)(## Step 9\..*?- \*\*What happened:\*\*)[^\n]*", r"\1 Waiting for the verdict.", plain, count=1).replace("- **Now at:** Finished", "- **Now at:** Step 6. Evidence")
+    waits = waits.replace("- **Ways back taken:** None", f"- **Ways back taken:** {BACK_ONCE}")
+    if 'data-state="todo"' not in card(page.build(waits), 9)[:300]:
+        return "the page of an older report shows a step that never happened as open again"
+    early = "numbers may be from the run before"
+    again = sample_report(now="Step 4. Tests fail first", went="a promise was broken: back to 4 (once)")[0]
+    if early not in page.build(old, health()) or early in page.build(new, health()) or early in page.build(again, health()):
+        return "before step 6 the page does not say that the numbers on the tests may be from the run before"
     less = re.search(r'<p class="changes">(.*?)</p>', page.build(new.replace("; fact-4-new", ""), "", page.snapshot(new)), re.S)
     if not less or "4. Tests fail first" not in less.group(1) or "removed" not in less.group(1):
         return "the line at the top does not say that a line was removed"
@@ -671,6 +690,8 @@ def delivered_reason(report):
             return "the rows of 'What was delivered' are not numbered like the promises of the run"
     if not cases or any(len(row) != len(CASES) or not all(row) for row in cases[1:]):
         return "a new test case in 'What was delivered' has an empty or missing cell"
+    if any(not row[3].lower().startswith("pass") for row in cases[1:]):
+        return "a new test case in 'What was delivered' did not pass"
     if {row[0] for row in cases[1:]} != {row[0] for row in rows[1:]}:
         return "the part 'What was delivered' does not name the new test cases of each promise of the run"
     for name in ("Totals", "For accepting", "Against accepting"):
@@ -696,6 +717,9 @@ def s_delivered(text):
     for shown in ("case-one", "fault-one", "built-one", "hole-one", "totals-one", "for-one", "against-one"):
         if shown not in html:
             return f"at step 7 the page does not show this from what was delivered: {shown}"
+    page, failed = load_page(), sample_report(now="Step 7. Real run")[0].replace("| fault-one | pass |", "| fault-one | fail |")
+    if '<span class="mark bad">fail</span>' not in page.build(failed) or '<span class="mark">pass</span>' not in html:
+        return "the page shows a test case that failed with the same mark as one that passed"
     if "<h2>What was delivered</h2>" not in html or html.index("<h2>What was delivered</h2>") > html.index("<h2>What needs Charlie</h2>"):
         return "the page does not put what was delivered above the decisions"
     drawn = html[html.index("<h2>What was delivered</h2>"):html.index("<h2>What needs Charlie</h2>")]
@@ -754,7 +778,8 @@ def s8(text):
 # ---- What is tested ------------------------------------------------------
 
 TESTED = ["Group", "#", "Promise", "Check", "Last result", "Breaks caught", "Shown to fail by", "Missed", "Open gaps"]
-GAPS = ["#", "Gap", "Promise", "Found by", "Charlie accepted", "State"]
+GAPS = ["#", "Gap", "Promise", "Kind", "Found by", "Charlie accepted", "State"]
+KINDS = ("Fault", "Weak check", "Rests on Claude")
 MADE_UP = """- **Promises with a check:** 7 of 9
 - **Breaks caught:** 11 of 15
 - **Open gaps:** 4
@@ -820,23 +845,33 @@ def w3(text):
     about = about_tests(text)
     if "one list of gaps" not in about or "left only in a run report" not in about:
         return "PRINCIPLES.md does not say that every gap goes on one list and none is left only in a run report"
+    for words in ("a fault that is not fixed", "a check that is too weak", "something no script can see"):
+        if words not in about:
+            return f"TESTS.md does not name this kind of gap: {words}"
     rows = table_in("GAPS.md", GAPS)
     if not rows or len(rows) < 2:
         return "GAPS.md has no table with the columns: " + ", ".join(GAPS)
+    if [row[0] for row in rows[1:]] != [str(number) for number in range(1, len(rows))]:
+        return "the gaps are not numbered 1, 2, 3 and so on: a row is missing or stands twice"
+    real = {f"{title}, {number}" for title, checks in GROUPS for number, _line in enumerate(checks, start=1)} | {"All"}
     for row in rows[1:]:
         if len(row) != len(GAPS) or not all(row):
             return "a gap has an empty or missing cell"
-        if not re.match(r"(Claude|Checker|Charlie|Break script)\b", row[3]):
+        if row[3] not in KINDS:
+            return f"gap {row[0]} has no kind: {', '.join(KINDS)}"
+        if row[2] not in real:
+            return f"gap {row[0]} names no promise of the test command and does not say All"
+        if not re.match(r"(Claude|Checker|Charlie|Break script)\b", row[4]):
             return f"gap {row[0]} does not say who found it"
-        if row[4] not in ("Not asked", "Accepted", "Refused"):
+        if not re.fullmatch(r"Not asked|Accepted|Refused|Asked in \S+", row[5]):
             return f"gap {row[0]} does not say whether Charlie accepted it"
-        if not re.match(r"(Open|Closed)\b", row[5]):
+        if not re.match(r"(Open|Closed)\b", row[6]):
             return f"gap {row[0]} is neither open nor closed"
     for path in reports():
         if path.name == "TEMPLATE.md":
             continue
         bodies, _reason = step_bodies(path.read_text(encoding="utf-8"))
-        if bodies and "hole" in bodies[6].lower() and not any(path.stem in row[3] for row in rows[1:]):
+        if bodies and "hole" in bodies[6].lower() and not any(path.stem in row[4] for row in rows[1:]):
             return f"{path.name}: its step 6 names holes in the checks, and GAPS.md has no gap from that run"
     return None
 
@@ -953,11 +988,32 @@ def t1(_text):
     return None
 
 
+def asked_sample(kind="Fault", asked="Asked in r", decision="Accept gap 7?", why="It is small", reply='"accept" or "fix"'):
+    """What asked_reason says about one made-up gap and the one decision of a made-up run that waits at step 7."""
+    report = (f"# Run report: r\n\n## Summary\n\n- **Now at:** Step 7. Real run\n- **Needs Charlie:** gap 7\n\n| # | Decision | Claude recommends | Why | Reply |\n"
+              f"| --- | --- | --- | --- | --- |\n| 1 | {decision} | Accept | {why} | {reply} |\n\n## Step 1. Goal\n")
+    return asked_reason([["7", "x", "All", kind, "Claude", asked, "Open"]], {"r": report})
+
+
 def t2(_text):
+    for words, numbers in (("accept gap 35 and 4 smaller ones", ["35"]), ("Gaps 35, 39 or 55", ["35", "39", "55"]), ("gaps 7, 8 and 9 stay", ["7", "8", "9"]),
+                           ("gaps 35-37", ["35", "36", "37"]),
+                           ("gaps 5 to 7", ["5", "6", "7"]), ("gaps 5\u20137", ["5", "6", "7"]), ("gaps 35 and 4 smaller ones", ["35"]), ("gaps 101 and 2 faults on the page", ["101"])):
+        if gaps_named(words) != numbers:
+            return f"the check on who is asked misreads the gaps in: {words}"
+    if asked_sample() or asked_sample(kind="Weak check", asked="Not asked", decision="Is the build right?", why="gap 7 stays open"):
+        return "the check on who is asked refuses a fault that was put to Charlie, or a reason that names a weak check"
+    if not all((asked_sample(asked="Not asked"), asked_sample(reply='"yes"'), asked_sample(decision="Is the build right?"),
+                asked_sample(kind="Weak check", asked="Not asked", decision="Gap 7: accept?"), asked_sample(kind="Rests on Claude"))):
+        return "the check on who is asked lets through a fault with no decision on it, or a decision about a gap that is no fault"
     about = section(tests_file(), MUST)
     if "every break caught and no open gap" not in about or "is not asked about them" not in about:
         return "TESTS.md does not say what holds for a must-never-break promise and that Charlie is not asked about the gaps of the others"
+    if 'the replies "fix" and "accept"' not in about:
+        return "TESTS.md does not say that a fault that is not fixed is fixed before the stop or is a row with the replies fix and accept"
     rows = {row[2]: row for row in (table_in("TESTED.md", TESTED) or [])[1:] if len(row) == len(TESTED)}
+    names = {promise: check.__name__ for _title, checks in GROUPS for promise, check in checks if check}
+    aimed = [name for name, _what, _edit in load_script("breaks.py").BREAKS] if marked() else []
     for promise in marked():
         row = rows.get(promise)
         if not row:
@@ -965,11 +1021,53 @@ def t2(_text):
         some, _of, every = row[5].partition(" of ")
         if row[4] != "pass" or some != every or every == "0" or row[7] != "None":
             return f"a must-never-break promise does not have every break caught: {promise[:60]}"
+        if every != str(aimed.count(names[promise])) or int(every) < 2:
+            return f"a must-never-break promise has fewer than two breaks, or the table is older than its breaks: {promise[:60]}"
         if row[8] != "None":
             return f"a must-never-break promise has an open gap: {promise[:60]}"
         named = next(f"{title}, {number}" for title, checks in GROUPS for number, (line, _c) in enumerate(checks, start=1) if line == promise)
-        if any(len(gap) == len(GAPS) and gap[2] == named and gap[5].startswith("Open") for gap in (table_in("GAPS.md", GAPS) or [])[1:]):
+        if any(len(gap) == len(GAPS) and gap[2] == named and gap[6].startswith("Open") for gap in (table_in("GAPS.md", GAPS) or [])[1:]):
             return f"a must-never-break promise has an open gap on the list of gaps: {promise[:60]}"
+    saved = {path.stem: path.read_text(encoding="utf-8") for path in reports() if path.name != "TEMPLATE.md"}
+    return asked_reason((table_in("GAPS.md", GAPS) or [])[1:], saved)
+
+
+def gaps_named(words):
+    """The numbers of the gaps a piece of text names, as in: gap 7, gaps 7, 8 and 9, or gaps 7-9."""
+    found = re.findall(r"\bgap #?(\d+)", words, re.I)
+    counted = r"\d+\b(?! (?:more|others?|older|small|smaller|faults?|gaps?|checks?|rows?)\b)"  # "and 4 smaller ones" is a count and not the name of gap 4
+    for run in re.findall(rf"\bgaps #?({counted}(?:(?:, and |, or |, | and | or | to |-|\u2013){counted})*)", words, re.I):
+        for first, last in re.findall(r"(\d+)(?:(?:-|\u2013| to )(\d+))?", run):
+            found += [str(number) for number in range(int(first), int(last or first) + 1)]
+    return found
+
+
+def asked_reason(rows, saved):
+    """Why the list of gaps breaks the rule on who is asked: an open fault nobody put to Charlie, or a decision about another kind."""
+    rows = [row for row in rows if len(row) == len(GAPS)]
+    summaries = {name: (parts(report) or [("", "")])[0][1] for name, report in saved.items()}
+    for row in rows:
+        if not row[6].startswith("Open"):
+            continue
+        if row[3] != "Fault":
+            if row[5].startswith("Asked in "):
+                return f"gap {row[0]} is no fault that is not fixed, and it says Charlie was asked about it"
+            continue
+        if row[5] == "Not asked":
+            return f"gap {row[0]} is a fault that is not fixed, and it was neither fixed nor put to Charlie"
+        if row[5].startswith("Asked in "):
+            summary = summaries.get(row[5][len("Asked in "):], "")
+            if row[0] not in gaps_named(summary):
+                return f"gap {row[0]} says Charlie was asked in a run whose report does not name it in its summary"
+            asked = [cells for table in tables(summary) for cells in table[1:] if row[0] in gaps_named(" ".join(cells))]
+            if re.search(r"step (10|[7-9])\b|finished", field(summary, "Now at"), re.I) and not any('"fix' in cells[-1] and '"accept' in cells[-1] for cells in asked):
+                return f"gap {row[0]} says Charlie was asked in a run that has no decision on it with the replies fix and accept"
+    kind = {row[0]: row[3] for row in rows}
+    for name, summary in summaries.items():
+        for cells in [cells for table in tables(summary) for cells in table[1:]]:
+            for number in gaps_named(cells[1] if len(cells) > 1 else ""):  # the decision itself; its reasons may name any gap
+                if kind.get(number) in ("Weak check", "Rests on Claude"):
+                    return f"{name}: a decision for Charlie names gap {number}, which is no fault"
     return None
 
 
@@ -993,6 +1091,16 @@ def t3(_text):
         return "breaks.py does not find shared code that changed under older checks, or an older promise that was reworded"
     if script.breaks_changed(before, after) != (["break-two"], ["break-three"]):
         return "breaks.py does not find an older break that was changed, or one that was removed"
+    note = "def helper(t):\n    return 0\n\ndef a(t):\n    return 1\n\nGROUPS = [('g', [('pa', a)])]\n"
+    noted = note.replace("def helper(t):\n", 'def helper(t):\n    "a note"\n').replace("def a(t):\n", 'def a(t):\n    "a note"\n')
+    if script.changed(note, noted) != ([], []) or script.others(note, noted) != ([], []):
+        return "breaks.py takes a note at the top of a function for a change of the check"
+    if not hasattr(script, "start_warning") or script.start_warning("run/x", True, False) or not all(
+            (script.start_warning("run/x", True, False, True), script.start_warning("main", True, False), script.start_warning("run/x", False, False), script.start_warning("run/x", True, True))):
+        return "breaks.py does not say so when it cannot compare with the point where the run's branch left main"
+    if not hasattr(script, "still_catches") or [script.still_catches(old, ["one"]) for old in (None, ["one"], ["one", "two"])] != [
+            "there is no older record of what it caught", "it still catches every break it caught before", "it no longer catches: two"]:
+        return "breaks.py does not say what a changed check still catches, or says it when there is no older record"
     html, reason = sample_page(tested=health(older="made-up-old-check: changed"))
     if reason:
         return reason
@@ -1033,7 +1141,7 @@ def t5(_text):
         return "the page does not fold the full table away, closed"
     if 'class="verdict' not in top or top.index('class="verdict') > top.index("made-up-must"):
         return "the part of the page on tests does not open with one verdict line"
-    for part in ("made-up-must", "120", "40", "The tests grew more than what they test"):
+    for part in ("made-up-must", "120", "40", "The tests grew more than what they test", "proposes merges at step 7"):
         if part not in top:
             return f"the page does not show this exception or size above the fold: {part}"
     if "made-up-promise" in top or "made-up-promise" not in rest:
@@ -1043,6 +1151,111 @@ def t5(_text):
         return "a run without exceptions does not get a healthy verdict"
     if not re.search(r"\*\*Tests grew:\*\* -?\d+ lines", read("TESTED.md")):
         return "TESTED.md does not say how much the tests grew in the run"
+    return None
+
+
+THREE = "The three kinds of gaps"
+WEAK_OPEN = "Weak checks open on promises this run changed"
+FAULTS = "Faults that are not fixed"
+SORTED = """- **Faults not fixed:** 1 waiting for Charlie, 1 to be fixed, 1 accepted
+- **Weak checks:** @@WEAK@@
+- **Rests on Claude:** 3
+
+## Faults that are not fixed
+
+- Gap 7, made-up-group, 1, waiting for Charlie: made-up-fault
+- Gap 10, made-up-group, 2, to be fixed: made-up-answered
+- Gap 8, made-up-group, 1, accepted: made-up-accepted
+
+## Weak checks open on promises this run changed
+
+- @@OPEN@@
+"""
+
+
+def with_kinds(table, kinds):
+    """A made-up table of what is tested with the counts of the three kinds at its top and their lists at its end."""
+    counts, _mark, lists = kinds.partition("\n## ")
+    return counts + "\n" + table + "\n## " + lists
+
+
+def sorted_page(weak="5 open, 4 when the run started", still="gap 9 (made-up-group, 1)\n- gap 11 (made-up-group, 2)"):
+    """The page of a made-up run whose table of what is tested sorts the gaps into the three kinds; the part above the fold."""
+    table = health(grew="10", must="").replace("| None | None |", "| None | made-up-weak |")
+    html, reason = sample_page(now="Step 7. Real run", tested=with_kinds(table, SORTED.replace("@@WEAK@@", weak).replace("@@OPEN@@", still)))
+    return (html or "").split('<details class="all">')[0], reason
+
+
+def t6(_text):
+    about = section(tests_file(), THREE)
+    for words in ("closes the weak checks on the promises it changes", "before it adds new ones", "both counts"):
+        if words not in about:
+            return f"TESTS.md does not say: {words}"
+    script = load_script("breaks.py")
+    if script is None or not hasattr(script, "weak"):
+        return "breaks.py cannot count the weak checks of a run"
+    before = ("| 1 | one | G, 1 | Claude | Not asked | Open |\n| 2 | two | G, 2 | Claude | Not asked | Open |\n"
+              "| 3 | three | G, 1 | Claude | Not asked | Closed in x |\n")
+    after = ("| 1 | one | G, 1 | Weak check | Claude | Not asked | Open |\n| 2 | two | G, 2 | Fault | Claude | Accepted | Open |\n"
+             "| 3 | three | G, 1 | Weak check | Claude | Not asked | Closed in x |\n| 4 | four | G, 2 | Weak check | Claude | Not asked | Open |\n"
+             "| 5 | five | All | Rests on Claude | Claude | Not asked | Open |\n")
+    if script.weak(before, after, {"G, 1"}) != (1, 2, ["gap 1 (G, 1)"]):
+        return "breaks.py does not count the weak checks at the start and the end of a run, or does not find the ones still open on a changed promise"
+    if script.weak(None, after, {"G, 1"}) != (None, 2, ["gap 1 (G, 1)"]):
+        return "breaks.py gives a count of weak checks at the start of a run when it has no list from that time"
+    table = read("TESTED.md")
+    if not re.search(r"\*\*Weak checks:\*\* \d+ open, (?:\d+ when the run started|start not known)", table) or f"## {WEAK_OPEN}" not in table:
+        return "TESTED.md does not count the weak checks now and at the start of the run, or does not list the ones open on changed promises"
+    top, reason = sorted_page()
+    if reason:
+        return reason
+    if "still open on a promise this run changed: gap 9 (made-up-group, 1); gap 11 (made-up-group, 2)" not in top:
+        return "the page does not name a weak check that is still open on a promise the run changed"
+    if not re.search(r"More weak checks are open than when the run started: 5\D+4\b", top):
+        return "the page does not say, with both counts, that more weak checks are open than when the run started"
+    if "More weak checks" in sorted_page(weak="5 open, start not known")[0]:
+        return "the page says the weak checks grew when nobody knows how many there were at the start"
+    calm, _reason = sorted_page(weak="4 open, 4 when the run started", still="None")
+    if "More weak checks" in calm or "still open on a promise" in calm:
+        return "the page reports weak checks as an exception when none grew and none is open on a changed promise"
+    return None
+
+
+def t7(text):
+    about = section(tests_file(), THREE)
+    for words in ("shown in full", "one count", '"Rests on Claude"', "never listed row by row"):
+        if words not in about:
+            return f"TESTS.md does not say: {words}"
+    if '"Rests on Claude"' not in status(text) or "share one row" not in section(text, "The status printout").split("### What needs Charlie")[-1].split("###")[0]:
+        return "PRINCIPLES.md does not name the standing line in the status printout, or still gives every proposed cut a row of its own"
+    table = read("TESTED.md")
+    for line in (r"\*\*Faults not fixed:\*\* \d+ waiting for Charlie, \d+ to be fixed, \d+ accepted", r"\*\*Rests on Claude:\*\* \d+", rf"## {FAULTS}\n"):
+        if not re.search(line, table):
+            return "TESTED.md does not count the faults that are not fixed and what rests on Claude, or does not list the faults"
+    top, reason = sorted_page()
+    if reason:
+        return reason
+    if "made-up-fault" not in top or "Gap 7" not in top:
+        return "the page does not show in full a fault that is not fixed and waits for Charlie"
+    if "made-up-answered" not in top or "1 fault is not fixed and waits for your answer" not in top or not re.search(r"Faults not fixed</b>\s*1 waiting for your answer, 1 to be fixed, 1 accepted<", top):
+        return "the page does not show a fault Charlie wants fixed apart from the ones that wait for his answer"
+    alone = SORTED.replace("- Gap 7, made-up-group, 1, waiting for Charlie: made-up-fault\n", "").replace("@@WEAK@@", "4 open, 4 when the run started").replace("@@OPEN@@", "None")
+    if "Healthy" in sample_page(now="Step 7. Real run", tested=with_kinds(health(grew="10", must=""), alone))[0].split('<details class="all">')[0]:
+        return "the page calls the tests healthy while a fault Charlie wants fixed is still there"
+    table, _reason = sample_page(now="Step 7. Real run", tested=with_kinds(health(), SORTED.replace("Gap 7, made-up-group, 1, waiting", "Gap 7 waits")))
+    if "The page could not read every fault" not in table.split('<details class="all">')[0]:
+        return "the page drops a fault it cannot read without a word"
+    if '<details class="accepted"><summary>Faults Charlie accepted: 1<' not in top:
+        return "the page does not fold the accepted faults away, closed and with their number"
+    if "made-up-accepted" not in top or top.index("made-up-accepted") < top.index("<details", top.index("made-up-fault")):
+        return "the page does not keep a fault Charlie accepted in full, folded under the ones that wait"
+    if not re.search(r"Weak checks</b>\s*5 open", top) or not re.search(r"Rests on Claude</b>\s*3\b", top):
+        return "the page does not give the weak checks as one count and what rests on Claude as one standing line with its count"
+    if "made-up-weak" in top:
+        return "the page lists a weak check row by row above the fold"
+    plain, _reason = sample_page(now="Step 7. Real run", tested=health(grew="10", must=""))
+    if "Rests on Claude" in plain.split('<details class="all">')[0]:
+        return "the page shows the three kinds for a table that does not sort the gaps"
     return None
 
 
@@ -1193,17 +1406,19 @@ GROUPS = [
     ("What is tested", [
         ("One table shows every promise with the checks that prove it, their last result, and how each check was shown able to fail.", w1),
         ("A script breaks each promise on purpose, one break at a time, and the table shows how many of the breaks the checks caught.", w2),
-        ("Everything the checks cannot see is on one list of gaps in the repo, in plain words, with who found it and whether Charlie accepted it. Nothing a checker finds is left only in a run report.", w3),
+        ("Everything the checks cannot see is on one list of gaps in the repo, in plain words, with its kind, who found it and whether Charlie accepted it. A gap has one of three kinds: a fault that is not fixed, a check that is too weak, or something no script can see. Nothing a checker finds is left only in a run report.", w3),
         ("A checker with a clean context reads the result at step 6, and once more after the last fix. When that second reading did not happen, the page says so.", w4),
         ("The page of a run has a part \"What is tested\" under the flowchart: three numbers (promises with a check, breaks caught, open gaps) and the table of promises and checks. It fills in at every stop, and Charlie judges it at step 7.", w5),
         ("At step 7 Claude proposes checks to cut or merge: a check that proves no promise, catches no break, or catches only what another check catches. At step 9 it makes the approved cuts and shows that as many breaks are caught as before.", w6),
     ]),
     ("The tests", [
         ("Charlie marks which promises must never break. All other promises are ordinary.", t1),
-        ("Before Claude stops at step 6, a must-never-break promise has every break caught and no open gap. An ordinary promise may carry gaps, and Charlie is not asked about them.", t2),
+        ("Before Claude stops at step 6, a must-never-break promise has every break caught and no open gap. A fault that is not fixed is fixed before that stop, or it is a row in the decisions with the replies \"fix\" and \"accept\". An ordinary promise may carry weak checks and things no script can see, and Charlie is not asked about them.", t2),
         ("When new work makes an older check fail, Claude fixes the new work. An older check is changed or removed only when Charlie changes or drops the promise it guards, and the page lists every older check that changed in the run.", t3),
         ("A fault that Charlie finds and the checks missed becomes a failing check before it is fixed.", t4),
         ("The part of the page on tests opens with one verdict line and shows only the exceptions. The full table and the list of gaps stay in the repo for Claude. It also shows how much the tests grew in the run, and clean-up proposes merges when the tests grew more than what they test.", t5),
+        ("A run closes the weak checks on the promises it changes before it adds new ones. At step 7 the page names every weak check that is still open on a promise the run changed, and it says so, with both counts, when more weak checks are open than when the run started.", t6),
+        ("At step 7 a fault that is not fixed is shown in full. The weak checks are one count, and what no script can see is one standing line, \"Rests on Claude\", with its count. Neither of the two is listed row by row for Charlie.", t7),
     ]),
     ("Shipping", [
         ("The loop has a tenth step, Ship, after the clean-up: Claude runs /gstack-ship, which pushes the run's own branch to the public GitHub repo and opens a pull request. Nothing is deployed anywhere else.", h1),
@@ -1266,7 +1481,8 @@ def merge():
         sys.exit("refused: the branch is not pushed as it stands here")
     base = git("rev-parse", "origin/main")
     if git("merge-base", "--is-ancestor", head, base, check=False) == 0:
-        sys.exit("nothing to merge: main already holds this commit")
+        print("nothing to merge: main already holds this commit")  # the wanted end state, so no refusal
+        return 0
     if git("merge-base", "--is-ancestor", base, head, check=False) != 0:
         sys.exit("refused: main has moved on. Merge main into the branch first.")
     reason = blocked(ROOT)

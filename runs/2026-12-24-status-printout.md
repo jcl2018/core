@@ -6,6 +6,7 @@
 - **Result:** Finished. One pass. Charlie said "Yes" at step 7 to a printout whose reply line said that yes means "right", keep the three proposed cuts, and confirm the leftover from the second run. A checker called three promises met and three partly met, and Claude fixed what it found. All 18 promises pass the script: six for the principles file, six for the run report, and six for the status printout. Nothing was deleted.
 - **Files and lines:** `PRINCIPLES.md` 117, `CLAUDE.md` 8, `test.py` 392, `runs/TEMPLATE.md` 107, `runs/2026-12-24-principle-1-the-loop.md` 99, `runs/2026-12-24-run-report.md` 102, and this file 99.
 - **Needs Charlie:** Nothing for this run. Unchecked: no script can check a printout in chat, so Charlie is the check; the checker has not re-read the files since its findings were fixed; nobody has seen the flowchart rendered; nothing is committed to git.
+- **Now at:** Finished
 
 ## Step 1. Goal
 

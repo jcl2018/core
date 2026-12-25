@@ -6,6 +6,7 @@
 - **Result:** This first run through the loop stopped at step 6, because Charlie started a second run (the run report) before step 7. All six promises passed the script. The checker called four met and two partly met. Charlie answered the open questions in the second run and has not yet read the file.
 - **Files and lines:** At the end of this run: `PRINCIPLES.md` 84, `CLAUDE.md` 7, `test.py` 120. The second run has changed `PRINCIPLES.md` and `test.py` since then.
 - **Needs Charlie:** Read `PRINCIPLES.md` and say whether it is right; that is step 7, and it now covers both runs. Say what belongs on the list of cuts. Two things are unchecked: nobody has seen the flowchart rendered, and four small points from the checker were left as they are.
+- **Now at:** Step 6. Evidence
 
 ## Step 1. Goal
 

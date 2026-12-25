@@ -157,7 +157,7 @@ CHARLIE                          CLAUDE
 
 ### What was delivered, at step 7
 
-At step 7 the printout and the page have a part "What was delivered", above the table of decisions. It is how Charlie judges the build without reading tests or code. It has a short section for each promise of the run, and the new test cases come first: each in plain words, with what each would catch and its result. Then comes what was built for the promise, and then what is still not covered. It ends with the totals and with Claude's reasons for and against accepting the build. The run report holds this part, and the page shows it from step 7 on.
+At step 7 the printout and the page have a part "What was delivered", above the table of decisions. It is how Charlie judges the build without reading tests or code. It has a short section for each promise of the run, and the new test cases come first: each in plain words, with what each would catch and its result. Then comes what was built for the promise, and then what is still not covered. What is not covered is sorted by kind: a fault that is not fixed is shown in full, the weak checks are one count, and what no script can see is one standing line, "Rests on Claude", with its count. The part ends with the totals and with Claude's reasons for and against accepting the build. The run report holds this part, and the page shows it from step 7 on.
 
 The page draws each promise as a small flowchart: the promise, its new test cases, what was built, what is not covered. On a narrow screen the boxes stand under each other. In chat the part is a short list for each promise and never a wide table, like this:
 
@@ -165,11 +165,11 @@ The page draws each promise as a small flowchart: the promise, its new test case
 
 - New test case: an order with a failed payment must show the red mark, and a paid order must not. It would catch a mark on the wrong orders. Pass.
 - Built: the page of orders colours the row.
-- Not covered: a payment that fails after the page has loaded.
+- Not covered: one fault, a payment that fails after the page has loaded is not marked, and it is a row in the decisions; one weak check; one thing rests on Claude.
 
 ### What needs Charlie
 
-Everything open goes in one table, in the chat message and on the page, with one row per decision: every question, every proposed cut and every assumption Claude wants confirmed. At step 7 the first row is the verdict, "right" or "not right". On "right", Claude cleans up, ships and merges the pull request into `main` without another word from him. A "yes" with nothing else counts as "right" when that is what Claude recommends, and the message says what it starts. Nothing is pushed or merged before the verdict or after "not right".
+Everything open goes in one table, in the chat message and on the page, with one row per decision: every question, every proposed cut and every assumption Claude wants confirmed. The cuts and merges of checks share one row. A fault that Claude could not fix is a row too, with the replies "fix" and "accept"; a weak check and what no script can see never are. At step 7 the first row is the verdict, "right" or "not right". On "right", Claude cleans up, ships and merges the pull request into `main` without another word from him. A "yes" with nothing else counts as "right" when that is what Claude recommends, and the message says what it starts. Nothing is pushed or merged before the verdict or after "not right".
 
 | # | Decision | Claude recommends | Why | Reply |
 | --- | --- | --- | --- | --- |
