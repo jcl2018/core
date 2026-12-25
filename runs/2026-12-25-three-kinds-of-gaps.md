@@ -4,7 +4,7 @@
 
 - **Goal:** "how would you handle the findings like not covered with gaps in the loop with a proper handling?"
 - **Result:** Charlie called the build right with his "yes". 41 of 41 promises pass; promise 3 of the run is only partly met. Claude ships it next.
-- **Files and lines:** One new file, this report. Changed: `GAPS.md`, `TESTS.md`, `PRINCIPLES.md`, `CLAUDE.md`, `test.py`, `breaks.py`, `page.py`, `TESTED.md`, and one line added to three older reports in `runs/`.
+- **Files and lines:** `test.py` 1500, `breaks.py` 578, `page.py` 678, `PRINCIPLES.md` 199, `TESTS.md` 67, `CLAUDE.md` 13, `GAPS.md` 113, `TESTED.md` 112. Against `main`: twelve files changed, of which this report is the one new file; two older reports got one line each and one got two.
 - **Needs Charlie:** Nothing. Unchecked: whether each gap has the right kind is Claude's judgment, read by separate readers and checked by no script.
 - **Now at:** Step 10. Ship
 - **Ways back taken:** None
@@ -95,7 +95,7 @@
 - **In short:** All gaps sorted into 3 kinds; 7 older faults fixed and parts of 3 others, 2 rows closed that were no gaps; 8 faults left for Charlie; 41 of 41 promises pass
 - **What happened:** Claude sorted every row of `GAPS.md` into the three kinds, wrote the rules into `TESTS.md` with short sentences in `PRINCIPLES.md` and `CLAUDE.md`, and taught `breaks.py` and `page.py` the three kinds. As Charlie approved at step 3, the small faults were fixed in this run: a gap that names no real promise now fails the test command (27); the rules say in the right place that cuts of checks share one row (29); the break script says so when it cannot compare with the right starting point (32); a changed note no longer counts as a changed check, and the page names the right step for merges (41); the pages of three older reports can be built (57); the needed Python version is written down (59); the rules say where a run starts when the last one was not merged (79); a test case that failed no longer looks like one that passed (part of 90); before step 6 the page says that its numbers on the tests may be old (part of 83); and the merge no longer ends like a refusal when `main` already holds the commit (part of 93). Then Claude ran `/build-check`.
 - **Evidence:** `python test.py`: "41 of 41 promises pass". `python breaks.py`: "Breaks caught: 170 of 171"; the one miss is an old one, a round numbered in words. `/build-check`: "CHECK verify PASS", "CHECK tests PASS", "READY_FOR_SHIP". The merge tried on a throwaway copy where `main` already held the commit: "nothing to merge: main already holds this commit", exit status 0.
-- **What changed:** `GAPS.md` (a Kind column for every row, new rows from this run), `TESTS.md`, `PRINCIPLES.md`, `CLAUDE.md`, `test.py`, `breaks.py`, `page.py`, `TESTED.md`, and one line in three older reports so that their page can be built.
+- **What changed:** `GAPS.md` (a Kind column for every row, new rows from this run), `TESTS.md`, `PRINCIPLES.md`, `CLAUDE.md`, `test.py`, `breaks.py`, `page.py`, `TESTED.md`, and one or two lines in three older reports so that their page can be built.
 - **Problems and fixes:** One made-up table in a new check was put together in the wrong order, so two planted faults got past it; it is repaired and both are caught. The full run of the planted faults took five minutes; Claude ran the same faults side by side from a script outside the repo, which took about one minute and writes the same table.
 - **Still open:** Nothing.
 
