@@ -2,9 +2,11 @@
 
     python page.py runs/2026-12-24-some-goal.md
 
-writes pages/2026-12-24-some-goal.html. The page is the flowchart Charlie reads:
-the ten steps in two lanes, what happened at each step of this run, the ways
-back that were taken, and the decisions that wait for him.
+writes pages/live.html, the one page of the repo, whichever run it is given.
+The page is the flowchart Charlie reads: the ten steps in two lanes, what
+happened at each step of this run, the ways back that were taken, what was
+delivered, and the decisions that wait for him. It marks what is new since
+the page was built last, which it remembers in pages/live.json.
 """
 import html
 import json
@@ -32,7 +34,8 @@ BACKS = [
 ]
 OUTSIDE_QUOTES = r'(?=(?:[^"]*"[^"]*")*[^"]*$)'  # split only where no quote of Charlie's is open
 FINISHED = 11
-STATES = {"done": "Done", "current": "You are here", "earlier": "Done in an earlier pass", "skipped": "Skipped", "todo": "Not started"}
+STATES = {"done": "Done", "current": "You are here", "again": "Open again", "skipped": "Skipped", "todo": "Not started"}
+MOVES = {"done": "done", "current": "the run is here now", "again": "open again", "skipped": "skipped", "todo": "not started"}
 
 
 def field(text, name):
@@ -60,7 +63,10 @@ def passes(short):
 def taken(summary):
     """Which ways back the run took, and how often, from the summary line."""
     marks = {}
-    for part in field(summary, "Ways back taken").split("; "):
+    line = field(summary, "Ways back taken")
+    if line.startswith("<"):
+        return marks  # the line is not filled in yet: the template's example is not a way back
+    for part in line.split("; "):
         times = re.search(r"\(([^)]*)\)", part)
         if "back to 4" in part:
             back = "8-4"
@@ -81,7 +87,95 @@ def state(n, now, facts):
         return "current"
     if n < now:
         return "done"
-    return "earlier" if facts else "todo"
+    return "again" if facts else "todo"
+
+
+def entered(n, marks):
+    """How many times the run has come to step n: once, and once more for each time a way back led past it."""
+    count = 1
+    for back, times in marks.items():
+        source, target = (int(end) for end in back.split("-"))
+        if target <= n <= source:
+            count += int(found.group()) if (found := re.search(r"\d+", times)) else 2 if "twice" in times else 1
+    return count
+
+
+def run_of(report):
+    """What the page shows of a run: its name, the step it is at, the ways back it took, and per step the state and the facts."""
+    name = re.match(r"# Run report: (.*)", report).group(1).strip()
+    summary = section(report, "Summary")
+    now_text = field(summary, "Now at")
+    now_match = re.search(r"step (10|[1-9])\b", now_text, re.I)
+    if now_text.lower().startswith("finished"):
+        now = FINISHED
+    elif now_match:
+        now = int(now_match.group(1))
+    else:
+        raise ValueError('the report\'s summary needs a line "- **Now at:** Step N. Name" or "- **Now at:** Finished"')
+    marks = taken(summary)
+    steps = {}
+    for n, _step, _lane, _col, _row in STEPS:
+        facts = passes(field(section(report, f"Step {n}."), "In short"))
+        kind = state(n, now, facts)
+        if kind == "again" and not marks:
+            kind, facts = "todo", []  # no way back was taken: the step has not happened, so it is shown empty
+        elif kind == "again" or (kind == "current" and len(facts) < entered(n, marks)):
+            facts = []  # open again after a way back: what an earlier pass did here stays in the run report
+        steps[n] = (kind, facts)
+    return name, summary, now_text, now, marks, steps
+
+
+def snapshot(report):
+    """What a page showed, kept to mark what is new at the next update: the run, each step's state and lines, and the decisions."""
+    name, summary, _now_text, now, _marks, steps = run_of(report)
+    return {"run": name,
+            "steps": {str(n): {"state": kind, "lines": [f"{label}: {item}" if label else item for label, items in facts for item in items]}
+                      for n, (kind, facts) in steps.items()},
+            "promises": [" | ".join(row[1:3]) for row in promise_rows(section(report, "Step 2."))],
+            "delivered": delivered_lines(report, now),
+            "decisions": [" | ".join(row) for row in decisions(summary)[1:]]}
+
+
+def delivered_lines(report, now):
+    """What the page shows of what was delivered: nothing before step 7, then each row, the totals and the reasons."""
+    if now < 7:
+        return []
+    part = section(report, "What was delivered")
+    return [delivered_line(row) for row in delivered_rows(report)] + [field(part, name) for name in ("Totals", "For accepting", "Against accepting")]
+
+
+def delivered_line(row):
+    return " | ".join(row[:4] + [" / ".join(case) for case in row[4]])
+
+
+def rich(text):
+    """Escaped text, with words in backticks shown as code."""
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(text))
+
+
+def delivered_part(report, now, known=None):
+    """The part "What was delivered", from step 7 on: a small flowchart for each promise of the run, the totals, and the reasons for and against."""
+    part = section(report, "What was delivered")
+    rows = delivered_rows(report)
+    if now < 7:
+        return ""
+    if not rows:
+        return '<section>\n  <h2>What was delivered</h2>\n  <p class="warn">The run report does not say what was delivered.</p>\n</section>'
+    flows = ""
+    for row in rows:
+        number, promise, made, hole, cases = row
+        tests = "".join(f'<li>{rich(case)}<span class="catch">It would catch: {rich(fault)}</span><span class="mark">{rich(result)}</span></li>'
+                        for case, fault, result in cases)
+        flows += (f'\n  <div class="flow{"" if known is None or delivered_line(row) in known else " new"}">'
+                  f'<div class="box said"><b>Promise {rich(number)}</b><p>{rich(promise)}</p></div>'
+                  f'<div class="box cases"><b>New test cases</b><ul>{tests or "<li>None</li>"}</ul></div>'  # the test cases come first
+                  f'<div class="box made"><b>What was built</b><p>{rich(made)}</p></div>'
+                  f'<div class="box hole"><b>Not covered</b><p>{rich(hole)}</p></div></div>')
+    count = sum(len(row[4]) for row in rows)
+    lead = (f'<p class="quiet">{count} new test {"case" if count == 1 else "cases"} for {len(rows)} {"promise" if len(rows) == 1 else "promises"}. '
+            "Each row reads: the promise, its new test cases, what was built, what is not covered.</p>")
+    ends = "".join(f"<li><b>{label}</b>{rich(field(part, label) or '-')}</li>" for label in ("Totals", "For accepting", "Against accepting"))
+    return f'<section>\n  <h2>What was delivered</h2>\n  {lead}{flows}\n  <ul class="ends">{ends}</ul>\n</section>'
 
 
 def decisions(summary):
@@ -89,12 +183,58 @@ def decisions(summary):
     return [row for row in rows if not all(re.fullmatch(r":?-+:?", cell) for cell in row)]
 
 
-def promises(step_two):
+PICTURES = ["#", "When", "What must happen", "What must never happen", "Mark", "Old wording"]
+
+
+def promise_rows(step_two):
+    return [row for row in decisions(step_two) if len(row) >= 3 and row[0].isdigit() and not row[1].startswith("<")]
+
+
+def picture_rows(report):
+    rows = decisions(section(report, "The promises of this run"))
+    return [row for row in rows if len(row) == len(PICTURES) and row[0].isdigit() and not row[1].startswith("<")] if PICTURES in rows else []
+
+
+def promises_part(report):
+    """The promises of the run, each drawn as a small flowchart: when it applies, what must happen, what must never happen."""
+    rows = picture_rows(report)
+    flows = ""
+    for number, when, must, never, mark, old in rows:
+        flows += (f'\n  <div class="flow">'
+                  f'<div class="box said"><b>Promise {rich(number)} <span class="mark">{rich(mark)}</span></b><p>When</p><p class="plain">{rich(when)}</p></div>'
+                  f'<div class="box made"><b>What must happen</b><p>{rich(must)}</p></div>'
+                  f'<div class="box hole"><b>What must never happen</b><p>{rich(never)}</p></div></div>')
+        if old.strip("- "):
+            flows += f'\n  <p class="was">Old wording: {rich(old)}</p>'
+    lead = '<p class="quiet">Each promise reads: when it applies, what must happen, what must never happen.</p>'
+    return (len(rows), f"{lead}{flows}") if rows else (0, "")
+
+
+CASES = ["Promise", "New test case", "It would catch", "Result"]
+BUILT = ["#", "Promise", "What was built", "Not covered"]
+
+
+def delivered_rows(report):
+    """What was delivered, for each promise: its number, the promise, what was built, what is not covered, and its new test cases."""
+    kind, cases, built = None, {}, []
+    for row in decisions(section(report, "What was delivered")):
+        if row in (CASES, BUILT):
+            kind = row
+        elif len(row) == 4 and row[0].isdigit() and not row[1].startswith("<"):
+            if kind == CASES:
+                cases.setdefault(row[0], []).append(row[1:])
+            elif kind == BUILT:
+                built.append(row)
+    return [row + [cases.get(row[0], [])] for row in built]
+
+
+def promises(step_two, known=None):
     """The promises as they stand, from the table in the report's step 2, each with its script result."""
-    rows = [row for row in decisions(step_two) if len(row) >= 3 and row[0].isdigit() and not row[1].startswith("<")]
+    rows = promise_rows(step_two)
     if not rows:
         return ""
-    items = "".join(f'<li>{html.escape(row[1])} <span class="mark">{html.escape(row[2])}</span></li>' for row in rows)
+    items = "".join(f'<li{"" if known is None or " | ".join(row[1:3]) in known else ' class="new"'}>{html.escape(row[1])} '
+                    f'<span class="mark">{html.escape(row[2])}</span></li>' for row in rows)
     return f'<h4>The promises now, with the script result</h4><ol class="promises">{items}</ol>'
 
 
@@ -166,48 +306,67 @@ def tested_part(tested):
             f'<ul class="facts stats">{numbers}</ul>{what}{general_part}{look}{rest}</details>')
 
 
-def build(report, tested=""):
+def build(report, tested="", before=None):
     esc = html.escape
-    name = re.match(r"# Run report: (.*)", report).group(1).strip()
-    summary = section(report, "Summary")
-    now_text = field(summary, "Now at")
-    now_match = re.search(r"step (10|[1-9])\b", now_text, re.I)
-    if now_text.lower().startswith("finished"):
-        now = FINISHED
-    elif now_match:
-        now = int(now_match.group(1))
-    else:
-        raise ValueError('the report\'s summary needs a line "- **Now at:** Step N. Name" or "- **Now at:** Finished"')
-    marks = taken(summary)
+    name, summary, now_text, now, marks, steps = run_of(report)
+    fresh = before is None or before.get("run") != name  # nothing to compare with, or a new run: nothing is carried over
+    was = {} if fresh else before.get("steps", {})
+    moved = []
 
     cards = []
     for n, step, lane, col, row in STEPS:
-        facts = passes(field(section(report, f"Step {n}."), "In short"))
-        kind = state(n, now, facts)
+        kind, facts = steps[n]
         body = ""
         for label, items in facts:
             if label:
                 body += f'<h4>{esc(label)}</h4>'
             body += "<ul>" + "".join(f"<li>{esc(item)}</li>" for item in items) + "</ul>"
+        old = was.get(str(n), {"state": "todo", "lines": []})
+        new = [] if fresh else [f"{label}: {item}" if label else item for label, items in facts for item in items
+                                if (f"{label}: {item}" if label else item) not in old["lines"]]
+        for line in new:
+            item = line.split(": ", 1)[1] if re.match(r"Pass \d+: ", line) else line
+            body = body.replace(f"<li>{esc(item)}</li>", f'<li class="new">{esc(item)}</li>')
+        lines = [f"{label}: {item}" if label else item for label, items in facts for item in items]
+        gone = [] if fresh else [line for line in old["lines"] if line not in lines]
+        changed = not fresh and (new or old["state"] != kind)
+        what = ([MOVES[kind]] if old["state"] != kind else []) + ([f"{len(new)} new {'line' if len(new) == 1 else 'lines'}"] if new else [])
+        if gone:
+            changed, what = True, what + [f"{len(gone)} {'line' if len(gone) == 1 else 'lines'} removed"]
+        if changed:
+            moved.append(f"{n}. {step}: {', '.join(what)}")
         if n == 2:
-            body += promises(section(report, "Step 2."))
+            body += promises(section(report, "Step 2."), None if fresh else before.get("promises", []))
         backs = "".join(
             f'<li class="back{" taken" if back in marks else ""}" data-back="{back}">{esc(label)}'
             + (f" · taken {esc(marks[back])}" if back in marks else "") + "</li>"
             for back, _word, label in BACKS if back.startswith(f"{n}-"))
         cards.append(
-            f'<article class="step {kind}" data-step="{n}" data-state="{kind}" style="grid-column:{col};grid-row:{row};order:{n}">'
-            f'<header><span class="num">{n}</span><h3>{n}. {esc(step)}</h3><span class="pill">{STATES[kind]}</span></header>'
+            f'<article class="step {kind}{" changed" if changed else ""}" data-step="{n}" data-state="{kind}"{' data-changed="yes"' if changed else ""} style="grid-column:{col};grid-row:{row};order:{n}">'
+            f'<header><span class="num">{n}</span><h3>{n}. {esc(step)}</h3>{'<span class="pill fresh">Updated</span>' if changed else ""}<span class="pill">{STATES[kind]}</span></header>'
             f'<p class="lane">{lane}</p>{body}'
             + (f'<ul class="backs">{backs}</ul>' if backs else "") + "</article>")
 
     table = decisions(summary)
     if len(table) > 1:
         head = "".join(f"<th>{esc(cell)}</th>" for cell in table[0])
-        rows = "".join("<tr>" + "".join(f"<td>{esc(cell)}</td>" for cell in row) + "</tr>" for row in table[1:])
+        asked = set() if fresh else set(before.get("decisions", []))
+        rows = "".join(f'<tr{"" if fresh or " | ".join(row) in asked else ' class="new"'}>' + "".join(f"<td>{esc(cell)}</td>" for cell in row) + "</tr>"
+                       for row in table[1:])
+    else:
+        asked = set()
+    if not fresh:
+        if [" | ".join(row) for row in table[1:]] != before.get("decisions", []):
+            moved.append("What needs Charlie: the decisions changed")
+        if [" | ".join(row[1:3]) for row in promise_rows(section(report, "Step 2."))] != before.get("promises", []):
+            moved.append("2. Promises: a promise or its result changed")
+        if delivered_lines(report, now) != before.get("delivered", []):
+            moved.append("What was delivered: changed")
+    if len(table) > 1:
         needs = f'<div class="scroll"><table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div>'
     else:
         needs = '<p class="quiet">Nothing needs Charlie right now.</p>'
+    count, drawn = promises_part(report)
     read_by = field(summary, "Checker")
     if now < 7:
         checker = ""
@@ -216,12 +375,25 @@ def build(report, tested=""):
     else:
         checker = '<p class="warn">No checker has read this since the last fix.</p>'
     went = "; ".join(f"{label} (taken {marks[back]})" for back, _word, label in BACKS if back in marks) or "None so far"
+    if before is None:
+        changes = "First build of this page: there is nothing to compare it with."
+    elif fresh:
+        changes = "A new run started. The page shows this run only, and nothing is carried over from the run before."
+    elif moved:
+        changes = "Changed since the update before: " + "; ".join(moved) + "."
+    else:
+        changes = "Nothing in the steps or the decisions changed since the update before."
     title = name[0].upper() + name[1:]
     return (TEMPLATE
             .replace("@@TITLE@@", esc(title))
             .replace("@@GOAL@@", esc(field(summary, "Goal").strip('"')))
             .replace("@@NOW@@", esc(now_text or "Finished"))
             .replace("@@WENT@@", esc(went))
+            .replace("@@CHANGES@@", esc(changes))
+            .replace("@@DELIVERED@@", delivered_part(report, now, None if fresh else before.get("delivered", [])))
+            .replace("@@PROMISES@@", f"<section>\n  <h2>The promises of this run</h2>\n  {drawn}\n</section>" if drawn and now <= 3 else "")
+            .replace("@@PROMISED@@", f"<section>\n  <details><summary>The promises of this run ({count})</summary>\n  {drawn}\n  </details>\n</section>"
+                     if drawn and now > 3 else "")
             .replace("@@NEEDS@@", needs)
             .replace("@@CHECKER@@", checker)
             .replace("@@TESTED@@", tested_part(tested))
@@ -301,7 +473,24 @@ section h3 { font: 600 15px/1.3 var(--body); margin: 18px 0 6px; } section > ul:
 .mark { font: 500 11px var(--display); color: var(--done); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; white-space: nowrap; }
 .step.done { border-left: 4px solid var(--done); } .step.done .pill { background: var(--done-wash); color: var(--done); border-color: transparent; }
 .step.current { border: 2px solid var(--here); background: var(--here-wash); } .step.current .pill { background: var(--here); color: var(--card); border-color: transparent; }
-.step.earlier, .step.todo, .step.skipped { border-style: dashed; } .step.todo h3, .step.skipped h3 { color: var(--quiet); font-weight: 500; }
+.step.again, .step.todo, .step.skipped { border-style: dashed; } .step.again h3, .step.todo h3, .step.skipped h3 { color: var(--quiet); font-weight: 500; }
+.changes { margin: 14px 0 0; padding: 8px 12px; border-left: 4px solid var(--here); background: var(--here-wash); max-width: 80ch; }
+.step.changed { box-shadow: 0 0 0 3px var(--here-wash); } .pill.fresh { background: var(--here-wash); color: var(--here); border-color: var(--here); }
+li.new, tr.new td { background: var(--here-wash); } li.new { border-radius: 3px; }
+.flow { display: flex; align-items: flex-start; gap: 28px; margin-top: 14px; }
+.box { position: relative; background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--line); border-radius: 6px; padding: 10px 12px; font-size: 14px; min-width: 0; overflow-wrap: anywhere; flex: 10 1 0; }
+.box b { display: block; font: 500 12px var(--display); color: var(--quiet); margin-bottom: 4px; }
+.box p { margin: 0; } .box ul { margin: 0; padding-left: 16px; } .box li + li { margin-top: 8px; } .box code { font: 13px var(--display); }
+.box + .box::before { content: "→"; position: absolute; left: -22px; top: 8px; color: var(--quiet); font: 600 17px var(--body); }
+.box.said { border-top-color: var(--ink); } .box.said p { font-weight: 600; }
+.box.cases { border-top-color: var(--done); flex-grow: 18; } .box.made { flex-grow: 13; border-top-color: var(--done); background: var(--done-wash); }
+.box.hole { border-top-color: var(--here); border-style: solid dashed dashed; }
+.box.said p.plain { font-weight: 400; } .box b .mark { margin-left: 4px; }
+.was { margin: 6px 0 0; color: var(--quiet); font-size: 13px; max-width: 80ch; }
+.catch { display: block; color: var(--quiet); font-size: 13px; } .box .mark { display: inline-block; margin-top: 2px; }
+.flow.new .box { box-shadow: 0 0 0 3px var(--here-wash); }
+.ends { margin: 12px 0 0; padding: 0; list-style: none; max-width: 80ch; } .ends li + li { margin-top: 8px; }
+.ends b { display: block; font: 500 12px var(--display); color: var(--quiet); }
 .backs { position: absolute; width: 1px; height: 1px; margin: 0 !important; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }  /* the ways back as text, for a screen reader; the arrows show them to the eye */
 .legend { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--quiet); }
 .legend i { display: inline-block; width: 26px; border-top: 2px solid var(--line); vertical-align: middle; margin-right: 6px; }
@@ -314,6 +503,9 @@ section h3 { font: 600 15px/1.3 var(--body); margin: 18px 0 6px; } section > ul:
   .step { font-size: 13px; padding: 10px 10px; }
   .step h3 { font-size: 14px; }
   table { min-width: 540px; font-size: 14px; }
+  .flow { flex-direction: column; align-items: stretch; gap: 26px; margin-top: 22px; }
+  .box { flex: none; }
+  .box + .box::before { content: "↓"; left: 50%; top: -27px; }
 }
 </style>
 </head>
@@ -327,12 +519,16 @@ section h3 { font: 600 15px/1.3 var(--body); margin: 18px 0 6px; } section > ul:
     <li><b>Now at</b><span class="now">@@NOW@@</span></li>
     <li><b>Ways back taken</b>@@WENT@@</li>
   </ul>
+  <p class="changes">@@CHANGES@@</p>
   @@CHECKER@@
 </section>
+@@DELIVERED@@
+@@PROMISES@@
 <section>
   <h2>What needs Charlie</h2>
   @@NEEDS@@
 </section>
+@@PROMISED@@
 <section>
   <h2>The loop in this run</h2>
   <div class="chart"><div class="chart-inner">
@@ -410,14 +606,26 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
 """
 
 
-def main():
-    source = Path(sys.argv[1])
-    target = source.parent.parent / "pages" / (source.stem + ".html")
-    target.parent.mkdir(exist_ok=True)
+def write(source):
+    """Build the one page of the repo from a run report, and remember what it showed, to compare with at the next update."""
+    source = Path(source)
+    folder = source.parent.parent / "pages"
+    folder.mkdir(exist_ok=True)
+    report = source.read_text(encoding="utf-8")
     table = source.parent.parent / "TESTED.md"
-    tested = table.read_text(encoding="utf-8") if table.exists() else ""
-    target.write_text(build(source.read_text(encoding="utf-8"), tested), encoding="utf-8", newline="\n")
-    print(target)
+    memory = folder / "live.json"
+    kept = json.loads(memory.read_text(encoding="utf-8")) if memory.exists() else {}
+    now = snapshot(report)
+    # the same content built again keeps its marks; new content is compared with what the page showed last
+    before = kept.get("before") if kept.get("now") == now else kept.get("now")
+    target = folder / "live.html"
+    target.write_text(build(report, table.read_text(encoding="utf-8") if table.exists() else "", before), encoding="utf-8", newline="\n")
+    memory.write_text(json.dumps({"before": before, "now": now}), encoding="utf-8")
+    return target
+
+
+def main():
+    print(write(sys.argv[1]))
 
 
 if __name__ == "__main__":
