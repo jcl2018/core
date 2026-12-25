@@ -154,9 +154,9 @@
 ## Step 10. Ship
 
 - **Who:** Claude, after Charlie's "right" at step 7
-- **In short:** -
-- **What happened:** Waiting for `/gstack-ship` to finish.
-- **Evidence:** None yet.
+- **In short:** waited once for Charlie: gstack's gate did not know the new files
+- **What happened:** Waiting for `/gstack-ship` to finish. Its gate first refused, before anything was pushed: it did not know `run.py` and the logs of times. Claude had seen the same open check at `/build-check` and did not tell Charlie at step 7. Charlie answered "Yes" to adding them. The settings went into `main` as a pull request of their own, and this branch took in the new `main`. Charlie called the stop a bug: what Claude finds during a run is to be planned as another run.
+- **Evidence:** gstack: "PREGATE: fail", "1 stray file(s): run.py", "3 touched file(s) with no test lane". Charlie's "Yes" in the chat of 2026-12-25. The settings: https://github.com/jcl2018/core/pull/4.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
