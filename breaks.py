@@ -1,0 +1,253 @@
+"""Break each promise on purpose and see whether its check notices.
+
+    python breaks.py
+
+Copies the repo, makes one break, runs `python test.py` on the copy and records
+whether the check of the promise the break is aimed at failed. Then writes
+TESTED.md: every promise with its check, the last result on the real files, the
+breaks caught and missed, and the open gaps from GAPS.md.
+"""
+import importlib.util
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).parent
+SKIP = shutil.ignore_patterns(".git", "pages", "__pycache__")
+P, C, T, G = "PRINCIPLES.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py"
+R = "runs/2026-12-24-status-printout.md"  # a finished report to break
+HEADER = ["Group", "#", "Promise", "Check", "Last result", "Breaks caught", "Shown to fail by", "Missed", "Open gaps"]
+
+
+# ---- ways to break a copy --------------------------------------------------
+
+def change(name, how):
+    """An edit that rewrites one file of the copy, and complains when it changes nothing."""
+    def edit(root):
+        path = root / name
+        if not path.exists():
+            raise LookupError(f"the break no longer applies: no file {name}")
+        before = path.read_text(encoding="utf-8")
+        after = how(before)
+        if after == before:
+            raise LookupError(f"the break no longer applies to {name}")
+        path.write_text(after, encoding="utf-8", newline="\n")
+    return edit
+
+
+def swap(name, old, new, every=False):
+    return change(name, lambda text: text.replace(old, new) if every else text.replace(old, new, 1))
+
+
+def sub(name, pattern, new, count=1):
+    return change(name, lambda text: re.sub(pattern, new, text, count=count, flags=re.M | re.S))
+
+
+def add(name, more):
+    return change(name, lambda text: text + more)
+
+
+def drop(pattern):
+    def edit(root):
+        found = list(root.glob(pattern))
+        if not found:
+            raise LookupError(f"the break no longer applies: no file {pattern}")
+        for path in found:
+            path.unlink()
+    return edit
+
+
+def in_step(n, how):
+    """Apply a change to the section of one step of a report."""
+    def whole(text):
+        match = re.search(rf"^## Step {n}\. [^\n]*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+        return text[:match.start(1)] + how(match.group(1)) + text[match.end(1):] if match else text
+    return whole
+
+
+# ---- the breaks: the check each is aimed at, what is broken, and the edit ---
+
+BREAKS = [
+    ("p1", "the top heading no longer names the first principle", swap(P, "# The first principle: the loop", "# The loop")),
+    ("p1", "a section on the guardrails is added to the file", add(P, "\n## The guardrails\n\nStop when a limit is reached.\n")),
+    ("p2", "step 5 loses its label in the flowchart", swap(P, '"Step 5: Build until the tests pass"', '"Build until the tests pass"')),
+    ("p2", "Claude's lane is renamed in the flowchart", swap(P, "subgraph CLAUDE", "subgraph HELPER")),
+    ("p2", "the arrow from step 5 to step 6 is removed", swap(P, "    build --> evidence\n", "")),
+    ("p3", "step 5 loses its row in the steps table", swap(P, "| 5. Build | | Builds until the one test command passes | One session does the writing; one command proves every promise |\n", "")),
+    ("p3", "step 2 no longer says what must hold", swap(P, "| Each line can pass or fail |", "| |")),
+    ("p4", "the checker loses its row in the table of roles", swap(P, "| Checker | Reads", "| Reviewer | Reads")),
+    ("p4", "the tests are given to Charlie as owner", swap(P, "| Tests | Claude |", "| Tests | Charlie |")),
+    ("p5", "a setting number is written into the principles file", swap(P, "The number of decisions at one stop is limited", "At most 4 decisions are asked at one stop")),
+    ("p6", "CLAUDE.md no longer names the principles file", swap(C, "PRINCIPLES.md", "the principles", every=True)),
+    ("p6", "CLAUDE.md is deleted", drop(C)),
+    ("r2", "a saved report loses the line of what needs Charlie", sub(R, r"^- \*\*Needs Charlie:\*\*[^\n]*\n", "")),
+    ("r2", "the template's summary is renamed", swap(T, "## Summary", "## Overview")),
+    ("r3", "a saved report loses the section of step 5", sub(R, r"^## Step 5\. .*?(?=^## )", "")),
+    ("r3", "the rule that nothing is deleted before Charlie approves is removed", swap(P, "Nothing is deleted before Charlie approves it", "Claude deletes what looks unused")),
+    ("r3", "a step in a saved report waits without saying for what", change(R, in_step(9, lambda body: re.sub(r"(\*\*What happened:\*\*)[^\n]*", r"\1 Waiting.", body)))),
+    ("r4", "a step in a saved report loses its evidence", sub(R, r"^- \*\*Evidence:\*\*[^\n]*\n", "")),
+    ("r4", "a field in a saved report still holds the template's placeholder", sub(R, r"(\*\*Still open:\*\*)[^\n]*", r"\1 <what is unanswered>")),
+    ("r5", "a promise in a saved report has no checker result", sub(R, r"^(\| 1 \|[^\n]*\|)[^|\n]*\|$", r"\1 |")),
+    ("r5", "the promises in a saved report are numbered out of order", sub(R, r"^\| 2 \|", "| 7 |")),
+    ("r6", "the goal in a saved report is no longer in Charlie's words", sub(R, r"^(- \*\*Goal:\*\*)[^\n]*", r"\1 A status printout at every stop.")),
+    ("r6", "step 3 of a saved report no longer quotes Charlie's yes", change(R, in_step(3, lambda body: body.replace('"', "")))),
+    ("r7", "every saved run report is deleted", drop("runs/2026-*.md")),
+    ("r7", "the report template is deleted", drop(T)),
+    ("s1", "the rule that every stop ends with a status printout is removed", swap(P, "the message ends with a status printout", "the message ends")),
+    ("s1", "CLAUDE.md no longer asks for the status printout", swap(C, "status printout", "summary", every=True)),
+    ("s2", "the text flowchart marks no current step", swap(P, "[3. Yes]", " 3. Yes ")),
+    ("s2", "the text flowchart loses the way back from step 3", swap(P, "   \u251c\u2500 no: back to 2\n", "")),
+    ("s2", "the page no longer keeps the flowchart at a readable width", swap(G, ".chart-inner { min-width: 600px; }", ".chart-inner { }")),
+    ("s2", "the page no longer draws the arrow from step 4 to step 5", swap(G, "  wire([[s[4].cx, s[4].b], [s[4].cx, s[5].t]]);\n", "")),
+    ("s3", "the rule on what a bare yes covers is removed", swap(P, 'A bare "yes" accepts', "A plain yes accepts")),
+    ("s3", "a decision in the example table has no reason", swap(P, "| Keep | The first product that runs needs it |", "| Keep | |")),
+    ("s4", "a changed promise no longer shows its old wording", swap(P, '| Changed. Was: "An order shows its total." |', "| Changed |")),
+    ("s4", "the dropped promise loses its row", swap(P, "| 4 | The page prints on one sheet. | Dropped |\n", "")),
+    ("s_facts", "the page no longer shows the facts of a step", swap(G, 'body += "<ul>" + "".join(f"<li>{esc(item)}</li>" for item in items) + "</ul>"', "pass")),
+    ("s_facts", "the page no longer lists the promises at step 2", swap(G, '        if n == 2:\n            body += promises(section(report, "Step 2."))\n', "")),
+    ("s_facts", "the rule that each step shows what happened is removed", swap(P, "what happened at that step in this run", "its name")),
+    ("s_back", "the page no longer marks the way back that was taken", swap(G, '{" taken" if back in marks else ""}', "")),
+    ("s_back", "the page no longer labels the passes", swap(G, "            if label:\n                body += f'<h4>{esc(label)}</h4>'\n", "")),
+    ("s_back", "the rule that the flowchart shows the way back taken is removed", swap(P, "it shows which way back was taken", "it shows that a way back exists")),
+    ("s_page", "the rule of one page per run is removed", swap(P, "one per run", "one for all runs")),
+    ("s_page", "the template has no place for the page's link", swap(T, "- **Page:**", "- **Link:**")),
+    ("s_page", "the page loses its description for search", swap(G, '<meta name="claude:search"', '<meta name="search"')),
+    ("s6", "CLAUDE.md no longer holds the limit on decisions", swap(C, "at most 4 decisions", "a few decisions")),
+    ("s6", "the limit on decisions is no longer a setting", swap(P, "the limit is a setting kept with the guardrails", "the limit is fixed")),
+    ("s7", "Charlie is asked to read the run report", swap(P, "Charlie is never asked to read it", "Charlie reads it at step 7")),
+    ("s7", "the steps table has Charlie read the run report at step 7", swap(P, "| Reads the status printout and the real output, says", "| Reads the run report and the real output, says")),
+    ("s8", "a run is named by a number", swap(P, "a run is named by its goal", "a run is named by its number")),
+    ("s8", "CLAUDE.md numbers a round with a digit", add(C, "- This is round 2 of the work.\n")),
+    ("s8", "CLAUDE.md numbers a round in words", add(C, "- This is round two of the work.\n")),
+    ("w1", "the table of what is tested is deleted", drop("TESTED.md")),
+    ("w1", "a promise loses its row in the table of what is tested", sub("TESTED.md", r"\n\|[^\n]*\|\n(?=\n## Checks)", "\n")),
+    ("w2", "no break is aimed at the first promise any more", swap("breaks.py", '("p' + '1",', '("p' + '2",', every=True)),
+    ("w2", "the rule of one break at a time is removed", swap(P, "one break at a time", "all breaks at once")),
+    ("w2", "a promise's count of breaks caught is removed from the table", sub("TESTED.md", r"\| \d+ of \d+ \|", "| some |")),
+    ("w3", "the list of gaps is deleted", drop("GAPS.md")),
+    ("w3", "the gaps found in one run are removed from the list", sub("GAPS.md", r"^\|[^\n]*2026-12-24-status-printout[^\n]*\n", "", count=0)),
+    ("w3", "a gap no longer says whether Charlie accepted it", swap("GAPS.md", "| Not asked |", "|  |")),
+    ("w4", "the second reading by the checker is removed from the rules", swap(P, "once more after the last fix", "once", every=True)),
+    ("w4", "the page no longer warns that no checker re-read the result", swap(G, "No checker has read this since " + "the last fix", "Checked")),
+    ("w4", "the template has no place to say when the checker read", swap(T, "- **Checker:**", "- **Reviewer:**")),
+    ("w5", "the page no longer fills in the part on what is tested", swap(G, '"@@TESTED' + '@@", ', '"@@NOTHING@@", ')),
+    ("w5", "CLAUDE.md no longer tells a session to run the breaks", swap(C, "breaks.py", "the checks", every=True)),
+    ("w5", "the three numbers are removed from the rules", swap(P, "three numbers", "some numbers")),
+    ("w6", "the proof that as many breaks are caught after a cut is removed", swap(P, "as many breaks are caught as before", "the tests still pass")),
+    ("w6", "the template's clean-up has no place for the breaks caught", swap(T, "- **Breaks caught:**", "- **Tests:**")),
+    ("w6", "the script no longer finds a check that catches no break", swap("breaks.py", "if not " + "hits)", "if False)")),
+]
+
+
+# ---- running and writing -----------------------------------------------------
+
+def run(root):
+    """Run the test command on one folder: (group, number) -> passed."""
+    out = subprocess.run([sys.executable, str(ROOT / "test.py"), str(root)], capture_output=True, text=True,
+                         encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"}).stdout
+    results, group = {}, ""
+    for line in out.splitlines():
+        found = re.match(r"  (pass|FAIL)  (\d+)\. ", line)
+        if found:
+            results[(group, int(found.group(2)))] = found.group(1) == "pass"
+        elif line.strip() and not line.startswith(" ") and "promises pass" not in line:
+            group = line.strip()
+    return results
+
+
+def cuts(caught):
+    """From check -> the breaks it caught: the checks that catch no break, and those that catch only what another catches."""
+    none = sorted(name for name, hits in caught.items() if not hits)
+    covered = []
+    for name, hits in sorted(caught.items()):
+        for other, more in sorted(caught.items()):
+            if hits and other != name and hits <= more and (hits != more or other < name):
+                covered.append((name, other))
+                break
+    return none, covered
+
+
+def gaps():
+    """The open gaps in GAPS.md, as (promise cell, gap text)."""
+    path = ROOT / "GAPS.md"
+    found = []
+    for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) == 6 and cells[0].isdigit() and cells[5].startswith("Open"):
+            found.append((cells[2], cells[1]))
+    return found
+
+
+def main():
+    spec = importlib.util.spec_from_file_location("checks", ROOT / "test.py")
+    checks = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(checks)
+    promises = [(title, number, promise, check.__name__ if check else "")
+                for title, group in checks.GROUPS for number, (promise, check) in enumerate(group, start=1)]
+    key = {name: (title, number) for title, number, _promise, name in promises if name}
+
+    failed_by = {name: set() for name in key}   # check -> the breaks that made it fail
+    hit, missed = {name: [] for name in key}, {name: [] for name in key}
+    sound = run(ROOT)  # a check that fails before any break is made cannot be credited with catching one
+    for index, (name, what, edit) in enumerate(BREAKS):
+        if name not in key:
+            sys.exit(f"a break is aimed at a check that no longer exists: {name}. Aim it at the check that took over.")
+        with tempfile.TemporaryDirectory() as folder:
+            copy = Path(folder) / "copy"
+            shutil.copytree(ROOT, copy, ignore=SKIP)
+            try:
+                edit(copy)
+            except LookupError as stale:
+                missed[name].append(f"{what} ({stale})")
+                continue
+            results = run(copy)
+        for other, where in key.items():
+            if sound.get(where) and results.get(where) is False:
+                failed_by[other].add(index)
+        (hit if index in failed_by[name] else missed)[name].append(what)
+
+    open_gaps = gaps()
+    none, covered = cuts(failed_by)
+    told = {name: promise for _title, _number, promise, name in promises}
+    proposals = [f'Catches no break: the check for "{told[name]}"' for name in none]
+    proposals += [f'Catches only what another check catches: the check for "{told[name]}" fails only when the check for "{told[other]}" fails too'
+                  for name, other in covered]
+    general = [text for cell, text in open_gaps if not any(cell == f"{title}, {number}" for title, number, _p, _n in promises)]
+
+    for _attempt in range(2):  # the table is itself checked, so write it, run the checks again and write the final result
+        last = run(ROOT)
+        rows = []
+        for title, number, promise, name in promises:
+            mine = [text for cell, text in open_gaps if cell == f"{title}, {number}"]
+            total = len(hit.get(name, [])) + len(missed.get(name, []))
+            rows.append([title, str(number), promise, name or "none",
+                         "no check" if not name else "pass" if last.get((title, number)) else "fail",
+                         f"{len(hit.get(name, []))} of {total}",
+                         "; ".join(hit.get(name, [])) or "Never shown to fail",
+                         "; ".join(missed.get(name, [])) or "None",
+                         "; ".join(mine) or "None"])
+        caught, tried = sum(len(v) for v in hit.values()), len(BREAKS)
+        lines = ["# What is tested", "",
+                 "Written by `python breaks.py`. Do not edit it by hand.", "",
+                 f"- **Promises with a check:** {sum(1 for row in rows if row[4] != 'no check')} of {len(rows)}",
+                 f"- **Breaks caught:** {caught} of {tried}",
+                 f"- **Open gaps:** {len(open_gaps)}", "",
+                 "| " + " | ".join(HEADER) + " |", "| " + " | ".join("---" for _ in HEADER) + " |"]
+        lines += ["| " + " | ".join(cell.replace("|", "/") for cell in row) + " |" for row in rows]
+        lines += ["", "## Checks to cut or merge", ""] + [f"- {line}" for line in proposals or ["None"]]
+        lines += ["", "## Gaps that belong to no single promise", ""] + [f"- {text}" for text in general or ["None"]]
+        (ROOT / "TESTED.md").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    print(f"Promises with a check: {sum(1 for row in rows if row[4] != 'no check')} of {len(rows)}. "
+          f"Breaks caught: {caught} of {tried}. Open gaps: {len(open_gaps)}.")
+    for name in key:
+        for what in missed[name]:
+            print(f"  missed by {name}: {what}")
+
+
+if __name__ == "__main__":
+    main()
