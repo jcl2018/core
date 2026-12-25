@@ -115,7 +115,11 @@ def run_of(report):
     marks = taken(summary)
     steps = {}
     for n, _step, _lane, _col, _row in STEPS:
-        facts = passes(field(section(report, f"Step {n}."), "In short"))
+        part = section(report, f"Step {n}.")
+        facts = passes(field(part, "In short"))
+        if "- **In short:**" not in part:  # an older report, from before the steps had a short line
+            happened = field(part, "What happened").lower()
+            facts = passes("Skipped" if happened.startswith("skipped") else "-" if happened.startswith("waiting") else "See the run report")
         kind = state(n, now, facts)
         if kind == "again" and not marks:
             kind, facts = "todo", []  # no way back was taken: the step has not happened, so it is shown empty
@@ -164,7 +168,7 @@ def delivered_part(report, now, known=None):
     flows = ""
     for row in rows:
         number, promise, made, hole, cases = row
-        tests = "".join(f'<li>{rich(case)}<span class="catch">It would catch: {rich(fault)}</span><span class="mark">{rich(result)}</span></li>'
+        tests = "".join(f'<li>{rich(case)}<span class="catch">It would catch: {rich(fault)}</span><span class="mark{"" if result.lower().startswith("pass") else " bad"}">{rich(result)}</span></li>'
                         for case, fault, result in cases)
         flows += (f'\n  <div class="flow{"" if known is None or delivered_line(row) in known else " new"}">'
                   f'<div class="box said"><b>Promise {rich(number)}</b><p>{rich(promise)}</p></div>'
@@ -242,6 +246,44 @@ def bullets(text, heading):
     return [line[2:] for line in section(text, heading).splitlines() if line.startswith("- ") and line != "- None"]
 
 
+def kinds_part(tested):
+    """What the checks do not cover, by kind: the faults in full, the weak checks as one count and one standing line for
+    what rests on Claude. Also the exceptions the three kinds add to the verdict."""
+    esc = html.escape
+    if not field(tested, "Rests on Claude"):
+        return "", []
+    listed = [item for item in bullets(tested, "Faults that are not fixed") if item != "None"]
+    faults = [found.groups() for found in (re.match(r"(Gap \d+, .*?), (waiting for Charlie|to be fixed|accepted): (.*)$", item) for item in listed) if found]
+    waiting = [(where, text) for where, state, text in faults if state == "waiting for Charlie"]
+    answered = [(where + ", to be fixed", text) for where, state, text in faults if state == "to be fixed"]
+    accepted = [(where, text) for where, state, text in faults if state == "accepted"]
+    counts = [int(number) for number in re.findall(r"\d+", field(tested, "Weak checks"))]
+    weak_now = counts[0] if counts else 0
+    weak_start = counts[1] if len(counts) > 1 else weak_now  # when nobody knows the start, the page does not claim a growth
+    still = bullets(tested, "Weak checks open on promises this run changed")
+    exceptions = []
+    if waiting:
+        exceptions.append(f"{len(waiting)} {'fault is' if len(waiting) == 1 else 'faults are'} not fixed and "
+                          f"{'waits' if len(waiting) == 1 else 'wait'} for your answer. Each is shown in full below.")
+    if answered:
+        exceptions.append(f"{len(answered)} {'fault' if len(answered) == 1 else 'faults'} Charlie wants fixed {'is' if len(answered) == 1 else 'are'} still there.")
+    if len(faults) != len(listed):
+        exceptions.append("The page could not read every fault that is not fixed: see TESTED.md.")
+    if still:
+        exceptions.append("Weak checks still open on a promise this run changed: " + "; ".join(still))
+    if weak_now > weak_start:
+        exceptions.append(f"More weak checks are open than when the run started: {weak_now} against {weak_start}.")
+    shown = "".join(f"<li><b>{esc(where)}</b> {esc(text)}</li>" for where, text in waiting + answered)
+    folded = ('<details class="accepted">' + f"<summary>Faults Charlie accepted: {len(accepted)}</summary><ul>"
+              + "".join(f"<li><b>{esc(where)}</b> {esc(text)}</li>" for where, text in accepted) + "</ul></details>") if accepted else ""
+    part = ("<h3>What the checks do not cover</h3>"
+            f'<ul class="facts"><li><b>Faults not fixed</b>{len(waiting)} waiting for your answer, {len(answered)} to be fixed, {len(accepted)} accepted</li>'
+            f"<li><b>Weak checks</b>{weak_now} open</li>"
+            f"<li><b>Rests on Claude</b>{esc(field(tested, 'Rests on Claude'))} things no script can see</li></ul>"
+            + (f'<ul class="exceptions">{shown}</ul>' if shown else "") + folded)
+    return part, exceptions
+
+
 def tested_part(tested):
     """The part "What is tested": one verdict line, the exceptions and the growth of the tests, then the full table folded shut."""
     esc = html.escape
@@ -257,8 +299,10 @@ def tested_part(tested):
     exceptions += bullets(tested, "Older checks changed in this run")
     if None not in sizes and sizes[0] > sizes[1]:
         exceptions.append(f"The tests grew more than what they test: {sizes[0]} lines against {sizes[1]}. "
-                          "Claude proposes merges at clean-up, or says why none is possible.")
+                          "Claude proposes merges at step 7, or says why none is possible.")
     exceptions += [f"Proposed cut or merge: {item}" for item in bullets(tested, "Checks to cut or merge")]
+    kinds, more = kinds_part(tested)
+    exceptions += more
     if exceptions:
         verdict = f'<p class="verdict look">{len(exceptions)} {"thing" if len(exceptions) == 1 else "things"} to look at in the tests</p>'
     elif not must:
@@ -300,7 +344,7 @@ def tested_part(tested):
     general_part = ("<h3>Gaps that touch every promise</h3><ul>" + "".join(f"<li>{esc(item)}</li>" for item in general) + "</ul>") if general else ""
     what = ('<p class="quiet">A break is a fault planted on purpose in a copy of the repo, one at a time. It is caught when the check '
             'of that promise fails on the copy. A gap is something the checks cannot see, found by reading.</p>')
-    return (f'{verdict}{listing}{facts}'
+    return (f'{verdict}{listing}{facts}{kinds}'
             f'<details class="all"><summary>Everything, for Claude: {len(rows)} promises, {esc(field(tested, "Breaks caught") or "-")} breaks caught, '
             f'{esc(field(tested, "Open gaps") or "-")} open gaps</summary>'
             f'<ul class="facts stats">{numbers}</ul>{what}{general_part}{look}{rest}</details>')
@@ -396,7 +440,8 @@ def build(report, tested="", before=None):
                      if drawn and now > 3 else "")
             .replace("@@NEEDS@@", needs)
             .replace("@@CHECKER@@", checker)
-            .replace("@@TESTED@@", tested_part(tested))
+            .replace("@@TESTED@@", ('<p class="quiet">Step 6 has not happened yet, so these numbers may be from the run before.</p>' if now < 6 and entered(6, marks) == 1 and tested else "")
+                     + tested_part(tested))
             .replace("@@CARDS@@", "\n".join(cards))
             .replace("@@TAKEN@@", json.dumps(marks)))
 
@@ -471,6 +516,7 @@ section h3 { font: 600 15px/1.3 var(--body); margin: 18px 0 6px; } section > ul:
 .step h4 { font: 500 12px var(--display); color: var(--quiet); margin: 10px 0 0; }
 .step ol { margin: 8px 0 0; padding-left: 22px; overflow-wrap: anywhere; font-size: 14px; }
 .mark { font: 500 11px var(--display); color: var(--done); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; white-space: nowrap; }
+.mark.bad { color: var(--accent); border-color: var(--accent); }
 .step.done { border-left: 4px solid var(--done); } .step.done .pill { background: var(--done-wash); color: var(--done); border-color: transparent; }
 .step.current { border: 2px solid var(--here); background: var(--here-wash); } .step.current .pill { background: var(--here); color: var(--card); border-color: transparent; }
 .step.again, .step.todo, .step.skipped { border-style: dashed; } .step.again h3, .step.todo h3, .step.skipped h3 { color: var(--quiet); font-weight: 500; }
