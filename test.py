@@ -998,7 +998,7 @@ def asked_sample(kind="Fault", asked="Asked in r", decision="Accept gap 7?", why
 def t2(_text):
     for words, numbers in (("accept gap 35 and 4 smaller ones", ["35"]), ("Gaps 35, 39 or 55", ["35", "39", "55"]), ("gaps 7, 8 and 9 stay", ["7", "8", "9"]),
                            ("gaps 35-37", ["35", "36", "37"]),
-                           ("gaps 5 to 7", ["5", "6", "7"]), ("gaps 5\u20137", ["5", "6", "7"]), ("gaps 35 and 4 smaller ones", ["35"])):
+                           ("gaps 5 to 7", ["5", "6", "7"]), ("gaps 5\u20137", ["5", "6", "7"]), ("gaps 35 and 4 smaller ones", ["35"]), ("gaps 101 and 2 faults on the page", ["101"])):
         if gaps_named(words) != numbers:
             return f"the check on who is asked misreads the gaps in: {words}"
     if asked_sample() or asked_sample(kind="Weak check", asked="Not asked", decision="Is the build right?", why="gap 7 stays open"):
@@ -1035,7 +1035,7 @@ def t2(_text):
 def gaps_named(words):
     """The numbers of the gaps a piece of text names, as in: gap 7, gaps 7, 8 and 9, or gaps 7-9."""
     found = re.findall(r"\bgap #?(\d+)", words, re.I)
-    counted = r"\d+\b(?! (?:more|other|older|small|smaller)\b)"  # "and 4 smaller ones" is a count and not the name of gap 4
+    counted = r"\d+\b(?! (?:more|others?|older|small|smaller|faults?|gaps?|checks?|rows?)\b)"  # "and 4 smaller ones" is a count and not the name of gap 4
     for run in re.findall(rf"\bgaps #?({counted}(?:(?:, and |, or |, | and | or | to |-|\u2013){counted})*)", words, re.I):
         for first, last in re.findall(r"(\d+)(?:(?:-|\u2013| to )(\d+))?", run):
             found += [str(number) for number in range(int(first), int(last or first) + 1)]
@@ -1204,7 +1204,7 @@ def t6(_text):
     if script.weak(None, after, {"G, 1"}) != (None, 2, ["gap 1 (G, 1)"]):
         return "breaks.py gives a count of weak checks at the start of a run when it has no list from that time"
     table = read("TESTED.md")
-    if not re.search(r"\*\*Weak checks:\*\* \d+ open, \d+ when the run started", table) or f"## {WEAK_OPEN}" not in table:
+    if not re.search(r"\*\*Weak checks:\*\* \d+ open, (?:\d+ when the run started|start not known)", table) or f"## {WEAK_OPEN}" not in table:
         return "TESTED.md does not count the weak checks now and at the start of the run, or does not list the ones open on changed promises"
     top, reason = sorted_page()
     if reason:
