@@ -1,0 +1,8 @@
+{
+  "$schema": "https://github.com/garrytan/gstack/blob/main/docs/pregate.md#pregate-v1",
+  "dependencies": {
+    "breaks.py": [],
+    "page.py": [],
+    "test.py": []
+  }
+}
