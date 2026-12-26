@@ -148,6 +148,7 @@ def ship(core, number):
 def done_report(old, new=""):
     """A real finished report of core, which stands at the clean-up with Charlie's verdict in it, with one thing in it changed."""
     text = (ROOT / "runs" / "2026-12-25-findings-become-runs.md").read_text(encoding="utf-8")
+    text = re.sub(r"(?m)^- \*\*Now at:\*\* .*$", "- **Now at:** Step 9. Clean-up", text)  # that run is over by now
     assert old in text
     return text.replace(old, new)
 
