@@ -113,13 +113,20 @@ def signs(report, log):
 
 def looked(report, log, now):
     """The log with what a look at the folder adds: the end of a wait whose program is gone, since when a run at Claude's turn stands still, with no sign of work for more whole minutes than GUARDRAILS.md allows, and since when there is work again."""
-    log = settled(report, log)
+    over = settled(report, log)
+    if len(over) > len(log):  # first the quiet time before the end of the wait, then that end
+        return looked(report, quiet(report, log, when(over[-1])) + over[-1:], now)
+    return quiet(report, log, now)
+
+
+def quiet(report, log, now):
+    """The log with since when a run at Claude's turn stood still, and since when there was work again, as far as the files show it up to a moment."""
     turn = log[-1].get("turn") if log else None
     if turn not in ("Claude", NOBODY):
         return log
-    seen, row = signs(report, log), {"step": last_step(log), **{name: log[-1][name] for name in ("left", "runs", "waits", "full", "since") if name in log[-1]}}  # a job that waits for room meanwhile still waits
+    seen, row = [sign for sign in signs(report, log) if sign <= max(now, when(log[-1]))], {"step": last_step(log), **{name: log[-1][name] for name in ("left", "runs", "waits", "full", "since") if name in log[-1]}}  # a job that waits for room meanwhile still waits
     if turn == NOBODY:
-        return looked(report, log + [{"at": seen[1].isoformat(timespec="seconds"), **row, "turn": "Claude"}], now) if len(seen) > 1 else log
+        return quiet(report, log + [{"at": seen[1].isoformat(timespec="seconds"), **row, "turn": "Claude"}], now) if len(seen) > 1 else log
     if (now - seen[-1]).total_seconds() // 60 > limits()[IDLE]:
         return log + [{"at": seen[-1].isoformat(timespec="seconds"), **row, "turn": NOBODY}]
     return log
@@ -326,7 +333,7 @@ def room(what, report=None):
         """Bring the log to what waits now: never in the turn of Charlie, or after the end of a run."""
         log = read_log(log_of(report)) if report else []
         if log and log[-1].get("turn") in ("Claude", COMPUTER, NOBODY):
-            append(report, settled(report, log)[len(log):])
+            append(report, looked(report, log, datetime.now().astimezone())[len(log):])
             for path, words, alive in list(notes()):  # the log has the end of their waits now
                 if not alive and words["report"] in ("", str(report)):
                     path.unlink()

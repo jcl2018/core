@@ -246,6 +246,22 @@ def waiting_run(home, script):
         return "on a computer that cannot be measured the work does not say so, or does not start"
     if "nothere.md" not in refused(script.main, ["room", "the browser", str(home / "runs" / "nothere.md")]):
         return "a report that does not exist is accepted in silence"
+    job, clock = {"waits": "all checks", "full": [processor], "since": ago(121)["at"]}, lambda: datetime.now().astimezone()
+
+    def quiet():
+        """Claude logged a line while the job waits, and then nothing happened for two hours."""
+        logged(ago(121), ago(120, **job))
+        for path in home.rglob("*"):
+            os.utime(path, times=((now - timedelta(minutes=120)).timestamp(),) * 2) if path.is_file() else None
+    room(processor, during=quiet)
+    if script.worked(rows(), clock()) > 0.1 or script.counts(mine, rows(), clock())[script.IDLE] < 119:
+        return f"when a job gets its room, the 120 quiet minutes before it become work: {script.worked(rows(), clock()):.2f} hours"
+    machine.hold(note, {"what": "all checks", "full": [processor], "since": now.isoformat(), "report": str(mine.resolve())}).close()
+    quiet()
+    os.utime(note, times=((now - timedelta(minutes=20)).timestamp(),) * 2)
+    script.main(["part", "1", "2", "x", str(mine)])
+    if not 0.3 < script.worked(rows(), clock()) < 0.45 or script.counts(mine, rows(), clock())[script.IDLE] < 99:
+        return f"when a job that waited was killed, the quiet minutes before its end become work: {script.worked(rows(), clock()):.2f} hours"
     logged(ago(10), ago(5, step="7", turn="Charlie"))
     room(memory)
     return None if len(rows()) == 2 else "while a run waits for Charlie, waiting for the computer is written as somebody else's turn"
