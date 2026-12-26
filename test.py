@@ -2942,10 +2942,16 @@ def message_told(home, script):
         return "a message that says nothing new looks like a new one"
     step("3", other)
     decide(other, [ASK_ONE.replace("-one", "-other")])
-    for source, first, second in ((mine, "One", "Two"), (other, "Two", "One")):
-        html = page.write(source).read_text(encoding="utf-8")
-        if f'<main data-run="{source.stem}"' not in html or f"Run: {first}. " not in message() or ("what-other" in message()) != (first == "Two") or not re.search(rf"(?m)^Also waiting.*: {second}\.$", message()):
-            return "with two runs that wait the message is not about the one the page opens on, or does not name the other in one line"
+    for first, second in ((mine, other), (other, mine)):
+        for report in (mine, other):  # one of them waits since the year before
+            log = script.log_of(report)
+            log.write_text(re.sub(r'"at": "\d{4}', f'"at": "{"2025" if report == first else "2026"}', log.read_text(encoding="utf-8")), encoding="utf-8")
+        for source in (mine, other):
+            page.write(source)
+            if f"Run: {'One' if first == mine else 'Two'}. " not in message() or ("what-other" in message()) != (first == other) or not re.search(rf"(?m)^Also waiting.*: {'Two' if first == mine else 'One'}\.$", message()):
+                return "with two runs that wait the message is not about the one that waited longest, or does not name the other in one line"
+    if "The page:" in message() or "<the link" in message():
+        return "a message shows a link to the page that nobody has filled in"
     step("4", other)
     step("4")
     if message():
@@ -2956,14 +2962,28 @@ def message_told(home, script):
         page.write(mine)
         if message():
             return f"a message is written at step {n}, which is no turn of Charlie"
+    half = "It is Charlie's turn for the run One, but its questions are not written in full yet"
+    for n, before in (("7", "step 3"), ("3", "step 7")):
+        printed = said(script, "step", n, str(mine))
+        if message() or half not in see("context.md") or half not in printed or half not in said(page, str(mine)):
+            return f"at step {n} the table that Charlie answered at {before} is asked again, or nobody says that the questions are missing"
+        step("4" if n == "3" else "6")
+        decide(mine, [ASK_ONE.replace("-one", f"-new-{n}")])
+        step(n)
+        if f"Now at step {n} of 10" not in message() or half in see("context.md"):
+            return f"no message is written when a run comes to step {n} with new decisions"
+        step("5")
+    told_in(mine, "Needs Charlie", "Nothing: Charlie paused this run.")
+    decide(mine, [ASK_ONE.replace("-one", "-paused")])
     step("7")
-    if "Now at step 7 of 10" not in message():
-        return "no message is written when a run comes to step 7 with its decisions"
+    if message():
+        return "a run that Charlie paused at step 7 has a message"
     step("5")
     told_in(mine, "Needs Charlie", "Nothing until step 7.")
-    script.main(["ask", "question-one", str(mine)])
-    if message():
-        return "a message about an aborted run is written before its reason and its solution"
+    printed = said(script, "ask", "question-one", str(mine))
+    if message() or half not in see("context.md") or half not in printed or "One: paused" in see("context.md"):
+        return "right after an abort there is a message without a reason, or the context says that nothing needs Charlie"
+    told_in(mine, "Needs Charlie", "Nothing until step 7.")  # a leftover is no pause
     told_in(mine, "Why it was aborted", "reason-one")
     told_in(mine, "Solution", "solution-one")
     html = page.write(mine).read_text(encoding="utf-8")
@@ -2977,9 +2997,23 @@ def message_told(home, script):
     told_in(mine, "Needs Charlie", "The answer.")
     page.write(mine)
     script.main(["go", "do it", str(mine)])
+    if message() or "The answer." in mine.read_text(encoding="utf-8") or "- Solution: " in see("context.md") or "Aborted before: " not in see("context.md"):
+        return "after Charlie's answer to an aborted run the message stays, or the summary or the context still asks"
+    decide(mine, [ASK_ONE.replace("-one", "-raced")])
+    real = os.replace
+
+    def answered(source, target):
+        """Stands in for another folder that writes at the same time: Charlie answers just before an older message is put."""
+        if Path(target).name == "message.md":
+            mine.write_text(mine.read_text(encoding="utf-8").replace("**Now at:** Step 7. Real run", "**Now at:** Step 9. Clean-up"), encoding="utf-8")
+        return real(source, target)
+    try:
+        os.replace = answered
+        step("7")
+    finally:
+        os.replace = real
     if message():
-        return "the message on an aborted run stays after Charlie's answer"
-    step("7")
+        return "two folders that write at the same time bring an answered message back"
     step("finished")
     page.write(mine)
     return "a finished run has a message" if message() else None
@@ -2997,9 +3031,9 @@ def d_context(text):
 def context_told(home, script):
     """What the context says of an open run, a paused one and a finished one, and what it leaves out."""
     home, _folder, mine, other, see = for_duet(home, script)
-    page, private = load_page(), ("C:\\Users\\somebody\\secret", "/home/somebody/secret", "somebody@example.org", "secret-code", "ghp_" + "a1" * 10)
-    worked_on(script, mine, 240)
-    text = named_report("red", "Step 5. Build").replace("<waiting for Charlie's verdict at step 7; later, finished, or the step where the run stopped and why>", f"result-one {private[0]} and {private[1]}, {private[2]}, {private[4]}\n\n```\n{private[3]}\n```", 1)
+    page, private = load_page(), ("C:\\Users\\somebody\\secret", "/home/somebody/secret", "somebody@example.org", "secret-code", "ghp_" + "a1" * 10, "~/secret", "/mnt/c/secret", "\\\\server\\secret")
+    worked_on(script, mine, 240, {"turn": script.COMPUTER, "waits": "job-one", "full": [], "since": "2026-01-01T12:00:00+00:00"})  # its program is gone
+    text = named_report("red", "Step 5. Build").replace("| a2 | b3 | word-two | bad |", "| a2 | b3 | word-two | blocked |").replace("<waiting for Charlie's verdict at step 7; later, finished, or the step where the run stopped and why>", f"result-one {private[0]} and {private[1]}, {private[2]}, {private[4]}, {private[5]}, {private[6]}, {private[7]}\n\n```\n{private[3]}\n```", 1)
     for old, new in ((r'"<the goal in Charlie.s own words>"', '"goal-one"'), (r"<Charlie's yes and his edits[^\n]*", 'He said: "yes-one"'), (r"<written at step 7 by `python page.py message`>", "[7 open](https://github.com/a/b/issues)")):
         text = re.sub(old, lambda _old, new=new: new, text)
     mine.write_text(text, encoding="utf-8")
@@ -3007,11 +3041,16 @@ def context_told(home, script):
     (mine.parent / "past.md").write_text(named_report("green", "Finished"), encoding="utf-8")
     (mine.parent / "odd.md").write_text("# Run report: odd\n", encoding="utf-8")
     script.main(["step", "3", str(other)])
-    script.main(["ask", "May it go on?", str(other)])
-    told_in(other, "Needs Charlie", "Nothing: Charlie paused this run.")
-    page.write(mine)
+    decide(other, [ASK_ONE])
+    told_in(other, "Goal", '"goal-two"')
+    told_in(other, "Needs Charlie", "Nothing: Charlie paused this run until later.")
+    page.write(other)  # the folder of another run writes it, and that one does not touch the log of this run
     context = see("context.md")
-    for words in ("goal-one", "result-one", "Now at step 5 of 10", "red-promise-one-as-approved", "red-when-one", "red-must-one", "never-one", "old-one", "picture-one", "box-one (note-one) leads to box-two (note-two): word-one", "red-built-one", "hole-one",
+    if not re.search(r"(?m)^- Two: paused by Charlie at step 3, Yes\..*goal-two.*Charlie paused this run until later\..*before the pause", context):
+        return "the line of a paused run does not say its goal, its step, the words on the pause, and that its result is older"
+    if "job-one" in context:
+        return "the context says that a run waits for room when that job is over"
+    for words in ("goal-one", "result-one", "Now at step 5 of 10", "red-promise-one-as-approved", "red-when-one", "red-must-one", "never-one", "old-one", "picture-one", "box-one (note-one) leads to box-two (note-two): word-one", "box-two (note-two) is blocked at box-three (note-three)", "red-built-one", "hole-one",
                   "for-one", "against-one", "what-one", "advice-one", "why-one", '"reply-one"', "yes-one", "- Weak checks: [7 open](https://github.com/a/b/issues)", "Work time in one run: 4 of 3 hours", "red-fact-4-a", "7. Real run", "odd"):
         if words not in context:
             return f"the context does not hold: {words}"
@@ -3039,6 +3078,10 @@ def context_told(home, script):
 
 def context_kept(home, script):
     """The context is written again as a whole at every step, and a folder that cannot be written stops no run and is named on the page."""
+    with contextlib.redirect_stdout(io.StringIO()) as printed:
+        reason_of(lambda _text: print("a title"), "text")
+    if printed.getvalue():
+        return "what the scripts say about the files during a check gets between the results, and breaks.py takes it for a title"
     from datetime import datetime
     import time
     home, folder, mine, _other, see = for_duet(home, script)
@@ -3068,13 +3111,16 @@ def context_kept(home, script):
             return "a file that is held open for a moment is not written, or a reader can see half of it"
         context.write_text("old", encoding="utf-8")
         holds = 10 ** 6
-        script.main(["step", "5", str(mine)])
+        printed = said(script, "step", "5", str(mine))
         html = page.write(mine).read_text(encoding="utf-8")
     finally:
         os.replace, time.sleep = real, sleep
     old = r"The files for Claude Duet are old, since \w+ \d+, \d{4}, \d\d:\d\d"
     if see("context.md") != "old" or script.step_of(mine) != "5" or not re.search(old, html) or list(folder.glob("~*")):
         return "when the folder cannot be written the run does not go on, something half stays behind, or the page does not say since when the files are old"
+    if not re.search(old, printed):
+        return "a step does not print that the files are old"
+    context.write_bytes(b"\xff\xfe")
     if "files for Claude Duet" in page.write(mine).read_text(encoding="utf-8"):
         return "the page says that the files are old when they are new"
     git_at(home, "config", "core-loop.statusfolder", str(folder / "gone"))
@@ -3184,9 +3230,10 @@ CRASHED = "the check crashed"
 
 
 def reason_of(check, text):
-    """Why a check fails, or nothing. A crash is a reason too: one crashing check must not hide the results of the others."""
+    """Why a check fails, or nothing. A crash is a reason too: one crashing check must not hide the results of the others. What the scripts print meanwhile is left out: breaks.py reads the results from the output."""
     try:
-        return "PRINCIPLES.md is missing" if not text else check(text) if check else "this promise has no check yet"
+        with contextlib.redirect_stdout(io.StringIO()):
+            return "PRINCIPLES.md is missing" if not text else check(text) if check else "this promise has no check yet"
     except (Exception, SystemExit) as crash:
         return f"{CRASHED}: {type(crash).__name__}: {crash}"
 

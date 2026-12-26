@@ -1016,11 +1016,11 @@ setInterval(tick, 20000);"""
 SHELL = SHELL.replace("@@SCRIPT@@", SCRIPT).replace("@@HEADS@@", HEADS)
 
 
-def folders(root):
-    """The folders of the repo, each with the branch it is on, the first folder first. Outside a git repo it is the one folder."""
+def folders(root, limit=None):
+    """The folders of the repo, each with the branch it is on, the first folder first. Outside a git repo it is the one folder. Git may take as many seconds as the limit says."""
     if not (root / ".git").exists():
         return {root: ""}
-    done = subprocess.run(["git", "-C", str(root), "worktree", "list", "--porcelain"], capture_output=True, text=True, encoding="utf-8")
+    done = subprocess.run(["git", "-C", str(root), "worktree", "list", "--porcelain"], capture_output=True, text=True, encoding="utf-8", timeout=limit)
     found = {}
     for part in done.stdout.split("\n\n"):
         lines = dict(line.split(" ", 1) for line in part.splitlines() if " " in line)
@@ -1040,14 +1040,6 @@ def every_run(source, homes):
             if path.stem not in found or branch == f"run/{path.stem}":  # a run counts as it is in its own folder
                 found[path.stem] = (path, text)
     return found
-
-
-def in_order(rows, first):
-    """Rows that begin with the name of a run and its report: the runs that wait for Charlie, then the open ones, then the finished ones, the newest first."""
-    def place(row):
-        key, report, *_rest = row
-        return (0 if waits(report) else 2 if over(report) else 1, key != first)
-    return sorted(sorted(rows, key=lambda one: one[0], reverse=True), key=place)
 
 
 def table_of(home, recount):
@@ -1095,10 +1087,13 @@ def write(source, recount=lambda table, _home: table, used=None):
         if ended and not tested:
             inner = inner.replace(tested_part(""), '<p class="quiet">This run is over. The tests as they stand now are in the view of the newest run.</p>')
         views.append((key, report, inner))
-    notes[DUET] = run.tell(source)
+    notes[DUET] = run.say(source)
+    def place(one):  # the runs that wait for Charlie, then the open ones, then the finished ones, the newest first
+        key, report, _inner = one
+        return (0 if waits(report) else 2 if over(report) else 1, key != source.stem)
     if not views:
         sys.exit("refused: no report can be shown: " + "; ".join(f"{key}: {reason}" for key, reason in lost))
-    views = in_order(views, source.stem)
+    views = sorted(sorted(views, key=lambda one: one[0], reverse=True), key=place)
     target = folder / "live.html"
     target.write_text(page(views, views[0][0], lost, notes), encoding="utf-8", newline="\n")
     memory.write_text(json.dumps({"runs": remembered}), encoding="utf-8")

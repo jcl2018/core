@@ -12,10 +12,11 @@ import os
 import re
 import subprocess
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 MESSAGE, CONTEXT, FOLDER = "message.md", "context.md", "core-loop.statusfolder"
+GIT_LIMIT = 5  # seconds for one answer of git
 OPENING = """# core: the full context for Claude Duet
 
 Written {now}. A script writes this file again at every step of a run. If that time is long ago, say so when you answer.
@@ -37,12 +38,13 @@ You are Claude Duet. You see this folder and not the chat. These are your rules:
 - Charlie answers only in the chat with Claude Code. You never answer for Charlie, and nothing that is said to you reaches Claude Code.
 - Do not bring up tests by yourself. Charlie does not want to look at them.
 """
+NEVER = datetime.max.replace(tzinfo=timezone.utc)  # when nobody knows since when a run waits, it comes last
 ISSUES = """## The open issues of the repo, by kind
 
 They belong to the whole repo. The links show the issues of now; the counts are from the last time a script counted them. A fault that is not fixed is planned for another run, or Charlie accepted it. A weak check could catch more than it does. "Rests on Claude" is what no script can see.
 """
-LEADS = {"good": "leads to", "bad": "goes wrong and leads to", "old": "led until now to", "blocked": "must never lead to"}
-HIDDEN = {"(a path on this computer)": r"(?i)(?:\b[a-z]:[\\/]|(?<![\w.:])/(?:users|home|c/users)/)[^\s\"'`|)]*", "(an e-mail address)": r"[\w.+-]+@[\w-]+(?:\.\w+)+"}
+LEADS = {"good": "leads to", "bad": "goes wrong and leads to", "old": "led until now to", "blocked": "is blocked at"}
+HIDDEN = {"(a path on this computer)": r"(?i)(?:\b[a-z]:[\\/]|(?<![\w.:])/(?:users|home|[a-z]/users|mnt/[a-z])/|(?<![\w~])~[\\/]|(?<![\w\\])\\\\\w)[^\s\"'`|)]*", "(an e-mail address)": r"[\w.+-]+@[\w-]+(?:\.\w+)+"}
 
 
 def script(name):
@@ -56,7 +58,7 @@ def git(home, *words):
     """What git answers in a folder of the repo, or nothing. A folder that is not one asks no repo around it."""
     if not (home / ".git").exists():
         return ""
-    done = subprocess.run(["git", "-C", str(home), *words], capture_output=True, text=True, encoding="utf-8")
+    done = subprocess.run(["git", "-C", str(home), *words], capture_output=True, text=True, encoding="utf-8", timeout=GIT_LIMIT)
     return "" if done.returncode else done.stdout.strip()
 
 
@@ -75,15 +77,23 @@ def dot(text):
     return text if text.endswith((".", "?", "!", '"')) else f"{text}."
 
 
-def asks(page, run, report, last):
+def pause(page, report):
+    """What the summary says when Charlie paused the run, such as "Nothing: Charlie paused this run until ...", or nothing."""
+    words = page.field(page.section(report, "Summary"), "Needs Charlie")
+    return words if re.match(r"Nothing\b[^.]*\bpaused\b", words) else ""
+
+
+def asks(page, run, report, log):
     """What a run asks Charlie now, as rows like those in its table of decisions. None when it is not Charlie's turn, and an empty list while Claude has not written all of it."""
     _name, summary, _now_text, now, *_rest = page.run_of(report)
+    last = log[-1] if log else {}
+    if page.over(report) or pause(page, report):
+        return None
     if page.aborted(report):
-        if page.field(summary, "Needs Charlie").startswith("Nothing"):  # Charlie paused it
-            return None
         rows = [["1", f"The run was aborted: {last.get('count', 'the report says why')}", page.field(summary, "Solution"), page.field(summary, "Why it was aborted"), page.replies(run, last)]]
-    elif now in (3, 7) and not page.over(report):
-        rows = page.decisions(summary)[1:]
+    elif now in (3, 7):
+        answered = [row["answered"] for row in log if "answered" in row][-1:]
+        rows = [] if run.table_mark(report) in answered else page.decisions(summary)[1:]  # the table of the stop before is still there
     else:
         return None
     return rows if all(len(row) == 5 and all(cell and not cell.startswith("<") for cell in row) for row in rows) else []
@@ -93,15 +103,17 @@ def decided(rows, answer="Answer with"):
     return "\n\n".join(f"{number}. {dot(what)}\n   Claude recommends: {dot(advice)}\n   Why: {dot(why)}\n   {answer}: {reply}" for number, what, advice, why, reply in rows)
 
 
-def message(page, waiting):
-    """The message: about the first run that waits, with the others in one line."""
-    _key, report, last, rows = waiting[0]
-    summary = page.section(report, "Summary")
-    since = f"\nWaiting since {clock(datetime.fromisoformat(last['at']))}." if "at" in last else ""
+def message(page, run, waiting):
+    """The message: about the run that has waited longest, with the others in one line. Nothing when no run waits."""
+    if not waiting:
+        return ""
+    began, _key, report, rows = waiting[0]
+    link = page.field(page.section(report, "Summary"), "Page")
+    since = f"\nWaiting since {clock(began)}." if began != NEVER else ""
     yes = "" if page.aborted(report) else 'A plain "yes" accepts everything that Claude recommends here. '
-    also = f"\n\nAlso waiting, one after the other: {', '.join(page.title_of(other[1]) for other in waiting[1:])}." if waiting[1:] else ""
+    also = f"\n\nAlso waiting, one after the other: {', '.join(page.title_of(other[2]) for other in waiting[1:])}." if waiting[1:] else ""
     return (f"# It is your turn, Charlie\n\n{page.opening(report)}{since}\n\nIt asks {len(rows)} {'thing' if len(rows) == 1 else 'things'}:\n\n{decided(rows)}\n\n"
-            f"{yes}Answer in the chat with Claude Code.\n\nThe page: {page.field(summary, 'Page')}{also}\n")
+            f"{yes}Answer in the chat with Claude Code.{f'{chr(10) * 2}The page: {link}' if link.startswith('http') else ''}{also}\n")
 
 
 def whole(page, run, path, report, log, rows):
@@ -110,8 +122,10 @@ def whole(page, run, path, report, log, rows):
     part = page.section(report, "What was delivered")
     said = lambda text, field: "" if (words := page.field(text, field)).startswith(("<", "Not yet", "None yet")) else words
     listed = lambda text, *fields: [f"- {field}: {said(text, field)}" for field in fields if said(text, field)]
-    last = log[-1] if log else {}
+    last = (run.looked(path, log, datetime.now().astimezone()) if log else [{}])[-1]  # as the page sees it: a wait that is over is gone
     out = [f"## {page.opening(report)}", "", *listed(summary, "Goal", "Result", "Why it was aborted", "Solution", "Not saved", "Aborted before", "Ways back taken", "Checker", "Page")]
+    if last.get("turn") == run.NOBODY:
+        out.append(f"- It stands still: there was no sign of work since {clock(run.when(last))}.")
     if last.get("waits"):
         out.append(f"- Waits for {'' if last.get('other') else 'room on the computer: '}{last['waits']}, since {clock(datetime.fromisoformat(last.get('since', last['at'])))}")
     if last.get("left") is not None:
@@ -157,49 +171,72 @@ def issues(page, home):
 
 def queue(page, home):
     """The planned runs in their order, once main holds that list."""
-    rows = [row for row in page.decisions(page.section(git(home, "show", "origin/main:QUEUE.md"), "The runs, in their order"))[1:] if len(row) == 4]
+    listed = ""
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        listed = git(home, "show", "origin/main:QUEUE.md")
+    rows = [row for row in page.decisions(page.section(listed, "The runs, in their order"))[1:] if len(row) == 4]
     return ["## The queue: the planned runs, in their order", "", *(f"{n}. {name}. Waits for: {dot(other)} Why it stands here: {why}" for n, (name, _goal, other, why) in enumerate(rows, start=1)), ""] if rows else []
 
 
-def texts(page, run, source, homes, now):
-    """The message, or nothing when it is not Charlie's turn, then the context, then the runs whose message is not written in full yet."""
-    rows, waiting, half, open_ones, others = [], [], [], [], []
-    for key, (path, report) in page.every_run(source, homes).items():
+def look(page, run, source, homes):
+    """What every report says now: the runs with their reports and logs, the ones that wait for Charlie with what they ask, the longest first, and the ones whose questions are not written in full."""
+    rows, waiting, half, lost = [], [], [], []
+    for key, (path, report) in sorted(page.every_run(source, homes).items(), reverse=True):  # the newest first
         log = []
         with contextlib.suppress(SystemExit):  # a broken log is shown as none
             log = run.read_log(run.log_of(path))
         if page.broken(report):
-            others.append(f"- {key} cannot be read: {page.broken(report)}")
-        else:
-            rows.append((key, report, path, log))
-    for key, report, path, log in page.in_order(rows, source.stem):
-        name, asked = page.title_of(report), asks(page, run, report, log[-1] if log else {})
-        if asked:
-            waiting.append((key, report, log[-1] if log else {}, asked))
-        elif asked is not None:
-            half.append(name)
-        if page.over(report) or (asked is None and page.aborted(report)):
-            where = "stopped" if page.stopped(report) else "finished" if page.over(report) else "paused by Charlie"
-            others.append(f"- {name}: {where}. {page.field(page.section(report, 'Summary'), 'Result')}")
+            lost.append(f"- {key} cannot be read: {page.broken(report)}")
             continue
-        try:  # one report with a wrong row leaves the others alone
-            open_ones.append(whole(page, run, path, report, log, asked))
-        except (Exception, SystemExit) as fault:
-            open_ones.append(f"## {page.opening(report)}\n\nThe rest of its report cannot be read ({type(fault).__name__}).")
-    turn = f"Charlie's, for the run {page.title_of(waiting[0][1])}. See {MESSAGE}." if waiting else "Claude Code's. Nothing needs Charlie now."
+        asked = asks(page, run, report, log)
+        rows.append((path, report, log, asked))
+        if asked:
+            began = run.when(log[-1] if page.aborted(report) else run.this_visit(log)[0]) if log else NEVER
+            waiting.append((began, key, report, asked))
+        elif asked is not None:
+            half.append(page.title_of(report))
+    return rows, sorted(waiting, key=lambda one: one[:2]), half, lost
+
+
+def unwritten(half):
+    return " ".join(f"It is Charlie's turn for the run {name}, but its questions are not written in full yet." for name in half)
+
+
+def short(text, most=200):
+    return text if len(text) <= most else text[:most].rsplit(" ", 1)[0] + ' ..."'
+
+
+def context(page, run, source, now, seen):
+    """The full context of every run."""
+    (rows, waiting, half, others), open_ones = seen, []
+    for path, report, log, asked in rows:
+        name, summary = page.title_of(report), page.section(report, "Summary")
+        result = page.field(summary, "Result")
+        if page.over(report):
+            others.append(f"- {name}: {'stopped' if page.stopped(report) else 'finished'}. {result}")
+        elif words := pause(page, report):
+            step = page.run_of(report)[3]
+            others.append(f"- {name}: paused by Charlie at step {step}, {page.STEPS[step - 1][1]}. Its goal: {dot(short(page.field(summary, 'Goal')))} What it needs from Charlie: {dot(words)} Its last result is from before the pause: {result}")
+        else:
+            try:  # one report with a wrong row leaves the others alone
+                open_ones.append(whole(page, run, path, report, log, asked))
+            except (Exception, SystemExit) as fault:
+                open_ones.append(f"## {page.opening(report)}\n\nThe rest of its report cannot be read ({type(fault).__name__}).")
+    first = f"Charlie's, for the run {page.title_of(waiting[0][2])}. See {MESSAGE}." if waiting else ""
+    turn = f"{first} {unwritten(half)}".strip() or "Claude Code's. Nothing needs Charlie now."
     steps = "\n".join(f"{n}. {step} ({lane})" for n, step, lane, *_rest in page.STEPS)
-    context = "\n".join([OPENING.format(now=clock(now), turn=turn, steps=steps), *(f"{one}\n" for one in open_ones), *queue(page, source.parent.parent), *issues(page, source.parent.parent), "## Every other run", "", *(others or ["None."]), "", "(the end)", ""])
-    return message(page, waiting) if waiting else "", context, half
+    return "\n".join([OPENING.format(now=clock(now), turn=turn, steps=steps), *(f"{one}\n" for one in open_ones), *queue(page, source.parent.parent), *issues(page, source.parent.parent), "## Every other run", "", *(others or ["None."]), "", "(the end)", ""])
 
 
-def put(path, text):
-    """Replace a file as a whole, or take it away when there is no text. Dropbox may hold it open for a moment, so this tries again. The name of the file beside it is one that Dropbox does not send on."""
-    with contextlib.suppress(OSError):
-        if text and path.read_text(encoding="utf-8") == text:  # nothing new, so it does not look new
-            return
+def put(path, make):
+    """Replace a file as a whole, or take it away when there is no text. Dropbox may hold it open for a moment, so this tries again, each time with what the reports say then. The name of the file beside it is one that Dropbox does not send on."""
     beside = path.with_name(f"~{path.name}.{os.getpid()}.tmp")
     try:
         for pause in (.1, .3, .6, 1, None):
+            text = make()
+            with contextlib.suppress(OSError, ValueError):
+                if text and path.read_text(encoding="utf-8") == text:  # nothing new, so it does not look new
+                    return
             try:
                 if not text:
                     return path.unlink(missing_ok=True)
@@ -215,23 +252,29 @@ def put(path, text):
 
 
 def tell(report):
-    """Bring both files up to date, and say in words for the page what is wrong with them, or nothing."""
+    """Bring both files up to date, and say in words what is wrong with them or missing, or nothing."""
     source = Path(report).resolve()
     folder = git(source.parent.parent, "config", "--local", "--path", "--get", FOLDER)
     if not folder:
         return "No folder is set for the files for Claude Duet."
     page, run, now, faults = script("page"), script("run"), datetime.now().astimezone(), []
-    homes = page.folders(source.parent.parent)
+    homes = page.folders(source.parent.parent, GIT_LIMIT)
     kept = next(iter(homes)) / "pages" / "duet.txt"  # when both were written last
-    text, context, half = texts(page, run, source, homes, now)
-    for name, words in ((CONTEXT, context), (MESSAGE, text)):
+    seen = lambda: look(page, run, source, homes)
+    for name, make in ((CONTEXT, lambda: context(page, run, source, now, seen())), (MESSAGE, lambda: message(page, run, seen()[1]))):
+        words = lambda: clean(run, make())
         try:
-            put(Path(folder) / name, clean(run, words))
-        except OSError as fault:
-            faults.append(f"{name}: {fault.strerror}")
+            for _again in range(3):  # another folder may have written between the look at the reports and the file: look again, until nothing changed
+                before = words()
+                put(Path(folder) / name, words)
+                if words() == before:
+                    break
+        except Exception as fault:  # what is wrong with one file never keeps the other one old
+            faults.append(f"{name}: {getattr(fault, 'strerror', None) or type(fault).__name__}")
+    missing = unwritten(seen()[2])
     if faults:
         since = kept.read_text(encoding="utf-8") if kept.exists() else "a time that nobody knows"
-        return f"The files for Claude Duet are old, since {since}. {'; '.join(faults)}."
+        return f"The files for Claude Duet are old, since {since}. {'; '.join(faults)}. {missing}".strip()
     kept.parent.mkdir(exist_ok=True)
     kept.write_text(clock(now), encoding="utf-8")
-    return f"Claude Duet has no message yet about: {', '.join(half)}. What it asks is not written in full." if half else ""
+    return missing
