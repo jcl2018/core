@@ -40,5 +40,5 @@ A run is aborted when it reaches a hard limit, or when nothing can go on without
 | 2026-12-25 | Planted faults | 400 faults | Warning | "Yes, let's do that." |
 | 2026-12-25 | Time for all checks | 30 seconds | Warning | "Yes, let's do that." |
 | 2026-12-25 | Time for all planted faults | 30 minutes | Warning | "Yes, let's do that." |
-| 2026-12-25 | Work time in one run | 3 hours | Warning | "Like this building run limit, building time limit, idle hour. Should be a warning." |
+| 2026-12-25 | Work time in one run | 3 hours | Warning | "Like this building run limit, building time limit, idle hour. Should be a warning." and, with the promises of this run, "yes, approve the six promises and 30 minutes" |
 | 2026-12-25 | Standing still | 30 minutes | Warning | "Like this building run limit, building time limit, idle hour. Should be a warning." and, for the number, "yes, approve the six promises and 30 minutes" |

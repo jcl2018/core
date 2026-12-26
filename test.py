@@ -1573,7 +1573,7 @@ SORTED = """- **Faults not fixed:** 1 planned, 1 accepted
 
 ## Faults that are not fixed
 
-- #7, made-up-group, 1, planned: made-up-fault
+- #7, made-up-group, 1, planned: made-up-fault, accepted: by nobody
 - #8, made-up-group, 1, accepted: made-up-accepted
 
 ## Weak checks open on promises this run changed
@@ -1670,25 +1670,38 @@ def t7(text):
         for count, address in re.findall(r"\[([^\]]+)\]\((.*?)\)(?=,|$)", line):
             if f'<a href="{address}">{count}</a>' not in html:
                 return f"the message at step 7 has another count or link than the page: {count}"
+    if "- #7, " not in printed and "- #7, " in told_at_stop(fault="made-up-fault")[0]:
+        return "a planned fault is missing from the message because of the words in its text"
     if "made-up-fault" not in printed or "made-up-accepted" in printed or "made-up-weak" in printed:
         return "the message at step 7 does not show a planned fault in full, or lists something else row by row"
     if message_reason(report, table) or not message_reason(report.replace("[6 open]", "[5 open]"), table) or not message_reason(re.sub(r"(?m)^- \*\*Rests on Claude:.*\n", "", report), table):
         return "a report at step 7 without the three lines, or with a count that is not the one on the page, is not caught"
+    if message_reason(report, table, "Work time in one run: 4 of 3 hours, 1 more") or not message_reason(report, table, "None"):
+        return "a report at step 7 whose line on the warnings is not what the scripts count now is not caught"
     if message_reason(report.replace("Step 7. Real run", "Step 10. Ship"), table.replace("6 open", "4 open")) or message_reason(report.replace("Step 7. Real run", "Step 6. Evidence"), ""):
         return "a report is held to the counts of a page that Charlie does not judge any more, or not yet"
     if "other counts" not in told_at_stop(later="7 open")[3]:
         return "the page is built next to a message with other counts, and nobody says so"
+    if "Warnings passed" not in told_at_stop(promises=61)[3]:
+        return "a warning is passed after the message was written, and nobody says that the message does not name it"
     for path in reports():
-        reason = message_reason(path.read_text(encoding="utf-8"), read("TESTED.md")) if new_rules(path.name, KINDS_RUN) and path.name != "TEMPLATE.md" else None
+        reason = message_reason(path.read_text(encoding="utf-8"), read("TESTED.md"), warnings_passed(path)) if new_rules(path.name, KINDS_RUN) and path.name != "TEMPLATE.md" else None
         if reason:
             return f"{path.name}: {reason}"
     return None
 
 
-def message_reason(report, table):
+def warnings_passed(path):
+    """What the line on the warnings says for a run now, in the words of run.py."""
+    from datetime import datetime
+    script = load_script("run.py")
+    return "; ".join(script.passed(script.counts(path, script.read_log(script.log_of(path)), datetime.now().astimezone()))) or "None"
+
+
+def message_reason(report, table, warned=None):
     """For a report at step 7 or later: the lines of the message to Charlie, and as long as he judges the build, with the counts and the links of the page."""
     part, step = dict(parts(report)).get("What was delivered", ""), at_step(report)
-    for name, words in load_page().kind_lines(table) + [("Warnings passed", None)] if step >= 7 else []:
+    for name, words in load_page().kind_lines(table) + [("Warnings passed", warned)] if step >= 7 else []:
         if not field(part, name) or field(part, name).startswith(("Not yet", "<")):
             return f"the part 'What was delivered' does not give: {name}"
         if step == 7 and words and field(part, name) != words:
@@ -1696,7 +1709,7 @@ def message_reason(report, table):
     return None
 
 
-def told_at_stop(minutes=240, later="6 open"):
+def told_at_stop(minutes=240, later="6 open", promises=None, fault=None):
     """A made-up run at step 7 on which Claude worked this long: what page.py prints for the message, the report, the table of what is tested, and the page, or what the script says when it is built with later counts."""
     from datetime import datetime, timedelta
     page, now = load_page(), datetime.now().astimezone()
@@ -1707,11 +1720,12 @@ def told_at_stop(minutes=240, later="6 open"):
         source.write_text(named_report("red", "Step 7. Real run"), encoding="utf-8")
         source.with_suffix(".times.jsonl").write_text("".join(json.dumps({"at": (now - timedelta(minutes=ago)).isoformat(), "step": step, "turn": turn}) + "\n" for ago, step, turn in ((minutes, "5", "Claude"), (0, "7", "Charlie"))), encoding="utf-8")
         kinds = SORTED.replace("- **Weak", "- **Issues:** https://github.com/owner/repo/issues\n- **Weak").replace("@@WEAK@@", "5 open, 4 when the run started").replace("@@OPEN@@", "None")
-        (home / "TESTED.md").write_text(with_kinds(health(), kinds), encoding="utf-8")
+        (home / "TESTED.md").write_text(with_kinds(health(), kinds.replace("made-up-fault, accepted: by nobody", fault or "made-up-fault, accepted: by nobody")), encoding="utf-8")
         counts = ["6 open"]  # what GitHub says now, which is not what the table said when the faults were planted
         page.script = lambda name: load_script("run.py") if name == "run" else SimpleNamespace(counter=lambda: lambda table, _home: re.sub(r"\d+ open, 4", f"{counts[0]}, 4", table))
         printed = said(page, "message", str(source))
         counts[0] = later
+        source.with_suffix(".numbers.json").write_text(json.dumps({"at": now.isoformat(), "Promises": promises}), encoding="utf-8") if promises else None
         (home / ".git").mkdir()
         page.__file__, page.folders = str(home / "page.py"), lambda _home: {home: ""}
         real, page.script = page.script, lambda name: SimpleNamespace(**{**vars(real("run")), "taken": lambda _known: []}) if name == "run" else real(name)
@@ -2567,7 +2581,7 @@ def g3(text):
     if "python run.py wait" not in read("CLAUDE.md"):
         return "CLAUDE.md does not name the command for a run that waits for the code of another run"
     script = load_script("run.py")
-    if not hasattr(script, "wait") or not hasattr(script, "still_since"):
+    if not hasattr(script, "wait"):
         return "no script logs that a run waits, or sees that one stands still"
     return in_made_up_repo(waits_told, script)
 
@@ -2602,6 +2616,13 @@ def waits_told(home, script):
     told = shown()
     if [words for words in ("how a run ends", "1 h 00 min", hour.strftime("%H:%M"), "step 5 of 10, waits") if words not in told] or "can go on" in told or "Expected done" in told:
         return "the page does not say what a run waits for and since when, or gives a time at which it is done"
+    script.main(waiting)
+    if script.read_log(script.log_of(mine))[-1]["at"] != hour.isoformat():
+        return "a run that logs the same wait again forgets since when it waits"
+    for ended in ("stopped", "aborted"):
+        script.log_of(other).write_text("".join(json.dumps({"at": ago(9).isoformat(), "step": step, "turn": "Charlie"}) + "\n" for step in ("5", ended)), encoding="utf-8")
+        if "may never come" not in shown() or "may never come" not in said(script, *waiting):
+            return f"a run waits for the code of a run that was {ended}, and nobody says that it may never come"
     script.log_of(other).write_text(json.dumps({"at": ago(9).isoformat(), "step": "6", "turn": "Claude"}) + "\n", encoding="utf-8")
     (two / "code.txt").write_text("x\n", encoding="utf-8")
     if "can go on" in shown():
@@ -2610,6 +2631,9 @@ def waits_told(home, script):
     git_at(two, "commit", "-q", "-m", "work")
     if "can go on" not in shown():
         return "the page does not say that a run can go on when the code it waits for is at step 6 and committed"
+    (two / "TESTED.md").write_text("made-up\n", encoding="utf-8")
+    if "can go on" not in shown():
+        return "code that is committed does not count as settled when only a file that the scripts write has changed"
     if "settled" not in refused(script.main, waiting):
         return "a run can wait for the merge or the verdict of a run whose code is settled"
     script.log_of(other).write_text(json.dumps({"at": ago(9).isoformat(), "step": "8", "turn": "Claude"}) + "\n", encoding="utf-8")
@@ -2636,9 +2660,15 @@ def waits_told(home, script):
     told = shown()
     if "step 5 of 10, stands still" not in told or "Standing still: 31 of 30 minutes, 1 more" not in told or quiet.strftime("%H:%M") not in told or hours() > 0.01:
         return "a run without a sign of work for longer than the list allows is not shown as standing still, or that time counts as work"
+    shown()
     (one / "work.txt").write_text("x\n", encoding="utf-8")
-    if "stands still" in shown():
+    told = shown()
+    if "stands still" in told:
         return "a run in whose folder a file has just changed counts as standing still"
+    if "Standing still: 31 of 30 minutes, 1 more" not in told or hours() > 0.01:
+        return f"one changed file turns the time a run stood still into work: {hours():.2f} hours"
+    if [row["turn"] for row in script.read_log(script.log_of(mine))] != ["Claude", "nobody", "Claude"]:
+        return "the log does not say from when to when a run stood still, or says it more than once"
     (one / "work.txt").unlink()
     silent(45.2)
     script.main(["part", "1", "9", "x", str(mine)])
@@ -2647,7 +2677,7 @@ def waits_told(home, script):
         return "when a run goes on after it stood still, the log or the page forgets that time, or it counts as work"
     silent(45.2)
     script.main(["step", "7", str(mine)])
-    if "stands still" in shown() or script.still_since(mine, script.read_log(script.log_of(mine)), datetime.now().astimezone() + timedelta(hours=3)):
+    if "stands still" in shown() or script.counts(mine, script.read_log(script.log_of(mine)), datetime.now().astimezone() + timedelta(hours=3))["Standing still"] > 60:
         return "a run that waits for Charlie counts as standing still"
     return None
 

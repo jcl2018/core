@@ -635,20 +635,22 @@ def rails_part(run, found):
     return f'<section>\n  <h2>The guardrails</h2>\n  {shown}\n</section>'
 
 
-def warned_part(run, path, log, now, found):
+def warned_part(run, log, now, found):
     """What a run waits for, whether it stands still, and the warnings it has passed. Also a few words of it for the switch between the runs."""
     last, lines, words = log[-1], [], ""
+    still = last.get("turn") == run.NOBODY
     since = lambda start: f"since {clock_time(start)}, {lasted((now - start).total_seconds() / 60)}"
-    if last.get("waits"):
+    if last.get("waits") and not still:
         words = "waits"
         lines.append(f"<b>It waits for {html.escape(str(last['waits']))}</b> {since(run.when(last))}. This time does not count as work.")
         with contextlib.suppress(SystemExit):  # the other run cannot be read, so nobody knows
             if last.get("other") and run.settled(last["other"]):
                 lines.append("<b>That code is settled: this run can go on.</b>")
-    still = run.still_since(path, log, now)
+            elif last.get("other") and run.may_never_come(last["other"]):
+                lines.append(f"<b>{html.escape(run.may_never_come(last['other']))}</b>")
     if still:
         words = "stands still"
-        lines.append(f"<b>It stands still.</b> There was no sign of work {since(still)}. This time does not count as work.")
+        lines.append(f"<b>It stands still.</b> There was no sign of work {since(run.when(last))}. This time does not count as work.")
     lines += [f"<b>A warning is passed. The run goes on.</b>{html.escape(warning)}" for warning in run.passed(found)]
     return ('<section class="gbox warned">' + "".join(f"<p>{line}</p>" for line in lines) + "</section>" if lines else ""), words
 
@@ -1054,12 +1056,12 @@ def write(source, recount=lambda table, _home: table):
     open_now = len(run.taken(homes)) if (source.parent.parent / ".git").exists() else 1
     for key, (path, report) in runs.items():
         try:  # each run is read apart, so a broken one is named and leaves the others alone
-            now, was, log = snapshot(report), kept.get(key, {}), run.read_log(run.log_of(path))
-            alarm = aborted_part(run, run_of(report)[1], log[-1] if log else {}) if aborted(report) else ""
             clock, rails = datetime.now().astimezone(), ""
+            now, was, log = snapshot(report), kept.get(key, {}), run.look(path, clock)
+            alarm = aborted_part(run, run_of(report)[1], log[-1] if log else {}) if aborted(report) else ""
             if log and not over(report):
                 found = run.counts(path, log, clock) | {run.OPEN: open_now, run.ASKED: max(0, len(decisions(run_of(report)[1])) - 1)}
-                rails, (warned, notes[key]) = rails_part(run, found), warned_part(run, path, log, clock, found)
+                rails, (warned, notes[key]) = rails_part(run, found), warned_part(run, log, clock, found)
                 alarm += warned
             # the same content built again keeps its marks; new content is compared with what the page showed last
             before = was.get("before") if was.get("now") == now else was.get("now")
@@ -1087,13 +1089,17 @@ def write(source, recount=lambda table, _home: table):
     return target
 
 
+def warnings_line(run, source, log):
+    """The warnings a run has passed, as the message and the report name them."""
+    return "; ".join(run.passed(run.counts(source, log, datetime.now().astimezone()))) or "None"
+
+
 def message(source, recount):
     """Print what the message at step 7 says of the open issues and of the warnings, and write the same lines into the report. The issues are counted again, also in TESTED.md."""
     home, run, report = source.parent.parent, script("run"), source.read_text(encoding="utf-8")
     table = recount((home / "TESTED.md").read_text(encoding="utf-8"), home)
     log = run.read_log(run.log_of(source))
-    warned = run.passed(run.counts(source, log, datetime.now().astimezone()))
-    lines = kind_lines(table) + [("Warnings passed", "; ".join(warned) or "None")]
+    lines = kind_lines(table) + [("Warnings passed", warnings_line(run, source, log))]
     missing = [name for name, _words in lines if not re.search(rf"(?m)^- \*\*{name}:\*\* ", report)]
     if run_of(report)[3] != 7 or missing:
         sys.exit(f"refused: {source.name} is not at step 7" if not missing else f"refused: {source.name} has no line for: {', '.join(missing)}")
@@ -1101,7 +1107,7 @@ def message(source, recount):
         report = re.sub(rf"(?m)^- \*\*{name}:\*\* .*$", lambda _old, line=f"- **{name}:** {words}": line, report, count=1)
         print(f"- **{name}:** {words}")
         if name == "Faults not fixed":  # each planned one in full; the accepted ones are folded on the page
-            print("".join(f"  - {item}\n" for item in bullets(table, "Faults that are not fixed") if ", accepted: " not in item), end="")
+            print("".join(f"  - {item}\n" for item in bullets(table, "Faults that are not fixed") if not item.split(": ")[0].endswith(", accepted")), end="")
     (home / "TESTED.md").write_text(table, encoding="utf-8", newline="\n")
     source.write_text(report, encoding="utf-8", newline="\n")
 
@@ -1125,8 +1131,10 @@ def main(words):
     others = also_waiting([text for key, (_path, text) in every_run(source, folders(source.parent.parent)).items() if key != source.stem])
     print("Also waiting for Charlie: " + (", ".join(others) or "no other run"))
     told = section(report, "What was delivered")
-    if recount and run_of(report)[3] == 7 and field(told, "Weak checks").startswith("["):
-        other = [name for name, line in kind_lines(table_of(source.parent.parent, recount)) if field(told, name) != line]
+    if run_of(report)[3] == 7 and field(told, "Weak checks").startswith("["):
+        run = script("run")
+        lines = (kind_lines(table_of(source.parent.parent, recount)) if recount else []) + [("Warnings passed", warnings_line(run, source, run.read_log(run.log_of(source))))]
+        other = [name for name, line in lines if field(told, name) != line]
         if other:
             sys.exit(f"the message at step 7 has other counts than the page: {', '.join(other)}. Run: python page.py message {words[0]}")
 

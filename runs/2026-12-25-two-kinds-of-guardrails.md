@@ -6,7 +6,7 @@
 - **Result:** Charlie approved the six promises, with 30 minutes for standing still. The build is done; all planted faults, the checker and the review come next.
 - **Files and lines:** Counted at step 7.
 - **Needs Charlie:** Nothing until step 7.
-- **Now at:** Step 5. Build
+- **Now at:** Step 6. Evidence
 - **Ways back taken:** None
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Not read yet

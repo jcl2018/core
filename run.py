@@ -89,23 +89,44 @@ def worked(log, until=None):
     return sum(minutes(log, "Claude", until).values()) / 60
 
 
-def quiet_since(report, log):
-    """The last sign of work of a run at Claude's turn: the newest line of its log, or the newest file in its folder. None while it waits or is over."""
-    if not log or log[-1].get("turn") != "Claude":
-        return None
-    signs = [when(log[-1])]
+def signs(report, log):
+    """When there was a sign of work since the last line of a log: that line, and each file in the folder of the run that changed later. The log itself is none, because the scripts write it when they look."""
+    found, own = [when(log[-1])], log_of(report).name
     for folder, inside, files in os.walk(Path(report).resolve().parent.parent):
         inside[:] = [name for name in inside if name not in (".git", "pages", "__pycache__")]  # git and the page of every run write there
         for name in files:
             with contextlib.suppress(OSError):  # it is gone again
-                signs.append(datetime.fromtimestamp(os.stat(os.path.join(folder, name)).st_mtime).astimezone())
-    return max(signs)
+                found.append(datetime.fromtimestamp(os.stat(os.path.join(folder, name)).st_mtime).astimezone().replace(microsecond=0))
+                found.pop() if name == own or found[-1] <= found[0] else None
+    return sorted(found)
 
 
-def still_since(report, log, now):
-    """Since when a run stands still: it is Claude's turn, and there was no sign of work for more whole minutes than GUARDRAILS.md allows. None when it does not."""
-    quiet = quiet_since(report, log)
-    return quiet if quiet and (now - quiet).total_seconds() // 60 > limits()[IDLE] else None
+def looked(report, log, now):
+    """The log with what a look at the folder adds: since when a run at Claude's turn stands still, with no sign of work for more whole minutes than GUARDRAILS.md allows, and since when there is work again."""
+    turn = log[-1].get("turn") if log else None
+    if turn not in ("Claude", NOBODY):
+        return log
+    seen, row = signs(report, log), {"step": last_step(log), **{name: log[-1][name] for name in ("left", "runs") if name in log[-1]}}
+    if turn == NOBODY:
+        return looked(report, log + [{"at": seen[1].isoformat(timespec="seconds"), **row, "turn": "Claude"}], now) if len(seen) > 1 else log
+    if (now - seen[-1]).total_seconds() // 60 > limits()[IDLE]:
+        return log + [{"at": seen[-1].isoformat(timespec="seconds"), **row, "turn": NOBODY, "waits": "nothing, there was no sign of work"}]
+    return log
+
+
+def look(report, now):
+    """Read the log of a run and write down at once what a look adds, because the next changed file hides when the folder was quiet."""
+    log = read_log(log_of(report))
+    more = looked(report, log, now)
+    with contextlib.suppress(OSError):  # a log that nobody can write now is still shown
+        write_rows(report, more[len(log):])
+    return more
+
+
+def write_rows(report, rows):
+    if rows:
+        with log_of(report).open("a", encoding="utf-8", newline="\n") as out:
+            out.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
 
 
 def last_step(log):
@@ -181,13 +202,11 @@ def move(report, step, done=None, of=None, what=None, **more):
     text = report.read_text(encoding="utf-8")
     if not re.search(r"(?m)^- \*\*Now at:\*\* .*$", text):  # before anything is written: the log and the report move together or not at all
         sys.exit(f"refused: {report.name} has no line '- **Now at:** ...' in its summary, so the report would stay behind")
-    old, still = len(log), None
+    old, before = len(log), log[-1].get("turn") if log else None
     try:
-        still = still_since(report, log, now)
+        log = looked(report, log, now)  # the time without a sign of work is nobody's
     except (LookupError, OSError) as fault:
         sys.exit(f"refused: the limits of GUARDRAILS.md cannot be read: {fault}")
-    if still:  # the time since the last sign of work is nobody's
-        log.append({"at": still.isoformat(timespec="seconds"), "step": last_step(log), "turn": NOBODY, "waits": "nothing, there was no sign of work"})
     row = {"at": now.isoformat(timespec="seconds"), "step": step}
     if step not in OVER:
         row["turn"] = "Charlie" if step in (*CHARLIES, "aborted") else "Claude"
@@ -199,7 +218,7 @@ def move(report, step, done=None, of=None, what=None, **more):
     if estimate is not None and step not in OVER:
         row.update(left=round(estimate), runs=len(history))
     reached = None  # the hard limits hold for Claude's work, also at the moment it goes to Charlie, and never while a run waits for him. They are read before the log is written.
-    if step in STEPS and "Claude" in (row["turn"], log[old - 1].get("turn") if old else ""):
+    if step in STEPS and (row["turn"] == "Claude" or before in ("Claude", NOBODY)):
         try:
             lines = rules()
             for line, count in counts(report, log + [row], now).items():
@@ -208,8 +227,7 @@ def move(report, step, done=None, of=None, what=None, **more):
                     reached = reached or (line, f"{line}, {round(count, 1):g} {unit}")
         except (LookupError, OSError) as fault:
             sys.exit(f"refused: the limits of GUARDRAILS.md cannot be read: {fault}")
-    with path.open("a", encoding="utf-8", newline="\n") as out:
-        out.write("".join(json.dumps(line, ensure_ascii=False) + "\n" for line in log[old:] + [row]))
+    write_rows(report, log[old:] + [row])
     report.write_text(re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** {place(log + [row])}", text, count=1), encoding="utf-8", newline="\n")
     if reached:
         abort(report, *reached)
@@ -250,10 +268,11 @@ def forgiven(log):
 
 def counts(report, log, now):
     """What is counted of one run, by the line in GUARDRAILS.md and in its unit. A line that nobody measured is left out, and never guessed."""
-    still, quiet, kept = still_since(report, log, now), quiet_since(report, log), numbers_of(report)
-    stood = [(when(after) - when(row)).total_seconds() // 60 for row, after in zip(log, log[1:]) if row.get("turn") == NOBODY]
-    silent = (now - quiet).total_seconds() // 60 if quiet else 0
-    return {TRIES: tried(log), TIME: worked(log, still or now), IDLE: max(0, silent, *stood), **{line: kept[line] for line in OF_TESTS if line in kept}}
+    log, kept = looked(report, log, now), numbers_of(report)
+    stood = [(end - when(row)).total_seconds() // 60 for row, end in zip(log, [when(row) for row in log[1:]] + [now]) if row.get("turn") == NOBODY]
+    if log and log[-1].get("turn") == "Claude":  # quiet, but not yet for as long as the list allows
+        stood.append((now - signs(report, log)[-1]).total_seconds() // 60)
+    return {TRIES: tried(log), TIME: worked(log, now), IDLE: max([0, *stood]), **{line: kept[line] for line in OF_TESTS if line in kept}}
 
 
 def passed(found):
@@ -324,13 +343,23 @@ def go(report, words):
     return row
 
 
+def open_log(name):
+    """The folder of an open run and its log, or nothing when no folder is on its branch."""
+    return [(folder, read_log(folder / "runs" / f"{name}.times.jsonl")) for folder, branch in folders().items() if branch == f"run/{name}" and folder.exists()]
+
+
+def may_never_come(name):
+    """A sentence when the run whose code another one waits for was stopped or aborted, or nothing."""
+    ended = [log[-1]["step"] for _folder, log in open_log(name) if log and log[-1]["step"] in ("stopped", "aborted")]
+    return f"The run {name} was {ended[0]}: its code may never come." if ended else ""
+
+
 def settled(name):
     """Whether other runs can build on the code of a run: it is merged, or its run is at step 6 or later with all code committed."""
     if git(ROOT, "cat-file", "-e", f"origin/main:runs/{name}.md", check=False) == 0:
         return True
-    for folder in [folder for folder, branch in folders().items() if branch == f"run/{name}" and folder.exists()]:
-        log = read_log(folder / "runs" / f"{name}.times.jsonl")
-        return bool(log) and last_step(log) in ("6", "7", "9", "10", "finished") and not git(folder, "status", "--porcelain", "--", ".", ":(exclude)runs")
+    for folder, log in open_log(name):
+        return bool(log) and last_step(log) in ("6", "7", "9", "10", "finished") and not git(folder, "status", "--porcelain", "--", ".", ":(exclude)runs", ":(exclude)TESTED.md")
     return False
 
 
@@ -343,7 +372,12 @@ def wait(other, what, report):
         sys.exit(f"refused: the code of {other} is settled, so this run goes on. Nothing waits for a merge or a verdict.")
     if other == Path(report).stem or f"run/{other}" not in folders().values():
         sys.exit(f"refused: there is no other open run with the name {other}")
-    return move(report, last_step(log), turn="another run", waits=f"the code of {other}: {what}", other=other)
+    words = f"the code of {other}: {what}"
+    if lost := may_never_come(other):
+        print(lost)
+    if log[-1].get("waits") == words:  # it waits for this already, and the log keeps since when
+        return log[-1]
+    return move(report, last_step(log), turn="another run", waits=words, other=other)
 
 
 def passes(home, where):
