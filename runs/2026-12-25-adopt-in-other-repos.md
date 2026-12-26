@@ -11,7 +11,7 @@
 - **Made with:** core without a version number (this run brings the first one), gstack 1.114.1.0
 - **Ways back taken:** no: back to 2 (2 times)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
-- **Checker:** Not read yet
+- **Checker:** Read again after the last fix
 - **Skill questions:** None
 
 ## The promises of this run
@@ -25,17 +25,145 @@
 | 5 | Core itself is being changed while other repos use it | The other repos work with the last shipped version. They all move to a new one together, when nothing is being built in them, and nothing in those repos has to change for it | A half-built core that drives a run in another repo, rules that change in the middle of a build, or two repos that work with different versions | New | - |
 | 6 | A run is about to open or a repo adopts core | Claude compares gstack, Claude Code, Python and the GitHub tool with one list of tested versions | A run that stops at step 10 because a tool is missing or too old, or a tool that Claude installs without asking | New | - |
 
+## The pictures of this run
+
+### One session, one page, every repo
+
+Promises: 2, 3
+
+| Place | Icon | Name | Note | Look |
+| --- | --- | --- | --- | --- |
+| a1 | person | You | one chat | you |
+| a2 | play | This session | for all repos | claude |
+| a3 | blocks | The loop | lives in core | store |
+| b1 | blocks | Core | a run | claude |
+| b2 | blocks | Newsletter | a run | claude |
+| b3 | stop | A third run | waits its turn | bad |
+| c2 | page | One page | same link | claude |
+
+| From | To | Word | Look |
+| --- | --- | --- | --- |
+| a1 | a2 | - | good |
+| a3 | a2 | - | good |
+| a2 | b1 | - | good |
+| a2 | b2 | - | good |
+| a2 | b3 | - | blocked |
+| b1 | c2 | - | good |
+| b2 | c2 | - | good |
+
+| Mark | Where | What it says | Result |
+| --- | --- | --- | --- |
+| 1 | a2>b2 | A run in another repo refuses the same things as here, such as building before your yes. | pass |
+| 2 | b3 | With all places taken, another run in any repo waits. | pass |
+| 3 | b2>c2 | The page shows runs of two repos, each with the name of its repo. | pass |
+| 4 | c2 | The page keeps its link, whichever repo Claude works in. | pass |
+
+### Adopting a repo
+
+Promises: 1, 6
+
+| Place | Icon | Name | Note | Look |
+| --- | --- | --- | --- | --- |
+| a1 | person | Adopt core | your words | you |
+| a2 | gate | Tools | tested versions? | claude |
+| a3 | stop | Stopped | with the command | bad |
+| b1 | person | Your yes | then a run opens | you |
+| b2 | list | A branch | a few lines | claude |
+| b3 | doc | Its files | nothing is lost | store |
+
+| From | To | Word | Look |
+| --- | --- | --- | --- |
+| a1 | a2 | - | good |
+| a2 | a3 | - | bad |
+| a2 | b2 | - | good |
+| b3 | b2 | - | good |
+| b2 | b1 | - | good |
+
+| Mark | Where | What it says | Result |
+| --- | --- | --- | --- |
+| 5 | b2>b1 | An empty repo adopts core, and its first run opens. | pass |
+| 6 | b3 | A repo with its own files adopts core and keeps every line of them. | pass |
+| 7 | b2 | Adopting a second time changes nothing. | pass |
+| 8 | a2>a3 | With a missing or too old tool nothing is written, and you get the command that fixes it. | pass |
+| 9 | a2>b2 | With a newer gstack it goes on, and the page says it was not tested with it. | pass |
+
+### All repos use the same version
+
+Promises: 5
+
+| Place | Icon | Name | Note | Look |
+| --- | --- | --- | --- | --- |
+| a1 | blocks | Core changes | being built | claude |
+| a2 | up | Shipped | number and note | claude |
+| b1 | blocks | Open builds | finish first | claude |
+| b2 | list | Other repos | use the shipped | store |
+
+| From | To | Word | Look |
+| --- | --- | --- | --- |
+| a1 | a2 | - | good |
+| a2 | b2 | - | good |
+| b1 | b2 | - | good |
+| a1 | b1 | never | blocked |
+
+| Mark | Where | What it says | Result |
+| --- | --- | --- | --- |
+| 10 | a1>a2 | A changed loop without a new version number does not ship, and each report names its version of core and gstack. | pass |
+| 11 | b1>b2 | A new version waits while something is being built in another repo, not while a run waits for your yes. | pass |
+| 12 | a1>b1 | A run in another repo never uses a core that is still being built. | pass |
+| 13 | a2>b2 | After a new version is shipped, the next run in every repo uses it, and no file in those repos has changed. | pass |
+
+### What stays out of a commit
+
+Promises: 4
+
+| Place | Icon | Name | Note | Look |
+| --- | --- | --- | --- | --- |
+| a1 | person | Keys, e-mail | yours | bad |
+| a2 | gate | The check | before a commit | claude |
+| a3 | doc | The repo | only its own | store |
+| b1 | blocks | Loop files | copied | bad |
+
+| From | To | Word | Look |
+| --- | --- | --- | --- |
+| a1 | a2 | - | blocked |
+| b1 | a2 | - | blocked |
+| a2 | a3 | - | good |
+
+| Mark | Where | What it says | Result |
+| --- | --- | --- | --- |
+| 14 | a2 | A key, your own e-mail address or a copy of the loop in another repo is refused. | pass |
+
 ## What was delivered
 
 | Promise | New test case | It would catch | Result |
 | --- | --- | --- | --- |
+| 1 | An empty repo adopts core, and its first run opens after your yes. | An adoption that ends in an error, or skips your yes | Pass |
+| 1 | A repo with files of its own keeps every line of them. | A lost line | Pass |
+| 1 | Adopting a second time changes nothing. | Lines that are there twice | Pass |
+| 2 | A run in another repo refuses the same things as here, such as building before your yes. | A weaker loop in another repo | Pass |
+| 2 | With all places taken, another run in any repo waits. | A limit for each repo, and too many runs together | Pass |
+| 3 | The page shows runs of two repos, each with the name of its repo. | A run whose repo you cannot tell | Pass |
+| 3 | The page keeps its link, whichever repo Claude works in. | A second page | Pass |
+| 4 | A key, your own e-mail address or a copy of the loop is refused. | A secret that goes public | Pass |
+| 5 | A changed loop without a new version number does not ship, and each report names its versions. | A change that nobody can trace | Pass |
+| 5 | A new version waits while something is being built in another repo, not while a run waits for your yes. | Rules that change in the middle of a build | Pass |
+| 5 | A run in another repo never uses a core that is still being built. | A half-built loop in your other repos | Pass |
+| 5 | After a new version is shipped, the next run in every repo uses it, and no file there has changed. | Two repos that work with different rules | Pass |
+| 6 | With a missing or too old tool nothing is written, and you get the command that fixes it. | A run that stops at step 10 for a missing tool | Pass |
+| 6 | With a newer gstack it goes on, and the page says it was not tested with it. | A newer tool that nobody tells you about | Pass |
 
 | # | Promise | What was built | Not covered |
 | --- | --- | --- | --- |
+| 1 | A repo on this computer adopts core with one sentence of Charlie's in this session, on a branch of its own, and its first run can open right after his yes. Adopting never removes a line that was there, and doing it twice changes nothing. | `adopt.py` adds a few lines to the `CLAUDE.md` of the repo on a branch, and that branch gets to main only with your words. | A yes that is taken back in the same sentence counts as a yes (#127). |
+| 2 | One session drives the runs of every repo with the one loop that lives in core: the ten steps, Charlie's two stops, the guardrails, the findings and the planted faults are the same everywhere. The guardrails are one list, and the limit on open runs counts all repos together. | `run.py`, `test.py` and `breaks.py` take the path of a repo and work there as in core. One limit counts all open runs. | It was tried in made-up repos only. The newsletter will be the first real one. |
+| 3 | There is one page for all repos. It keeps its link whichever repo Claude works in, it shows the open and the past runs of every repo that adopted core, and each run carries the name of its repo. | The page is made in core and shows the runs of every repo with its name. | No check sees whose numbers a run shows on the page (#122). |
+| 4 | A repo that adopted core holds only what is its own: a few lines in `CLAUDE.md`, its promises and tests, its run reports and the product. The rules, the scripts, the report form and the guardrails live in core and are never copied. The page is built and not committed, findings are issues on the GitHub page of the repo they are about, and a key or Charlie's own e-mail address in a commit is refused. | One check for private things, before a run is saved after an abort and before it is merged. | A key in an unusual form is not seen (#128). A line that says a file holds no key accepts any words (#126). |
+| 5 | Every other repo works with the last shipped version of core, never with one that is being built. All of them move to a new version together, as soon as nothing is being built in another repo, and nothing in those repos has to be changed for it. A run that only waits for Charlie's yes does not hold a new version back. The page shows the version that all repos use, and a newer one that waits with the run it waits for. Each shipped change to the loop gets a version number, a tag and a short note, and each run report names the version of core and of gstack it was done with. | Version 1.0.0, a note for each version, and a folder with the last shipped version, which the other repos use. | Nothing that is known. |
+| 6 | Core has one list of the tools it needs, with the oldest version that works and the version it was tested with: gstack, Claude Code, Python and GitHub's command line tool. A missing or too old tool is named with the command that fixes it, before a run opens or a file is written. A newer tool than the tested one does not stop a run, and the page says so. | `loop/tools.md` names four tools, each with its oldest and its tested version. | The oldest version is the tested one, because older ones were never tried. |
 
 - **Totals:** Not yet
-- **For accepting:** Not yet
-- **Against accepting:** Not yet
+- **For accepting:** Three readings by a checker that did not build it found 18 faults, and each one is fixed with a check that failed first. The checker walked an empty made-up repo the whole way, from adopting core to the merge of its first run.
+- **Against accepting:** No real repo has adopted core yet. The change is large: `adopt.py` is new with 418 lines, and its checks have 703.
 
 ## Step 1. Goal
 
@@ -59,12 +187,12 @@
 
 | # | Promise | Script | Checker |
 | --- | --- | --- | --- |
-| 1 | A repo on this computer adopts core with one sentence of Charlie's in this session, on a branch of its own, and its first run can open right after his yes. Adopting never removes a line that was there, and doing it twice changes nothing. | not built yet | not read yet |
-| 2 | One session drives the runs of every repo with the one loop that lives in core: the ten steps, Charlie's two stops, the guardrails, the findings and the planted faults are the same everywhere. The guardrails are one list, and the limit on open runs counts all repos together. | not built yet | not read yet |
-| 3 | There is one page for all repos. It keeps its link whichever repo Claude works in, it shows the open and the past runs of every repo that adopted core, and each run carries the name of its repo. | not built yet | not read yet |
-| 4 | A repo that adopted core holds only what is its own: a few lines in `CLAUDE.md`, its promises and tests, its run reports and the product. The rules, the scripts, the report form and the guardrails live in core and are never copied. The page is built and not committed, findings are issues on the GitHub page of the repo they are about, and a key or Charlie's own e-mail address in a commit is refused. | not built yet | not read yet |
-| 5 | Every other repo works with the last shipped version of core, never with one that is being built. All of them move to a new version together, as soon as nothing is being built in another repo, and nothing in those repos has to be changed for it. A run that only waits for Charlie's yes does not hold a new version back. The page shows the version that all repos use, and a newer one that waits with the run it waits for. Each shipped change to the loop gets a version number, a tag and a short note, and each run report names the version of core and of gstack it was done with. | not built yet | not read yet |
-| 6 | Core has one list of the tools it needs, with the oldest version that works and the version it was tested with: gstack, Claude Code, Python and GitHub's command line tool. A missing or too old tool is named with the command that fixes it, before a run opens or a file is written. A newer tool than the tested one does not stop a run, and the page says so. | not built yet | not read yet |
+| 1 | A repo on this computer adopts core with one sentence of Charlie's in this session, on a branch of its own, and its first run can open right after his yes. Adopting never removes a line that was there, and doing it twice changes nothing. | pass | met |
+| 2 | One session drives the runs of every repo with the one loop that lives in core: the ten steps, Charlie's two stops, the guardrails, the findings and the planted faults are the same everywhere. The guardrails are one list, and the limit on open runs counts all repos together. | pass | met |
+| 3 | There is one page for all repos. It keeps its link whichever repo Claude works in, it shows the open and the past runs of every repo that adopted core, and each run carries the name of its repo. | pass | met |
+| 4 | A repo that adopted core holds only what is its own: a few lines in `CLAUDE.md`, its promises and tests, its run reports and the product. The rules, the scripts, the report form and the guardrails live in core and are never copied. The page is built and not committed, findings are issues on the GitHub page of the repo they are about, and a key or Charlie's own e-mail address in a commit is refused. | pass | met |
+| 5 | Every other repo works with the last shipped version of core, never with one that is being built. All of them move to a new version together, as soon as nothing is being built in another repo, and nothing in those repos has to be changed for it. A run that only waits for Charlie's yes does not hold a new version back. The page shows the version that all repos use, and a newer one that waits with the run it waits for. Each shipped change to the loop gets a version number, a tag and a short note, and each run report names the version of core and of gstack it was done with. | pass | met |
+| 6 | Core has one list of the tools it needs, with the oldest version that works and the version it was tested with: gstack, Claude Code, Python and GitHub's command line tool. A missing or too old tool is named with the command that fixes it, before a run opens or a file is written. A newer tool than the tested one does not stop a run, and the page says so. | pass | met |
 
 ## Step 3. Yes
 
@@ -92,19 +220,20 @@
 - **In short:** other repos can adopt core, and one session drives their runs, with one limit and one page
 - **What happened:** The build had two parts, because the run "Findings become runs" changed the same files; that run is taken in now. Part A: `loop/scripts/adopt.py` lets a repo adopt core with a few lines in its `CLAUDE.md` on the branch `adopt-core`, and touches neither its main nor the files somebody works on. It refuses a key, Charlie's own e-mail address and a copy of the loop in a commit. Other repos use the folder `core-shipped`, at the last tag on main. `loop/tools.md` lists the tools, `CHANGELOG.md` holds the versions, and `python test.py merge` asks for a new number and sets the tag. Part B: `run.py` opens and moves runs in every repo that adopted core, only after its lines are on main and only with the shipped version. The limit on open runs counts all repos together. The findings of a repo are issues of that repo. `python test.py merge PATH` merges a run with the tests of its own repo, and `python breaks.py PATH` plants the faults that repo lists in `tests/faults.json`. The page is always made in core and shows the runs of all repos, each with the name of its repo. New for core too: nothing is built before the report quotes Charlie's yes, and neither an abort nor a merge lets a key, Charlie's own address or a copy of the loop through.
 - **Evidence:** `python test.py` says "55 of 56 promises pass", and all six promises of this run pass. The one that fails is "TESTED.md has no row for the promise: A repo on this computer adopts core": only the full run of planted faults writes that table, and it has not run yet. Of the 50 planted faults for the six promises all were caught when tried; one was missed at first because the fault was planted in the wrong place, and three no longer fitted the changed code and were aimed again. Six older faults no longer fitted either, and are caught again. `/build-check`: `python test.py` fails only for the row above, and its map of tests did not know `loop/scripts/adopt.py` and `tests/adopt.py`, which are in the map now; the tool reads the map of main, so it says this until the run is merged.
+- **Gate:** Refused: `loop/scripts/adopt.py` and `tests/adopt.py` are new files that its settings on main do not know (asked at step 7)
 - **What changed:** New: `loop/scripts/adopt.py`, `loop/tools.md`, `CHANGELOG.md`, `tests/adopt.py`. Changed: `run.py`, `page.py`, `test.py`, `breaks.py`, `CLAUDE.md`, a paragraph in `PRINCIPLES.md` and the map in `.gstack/pregate.json`.
 - **Problems and fixes:** The first run of a repo was stopped by what lay in the owner's own folder of that repo; only core's own main folder counts now. Two older checks failed in a copy without git, where the planted faults are tried, so every fault aimed at them would have counted as caught; the page and the merge no longer ask git there. The computer is busy, so the test command takes about a minute.
-- **Still open:** The full run of planted faults, which writes `TESTED.md`. The gate `gstack-ship-preflight` has not run, because it uses GitHub. The page was not looked at in a browser yet. `run.py`, `page.py`, `test.py` and the rules did not move into `loop/`, although the drawing Charlie approved shows them there: two other runs change the same files now, and no promise needs the move.
+- **Still open:** The full run of planted faults, which writes `TESTED.md`. `run.py`, `page.py`, `test.py` and the rules did not move into `loop/`, although the drawing Charlie approved shows them there: two other runs change the same files now, and no promise needs the move.
 
 ## Step 6. Evidence
 
 - **Who:** Claude, with a checker that has a clean context
-- **In short:** a checker walked an empty made-up repo from adopting to its merge; promises 1, 3 and 6 were met, 2, 4 and 5 partly; its findings of two readings are fixed
-- **What happened:** A checker with a clean context walked an empty made-up repo from adopting core to the merge of its first run. The normal path worked. It found ten faults in what this run promises, and all ten are fixed. Each fix has a check that failed first and at least one planted fault. In a second reading nine of the ten held, and it found eight more, three of them inside the promises. Those eight are fixed in the same way. The checker has not read these last fixes.
+- **In short:** a checker walked an empty made-up repo from adopting to its merge; 18 faults found in two readings and fixed; the third found all six promises met; `/review` clean
+- **What happened:** A checker with a clean context walked an empty made-up repo from adopting core to the merge of its first run. The normal path worked. It found ten faults in what this run promises, and all ten are fixed. Each fix has a check that failed first and at least one planted fault. In a second reading nine of the ten held, and it found eight more, three of them inside the promises. Those eight are fixed in the same way. A third reading, after the last fix, found all six promises met. `/review` read the whole change and found nothing. What stays open is filed: #126, #127 and #128.
 - **Evidence:** Before the fixes the new checks failed, among them: "a run in another repo is merged before its report is filled in, with Charlie's verdict in it", "a finding from core-shipped without the path of a repo goes to core's public issues" and "a run at step 5 aborted does not hold a new version back". After them `python test.py` says "55 of 56 promises pass"; the one that fails is the table in `TESTED.md`, which only the full run of planted faults writes. The 21 new planted faults are caught; one was missed at first, because it was planted in the wrong place. Five older ones no longer fitted the changed code and one had become too weak; all six were aimed again and are caught. After the second reading: 12 more planted faults, all caught, and one older one was aimed again and is caught.
 - **What changed:** `loop/scripts/adopt.py`, `run.py`, `page.py`, `test.py`, `breaks.py`, `tests/adopt.py` and `CLAUDE.md`.
 - **Problems and fixes:** (1) An unfinished run of another repo was merged: now its report has to pass core's checks on a report, stand at the clean-up or later, and quote Charlie's verdict. (2) Keys of common services, a password in the address of a mail server, and keys that are indented, exported or in small letters passed: they are refused now, and code that only reads a key by its name is not. (3) One damaged repo stopped every other one: it is named on the page and in the message, and the others go on. (4) After an abort the rules could change in the middle of a build: an aborted build holds a new version back, and the version a run was built with stays in its report. (5) A folder called `pages` was left out when faults were planted, and a missing list of faults gave a traceback: both are solved. (6) The page showed no test results and no open faults of another repo: `breaks.py PATH` writes them in that repo, and the page shows them as they are now. (7) The first merge into an empty repo had no command: `adopt.py merge PATH "his words"` does it, only after his yes. (8) The lines for the chat name the repo. (9) After a merge the first folder of the repo is brought to the new main when nothing is lost; otherwise one line says that it is behind. (10) A finding from `core-shipped` without the path of a repo is refused, and one that names a run goes only to the repo of that run. Second reading: (1) The version could change while git could not read a repo that was being built: it waits now, and the page names the repo. (2) A folder whose capital letters changed counted as damaged: not any more. (3) A key in the header of a request, one that code writes into the settings, and one in the recipe of a container passed: they are refused. (4) Ordinary words were refused as a key: they pass, and for what is still refused wrongly the report can name the file with Charlie's words. (5) Any other commit on `adopt-core` came along to main: only the commit that adopting made gets there. (6) A report that names a tag of a web page counted as unfinished: only the placeholders of the form count. (7) Public issues had a list of keys of their own: there is one list now. (8) A finding that names a run nobody knows is refused.
-- **Still open:** Whether every key is seen rests on Claude, because no list of keys is complete. A yes is known by its first word only, so "yes, but not yet" counts as one. `/review`, the full run of planted faults, and the scripts that stay at the top of core, which is a question for Charlie at step 7.
+- **Still open:** Whether every key is seen rests on Claude, because no list of keys is complete. A yes is known by its first word only, so "yes, but not yet" counts as one. The scripts stay at the top of core, which is a question for Charlie at step 7.
 
 ## Step 7. Real run
 
