@@ -1582,7 +1582,7 @@ def t5(_text):
         (home / "TESTED.md").write_text(health(), encoding="utf-8")
         page.__file__, page.folders, page.script = str(home / "page.py"), lambda _home: {home: ""}, lambda name: load_script(f"{name}.py") if name != "breaks" else 1 / 0
         built = page.write(one, lambda table, _home: table.replace("120", "777")).read_text(encoding="utf-8")
-        if "777" not in built or (home / "TESTED.md").read_text(encoding="utf-8") != health() or "counter()" not in inspect.getsource(page.main):
+        if "777" not in built or (home / "TESTED.md").read_text(encoding="utf-8") != health() or inspect.getsource(page.main).count("counter()") < 2:  # for the page and for the message
             return "the page is built with an old count of the open issues, or building it changes TESTED.md"
         with contextlib.redirect_stdout(io.StringIO()) as told:
             page.write(one, lambda table, _home: 1 / 0)
