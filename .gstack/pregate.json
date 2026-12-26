@@ -8,6 +8,8 @@
     "page.py": [],
     "test.py": [],
     "run.py": [],
+    "loop/scripts/*.py": [],
+    "tests/adopt.py": [],
     "runs/*.times.jsonl": []
   }
 }
