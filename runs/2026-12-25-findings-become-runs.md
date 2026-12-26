@@ -3,10 +3,10 @@
 ## Summary
 
 - **Goal:** "This is a bug. Make sure that whenever you find something that needs to be, like I cannot stop on this part, plan it as another run."
-- **Result:** Charlie called the build right with "Yes". 50 of 50 promises pass and all ten promises of the run are met. Claude ships it with `/gstack-ship`.
-- **Files and lines:** 13 files, 2071 lines added and 594 removed since the branch left main; each file is listed at step 5.
+- **Result:** Charlie called the build right with "Yes". 50 of 50 promises pass and 310 of 311 planted faults are caught. While shipping, Claude found three faults in how a run is aborted, and Charlie found that the picture of the loop leaves out the way of a finding. They are planned for other runs. Claude ships it with `/gstack-ship`.
+- **Files and lines:** 13 files, about 2090 lines added and 730 removed since the branch left main, 132 of them the deleted `GAPS.md`; each file is listed at step 5.
 - **Needs Charlie:** Nothing. Unchecked: whether Claude sorts a finding rightly, whether the solution after an abort is a good one, and whether a picture tells the truth about its promise; these rest on Claude.
-- **Now at:** Step 9. Clean-up
+- **Now at:** Step 10. Ship
 - **Aborted before:** 3 hours of work. Why: A command of the checker opened a permission dialog and stood still for 114 minutes, until Charlie clicked. The log counted that as work. The real work was about 1 hour and 40 minutes, so this was a false alarm. Solution: Let the run go on. Claude fixes the faults that the checker found in the promises, each with a check that fails first, and uses no commands that open the dialog. Charlie: "do it"
 - **Ways back taken:** no: back to 2 (6 times)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
@@ -316,13 +316,13 @@ Not drawn: 9, 10, because these two promises are the pictures on this page thems
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
 - **Proposed deletions:** `GAPS.md`: "yes" recommended, approved by Charlie. No check is proposed: the tests grew more than what they test, 624 lines against 454, and the break script finds no check that catches no break and none that only repeats another, so no merge is possible without losing a catch.
-- **Breaks caught:** 310 of 311 before; all of them are tried again after the clean-up, and step 10 has the result.
+- **Breaks caught:** 310 of 311 before and 310 of 311 after. The one that is missed is the weak check #16.
 
 ## Step 10. Ship
 
 - **Who:** Claude, after Charlie's "right" at step 7
 - **In short:** -
-- **What happened:** Waiting for Charlie's verdict at step 7.
+- **What happened:** Waiting for the pull request.
 - **Evidence:** None yet.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
