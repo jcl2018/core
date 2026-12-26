@@ -154,7 +154,7 @@ Not drawn: 6, because it is a message in the chat. Its test case: 14, a report a
 - **Totals:** 56 of 56 promises pass, 2 of them new and 4 with new words. 470 of 471 planted faults are caught, 18 of them only because the check crashed. Test code grew by 764 lines and what it tests by 289.
 - **For accepting:** Three readings and a last check by a checker that did not build it. All faults it found are fixed, each with a check that failed first. Four faults of the list go away: #116, #117, #118 and #123.
 - **Against accepting:** The tests grew more than what they test. All checks together took 76 seconds on a full computer, and your warning starts at 30. A slow pass still has to wait when other runs use the computer.
-- **Faults not fixed:** [12 planned](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3Afault%20-label%3Aaccepted), [11 accepted](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3Afault%20label%3Aaccepted)
+- **Faults not fixed:** [13 planned](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3Afault%20-label%3Aaccepted), [11 accepted](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3Afault%20label%3Aaccepted)
 - **Weak checks:** [84 open](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3A%22weak%20check%22)
 - **Rests on Claude:** [22 things no script can see](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3A%22rests%20on%20Claude%22)
 - **Warnings passed:** Work time in one run: 5 of 3 hours, 2 more; Planted faults: 471 of 400 faults, 71 more; Time for all checks: 75.9 of 30 seconds, 45.9 more
@@ -238,7 +238,7 @@ Not drawn: 6, because it is a message in the chat. Its test case: 14, a report a
 - **Evidence:** The page, and the message in the chat.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
-- **Still open:** Nothing.
+- **Still open:** One fault found while Charlie reads: a check that fails when it runs alone would make every planted fault look caught (#146, planned). The numbers of this run hold: each of the 56 checks was run alone on the unbroken repo, and all pass.
 
 ## Step 8. Correction
 
