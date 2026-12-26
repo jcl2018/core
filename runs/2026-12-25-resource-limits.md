@@ -6,7 +6,7 @@
 - **Result:** Heavy work waits when the processor or the memory of this computer is 90 percent full, and goes on by itself. Charlie said it is right.
 - **Files and lines:** New: `machine.py` (137 lines) and `tests/machine.py` (331). Changed most: `run.py`, `breaks.py`, `page.py` and `test.py`.
 - **Needs Charlie:** Nothing now. The decision below is answered.
-- **Now at:** Step 10. Ship
+- **Now at:** Finished
 - **Aborted before:** 3 hours of work. Why: The work was done: the limit was reached while the run moved to Charlie's stop. From 21:04 to 22:19 the log counts 75 minutes as work, but most of that time the computer tried the planted faults and Claude worked on other runs (issue #134 is about the same kind of miscount). Solution: Go on. Only Charlie's verdict, the clean-up and the shipping are left. Charlie: "Like this building run limit, building time limit, idle hour. Should be a warning."
 - **Ways back taken:** None
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
@@ -205,10 +205,10 @@ Promises: 4
 ## Step 10. Ship
 
 - **Who:** Claude, after Charlie's "right" at step 7
-- **In short:** waits for the pull request
-- **What happened:** Waiting for the pull request. So far: `/gstack-ship` checked the branch against `main` and ran the test command. One reader rated the tests and another compared the documents with the code. The reader of the tests found five faults in how work waits for room, which Claude had not known at step 7. None gives a wrong verdict on a promise or changes a file of the product. By the rule in `TESTS.md` a fault that Claude finds after step 7 is planned for another run, so they did not stop this one, and Charlie was told at once.
-- **Evidence:** The reader of the tests: 30 changed paths, 22 covered well, 3 weakly and 5 not at all. The reader of the documents found two wrong numbers in this report, which are corrected. The result of the test command follows with the pull request.
+- **In short:** `/gstack-ship`: tests pass, documents match the code; five faults found after the verdict are planned; pull request open
+- **What happened:** `/gstack-ship` checked the branch against `main` and ran the test command. One reader rated the tests and another compared the documents with the code. The reader of the tests found five faults in how work waits for room, which Claude had not known at step 7. None gives a wrong verdict on a promise or changes a file of the product. By the rule in `TESTS.md` a fault that Claude finds after step 7 is planned for another run, so they did not stop this one, and Charlie was told at once.
+- **Evidence:** The reader of the tests: 30 changed paths, 22 covered well, 3 weakly and 5 not at all. The reader of the documents found two wrong numbers in this report, which are corrected. gstack: "PREGATE: warn", "LANE: test pass". `python test.py`: "54 of 54 promises pass". The planted faults were not tried again, because no code changed since the full pass.
 - **What changed:** `TESTED.md` and this report. Planned faults #138, #139, #140, #141 and #142; weak checks #137 and #143. So 12 faults are planned and 84 weak checks are open, and not the 7 and 82 that Charlie was shown at step 7.
 - **Problems and fixes:** Claude had written here that the test command passes before it had run. The second reader of the documents saw it. The command then failed on three points of this report, which are corrected. It also waited ten minutes for the processor, because Claude tried the planted faults of another run with a tool of its own that does not give way.
 - **Still open:** The five planned faults. Whether the merge ran is not in this report, because the report is part of the commit that is merged; the pull request shows it.
-- **Pull request:** None yet.
+- **Pull request:** https://github.com/jcl2018/core/pull/144
