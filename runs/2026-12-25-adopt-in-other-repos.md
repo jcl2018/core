@@ -6,7 +6,7 @@
 - **Result:** Charlie read it and changed two promises: the list of tools goes, and the search for private things becomes a guardrail. The rest is built and stays. It waits for Charlie's yes to the new wording.
 - **Files and lines:** 11 files besides this report. New: `loop/scripts/adopt.py` (418 lines), `tests/adopt.py` (703), `loop/tools.md` and `CHANGELOG.md`. Changed most: `breaks.py`, `run.py`, `page.py` and `test.py`.
 - **Needs Charlie:** The 1 decision below.
-- **Now at:** Step 3. Yes
+- **Now at:** Step 4. Tests fail first
 - **Made with:** core without a version number (this run brings the first one), gstack 1.114.1.0; from step 7: core 1.0.0, gstack 1.114.1.0
 - **Aborted before:** 3 hours of work. Why: about 110 minutes in which nobody worked were counted as work, while this run waited for the run "Findings become runs" (issue #116). Solution: go on; the build is finished and waits for its full run of planted faults. Charlie: "Like this building run limit, building time limit, idle hour. Should be a warning."
 - **Ways back taken:** no: back to 2 (2 times); the want is new: back to 2 (once)
@@ -225,8 +225,8 @@ Promises: 7
 ## Step 3. Yes
 
 - **Who:** Charlie
-- **In short:** Pass 1: Charlie: one session for all repos, and a page that stays the same | Pass 2: Charlie: all repos on this computer must stay in step | Pass 3: Charlie: "ye s" to all three recommendations | Pass 4: waiting for the yes to the changed wording
-- **What happened:** Pass 1: Charlie answered none of the four decisions and asked for something simpler first: "I would just use one Claude session to run in multiple repos in my machine. That's the first step." And: "I want the artifact to be like it doesn't change if I work on the repo." Pass 2: Charlie asked: "How to avoid discrepancy between each repo?" and "Since this is just my home machine, I want it to be synchronized." Pass 3: Charlie answered "ye s" to the three decisions, for which Claude recommended yes, yes and approve: one session first and a package later, one limit of open runs for all repos together, and the six promises with the fourteen test cases. Claude first let the build wait for the run "Findings become runs", because both change the same files. Charlie took that off in the evening: "let's just remove that restriction in the run queue", because a clash can be solved when a run ships. Pass 4: waiting for Charlie's answer to one decision, the changed promises 4, 6 and 7.
+- **In short:** Pass 1: Charlie: one session for all repos, and a page that stays the same | Pass 2: Charlie: all repos on this computer must stay in step | Pass 3: Charlie: "ye s" to all three recommendations | Pass 4: Charlie: "ye s" to the changed wording
+- **What happened:** Pass 1: Charlie answered none of the four decisions and asked for something simpler first: "I would just use one Claude session to run in multiple repos in my machine. That's the first step." And: "I want the artifact to be like it doesn't change if I work on the repo." Pass 2: Charlie asked: "How to avoid discrepancy between each repo?" and "Since this is just my home machine, I want it to be synchronized." Pass 3: Charlie answered "ye s" to the three decisions, for which Claude recommended yes, yes and approve: one session first and a package later, one limit of open runs for all repos together, and the six promises with the fourteen test cases. Claude first let the build wait for the run "Findings become runs", because both change the same files. Charlie took that off in the evening: "let's just remove that restriction in the run queue", because a clash can be solved when a run ships. Pass 4: Charlie saw the old and the new wording side by side, with the four new test cases, and answered "ye s": promise 4 gets shorter, promise 6 is dropped, promise 7 is a guardrail with the number 0.
 - **Evidence:** Charlie's messages in the chat of 2026-12-25.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
