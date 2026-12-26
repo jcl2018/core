@@ -3,13 +3,13 @@
 ## Summary
 
 - **Goal:** "I want to add a guardrail so that regarding the number of test cases and testing time, because you want to do a tracking, right? [...] Second thing is I want to put the guardrail like 2 levels. One is like cannot do, like it will fail. [...] but other things should be like a warning."
-- **Result:** Charlie approved the six promises, with 30 minutes for standing still. The build is done; all planted faults, the checker and the review come next.
+- **Result:** Charlie approved the six promises, with 30 minutes for standing still. The build is done, the faults a clean reader found are fixed, and the resource limits are taken in. The full pass of the planted faults and a second reading come next.
 - **Files and lines:** Counted at step 7.
 - **Needs Charlie:** Nothing until step 7.
 - **Now at:** Step 6. Evidence
 - **Ways back taken:** None
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
-- **Checker:** Not read yet
+- **Checker:** Read once: promises 1 and 4 met, 2, 3, 5 and 6 partly. Everything it named is fixed; the second reading has not happened yet
 - **Skill questions:** None
 
 ## The promises of this run
@@ -182,23 +182,23 @@ Not drawn: 6, because it is a message in the chat. Its test case: 14, a report a
 ## Step 5. Build
 
 - **Who:** Claude
-- **In short:** time only warns; a waiting run says for what; numbers kept for each run; a script writes the message at step 7; 51 of 52 promises pass; 55 new planted faults caught
-- **What happened:** `run.py` reads the kind of each line from `GUARDRAILS.md`, aborts only at a hard limit, logs what a run waits for (`python run.py wait`) and sees when one stands still. An abort in the middle of a merge is not saved and says so, and `python run.py step aborted` is refused. `breaks.py` keeps the numbers of the tests next to the report of the run. `page.py` shows the hard limits, the warnings, what a run waits for and the numbers from run to run, and `python page.py message` prints the lines of the message at step 7 and writes them into the report. The faults #116, #117, #118 and #123 are fixed, each with a check.
-- **Evidence:** "51 of 52 promises pass." The one that fails is What is tested, 1: `TESTED.md` has no rows for the new wording until `python breaks.py` has run in full. The 55 new planted faults and 42 older ones around them were tried one by one, each only against the check it is aimed at: all were caught. /build-check: "NOT_READY", because of that same check and because the new files with numbers have no test lane. In a copy of the repo the message at step 7 was printed with the real open issues, and the page was looked at in the width of a phone.
+- **In short:** time only warns; a waiting run says for what; numbers kept for each run; a script writes the message at step 7; the resource limits taken in; 55 of 56 promises pass
+- **What happened:** `run.py` reads the kind of each line from `GUARDRAILS.md`, aborts only at a hard limit, logs what a run waits for (`python run.py wait`) and sees when one stands still. An abort in the middle of a merge is not saved and says so, and `python run.py step aborted` is refused. `breaks.py` keeps the numbers of the tests next to the report of the run. `page.py` shows the hard limits, the warnings, what a run waits for and the numbers from run to run, and `python page.py message` prints the lines of the message at step 7 and writes them into the report. The faults #116, #117, #118 and #123 are fixed, each with a check. After the first reading the branch of the run "Resource limits for this computer" was merged into this one. Its two lines are hard limits that let heavy work wait and abort nothing. A wait for other code and a wait for the computer use the same fields in the log (`turn` for whom, `waits` for what) and look the same on the page. `breaks.py` looks at the computer before its pass, every five seconds while the checks run once, and after the pass, and keeps the two times only when there was room at every look and no work of the run waited meanwhile. It does not look while the faults are tried, because they fill the computer themselves.
+- **Evidence:** "55 of 56 promises pass." (51 of 52 before the resource limits came in.) The one that fails is What is tested, 1: `TESTED.md` has no rows for the new wording until `python breaks.py` has run in full. The 55 new planted faults and 42 older ones around them were tried one by one, each only against the check it is aimed at: all were caught. Those of the first reading and of the merge are under step 6. /build-check: "NOT_READY", because of that same check and because the new files with numbers have no test lane. In a copy of the repo the message at step 7 was printed with the real open issues, and the page was looked at in the width of a phone.
 - **Gate:** Refused: the new files runs/*.numbers.json have no test lane on main (asked at step 7)
-- **What changed:** `run.py` 566 lines (124 added, 17 removed), `page.py` 1135 (123, 27), `breaks.py` 802 (89, 16), `test.py` 2807 (405, 50), `GUARDRAILS.md` 44 (34, 18), `PRINCIPLES.md` 222 (5, 2), `TESTS.md` 68 (4, 3), `CLAUDE.md` 15 (3, 3), `runs/TEMPLATE.md` 185 (6, 0), `.gstack/pregate.json` 14 (2, 1). New: `runs/*.numbers.json` for six earlier runs, one line each, filled by the script from what Git holds of `TESTED.md`.
+- **What changed:** `run.py` 735 lines (294 added, 18 removed), `page.py` 1148 (142, 33), `breaks.py` 911 (214, 32), `test.py` 2901 (501, 52), `GUARDRAILS.md` 52 (42, 18), `PRINCIPLES.md` 223 (6, 2), `TESTS.md` 68 (5, 4), `CLAUDE.md` 16 (4, 3), `runs/TEMPLATE.md` 185 (6, 0), `.gstack/pregate.json` 16 (5, 2). From the resource limits: `machine.py` 137 and `tests/machine.py` 337. New: `runs/*.numbers.json` for six earlier runs, one line each, filled by the script from what Git holds of `TESTED.md`.
 - **Problems and fixes:** A check on 31 quiet minutes failed once and then passed, most likely because it looked at the clock twice on a slow computer; quiet time is now counted in whole minutes. gstack reads its settings only from `main`, so the line for the new files in `.gstack/pregate.json` counts only once it is there.
-- **Still open:** Nobody measures yet whether the computer is full, so no time of the tests is kept and the two warnings on time stay silent. `was_full` in `run.py` is the one place that `machine.py` has to answer.
+- **Still open:** The kind of the two lines for the computer is Claude's choice, "Hard limit"; Charlie has only given their numbers and his yes to waiting. He decides at step 7.
 
 ## Step 6. Evidence
 
 - **Who:** Claude, with a checker that has a clean context
-- **In short:** -
-- **What happened:** Waiting for step 5.
-- **Evidence:** None yet.
-- **What changed:** Nothing.
-- **Problems and fixes:** None.
-- **Still open:** Nothing.
+- **In short:** read once by a checker; its points are fixed; 55 of 56 promises pass; the full pass and the second reading are still to come
+- **What happened:** A reader with a clean context tried the build: promises 1 and 4 met, 2, 3, 5 and 6 partly. `/review` found nothing more. Fixed, each with a check and a planted fault: the time a run stood still became work as soon as one file changed, and now every script that looks at a run writes that time into its log, and the next look writes when work began again; a changed `TESTED.md` made settled code unsettled; the message could say "Warnings passed: None" while the page warned; a planned fault with ", accepted: " in its text was missing from the message; the same wait logged again forgot since when; a run could wait for a stopped or aborted run without a word that its code may never come. The line for the work time in `GUARDRAILS.md` has Charlie's later words too.
+- **Evidence:** The checks failed first with: "one changed file turns the time a run stood still into work: 0.52 hours"; "code that is committed does not count as settled when only a file that the scripts write has changed"; "a warning is passed after the message was written, and nobody says that the message does not name it"; "a planned fault is missing from the message because of the words in its text"; "a run that logs the same wait again forgets since when it waits"; "a run waits for the code of a run that was stopped, and nobody says that it may never come"; and for the merge "a run that waits for other code and one that waits for the computer do not look the same on the page" and "when the computer had room all the time, the times are thrown away". After the fixes: "51 of 52 promises pass.", and with the merge "55 of 56 promises pass." The one that fails is What is tested, 1, as in step 5. 33 planted faults around the first part and 136 around the merge were tried, each only against its own check: all are caught.
+- **What changed:** `run.py`, `page.py`, `breaks.py`, `test.py`, `tests/machine.py`, `GUARDRAILS.md`, `PRINCIPLES.md`, `TESTS.md` and `CLAUDE.md`.
+- **Problems and fixes:** The merge was made in a copy and taken over in one go, so that the scripts here worked at every moment. One planted fault of the resource limits was missed after the merge, because its check looked at a log that was already corrected; it looks at the log itself now, and catches it.
+- **Still open:** Standing still that no script saw cannot be found again: a file shows only its last change, so after such a gap the first changed file hides it, and the time counts as work. Where a script did see it, the end of the gap is the oldest file that changed afterwards and was not changed again, so some work after it can count as standing still. A run whose work waits for the computer at Claude's turn is never shown as standing still. The full pass of `breaks.py`, which writes the rows of `TESTED.md`, and the second reading.
 
 ## Step 7. Real run
 
