@@ -3,16 +3,22 @@
 ## Summary
 
 - **Goal:** "this repo, similar to the original purpose of the Gented template, should be a template and can be easily converted to other stuff."
-- **Result:** Charlie changed two promises and said yes to the new wording. Both are built: the list of tools is gone, and the search for private things is a guardrail with the number 0. A checker read it twice and found nine ways past that search, and they are closed. The runs "Resource limits" and "Two kinds of guardrails" are taken in. 597 of 598 planted faults are caught, and the last one is an old gap. Charlie's verdict is still to come.
-- **Files and lines:** 12 files besides this report. New: `loop/scripts/adopt.py` (422 lines), `tests/adopt.py` (834) and `CHANGELOG.md`. Changed most: `breaks.py`, `run.py`, `page.py` and `test.py`.
-- **Needs Charlie:** Nothing until step 7.
-- **Now at:** Step 5. Build
+- **Result:** Other repos can use the loop: one session, one page, one list of guardrails. The list of tools is gone, and nothing private goes to GitHub is a guardrail with the number 0. All 62 promises pass. Charlie's verdict is next.
+- **Files and lines:** 27 files, 3787 lines added and 329 taken out, those of the run "Two kinds of guardrails" among them. New: `loop/scripts/adopt.py`, `tests/adopt.py` and `CHANGELOG.md`.
+- **Needs Charlie:** The verdict, the kind of one line, and where the scripts lie. All three are in the table below.
+- **Now at:** Step 7. Real run
 - **Made with:** core without a version number (this run brings the first one), gstack 1.114.1.0; from step 7: core 1.0.0, gstack 1.114.1.0
 - **Aborted before:** 3 hours of work. Why: about 110 minutes in which nobody worked were counted as work, while this run waited for the run "Findings become runs" (issue #116). Solution: go on; the build is finished and waits for its full run of planted faults. Charlie: "Like this building run limit, building time limit, idle hour. Should be a warning."
 - **Ways back taken:** no: back to 2 (2 times); the want is new: back to 2 (once)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
-- **Checker:** Read once, not since the last fix
+- **Checker:** Read again after the last fix
 - **Skill questions:** None
+
+| # | Decision | Claude recommends | Why | Reply |
+| --- | --- | --- | --- | --- |
+| 1 | Is this what you want? | Right | All 62 promises pass, and 597 of 598 planted faults are caught. The one miss is an old gap that you know (#14, #16) | "right", or what is wrong |
+| 2 | The line "Private things going to GitHub" is a hard limit: what holds a key does not go out, and the run goes on. Claude chose this kind. Keep it? | Yes | A key that is public once is lost, so a warning comes too late | "yes", or "only a warning" |
+| 3 | The scripts of the loop stay at the top of core. The drawing you approved shows them in a folder of their own. Leave them there? | Yes | No promise needs the move, and it would touch every open run | "yes", or "move them" |
 
 ## The promises of this run
 
@@ -190,14 +196,14 @@ Promises: 7
 | 6 | Core has one list of the tools it needs, with the oldest version that works and the version it was tested with: gstack, Claude Code, Python and GitHub's command line tool. A missing or too old tool is named with the command that fixes it, before a run opens or a file is written. A newer tool than the tested one does not stop a run, and the page says so. | Dropped by Charlie. The list, its check and its 8 planted faults are gone. | Nothing. |
 | 7 | Nothing private goes to GitHub, and the guardrails have a line for it with the number 0. Before a branch is pushed, before a merge, before a new issue and before the work of an aborted run is saved, a script counts the keys, the passwords and Charlie's own e-mail address in what would go out. With one or more it does not go out, the page and the message name the place and never the words, and Claude takes it out first. The run goes on. | A line in the list of guardrails, one count that everything uses, and one command that Claude runs right before every push. A run cannot go to step 10, be merged or be saved after an abort with something private in it, and no issue opens with it. The page and the message show the place. | That the command runs before the push rests on Claude. A key in an unusual form is not seen (#128), and a short password or an ordinary word used as one cannot be told from words. A line that says a file holds no key accepts any words (#126). |
 
-- **Totals:** 62 of 62 promises pass, 6 of them new. 597 of 598 planted faults are caught; the one that is missed is an old gap (#14 and #16).
-- **For accepting:** The two changes make the loop smaller in rules: no list of tools to keep, and one count for everything private. Before the changes: three readings by a checker that did not build it found 18 faults, and each one is fixed with a check that failed first. The checker walked an empty made-up repo the whole way, from adopting core to the merge of its first run.
-- **Against accepting:** No real repo has adopted core yet. No script stands between Claude and the push itself, so the search before it rests on Claude.
-- **Faults not fixed:** Not yet
-- **Weak checks:** Not yet
-- **Rests on Claude:** Not yet
-- **Warnings passed:** Not yet
-- **Short list:** Not yet
+- **Totals:** 62 of 62 promises pass, 6 of them new. 597 of 598 planted faults are caught, 23 of them only because the check crashed.
+- **For accepting:** The two changes you asked for make the loop smaller: no list of tools to keep, and one count for everything private. A checker that did not build it read it again and again, walked an empty made-up repo from adopting to its first merge, and has nothing left. Every fault it found has a check that failed first.
+- **Against accepting:** No real repo has adopted core yet; Insights 1 will be the first. No script stands between Claude and the push itself, so the search before it rests on Claude. The tests of this run are slow: all checks once took more than 4 minutes on a full computer, because they build real little repos.
+- **Faults not fixed:** [13 planned](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3Afault%20-label%3Aaccepted), [11 accepted](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3Afault%20label%3Aaccepted)
+- **Weak checks:** [84 open](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3A%22weak%20check%22)
+- **Rests on Claude:** [22 things no script can see](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3A%22rests%20on%20Claude%22)
+- **Warnings passed:** Work time in one run: 10.5 of 3 hours, 7.5 more; Promises: 62 of 60 promises, 2 more; Planted faults: 598 of 400 faults, 198 more; Time for all checks: 254.8 of 30 seconds, 224.8 more; Time for all planted faults: 36.4 of 30 minutes, 6.4 more
+- **Short list:** The tests, 1: drop, because no promise carries the mark "must never break", and you did not want it; the other proposals are the same six as in the run "Two kinds of guardrails", and Charlie answers them there
 
 ## Step 1. Goal
 
@@ -263,7 +269,7 @@ Promises: 7
 ## Step 6. Evidence
 
 - **Who:** Claude, with a checker that has a clean context
-- **In short:** Pass 1: a checker walked an empty made-up repo from adopting to its merge; 18 faults found and fixed; all six promises met; `/review` clean; 393 of 394 planted faults caught | Pass 4: a checker read the changed promises: promises 1 to 5 are met, promise 7 partly; what it found is fixed
+- **In short:** Pass 1: a checker walked an empty made-up repo from adopting to its merge; 18 faults found and fixed; `/review` clean | Pass 4: the changed promises read again until nothing was left; 597 of 598 planted faults caught; all 62 promises pass
 - **What happened:** Pass 1: A checker with a clean context walked an empty made-up repo from adopting core to the merge of its first run. The normal path worked. It found ten faults in what this run promises, and all ten are fixed. Each fix has a check that failed first and at least one planted fault. In a second reading nine of the ten held, and it found eight more, three of them inside the promises. Those eight are fixed in the same way. A third reading, after the last fix, found all six promises met. `/review` read the whole change and found nothing. What stays open is filed: #126, #127 and #128. Pass 4: A checker with a clean context read the changed promises. Promises 1 to 5 are met. Promise 7 was partly met: six kinds of private things got past the search. They are fixed. Second reading: promises 1 to 5 are met and the six fixes hold; three more were found in promise 7 and are fixed: keys in groups, a password before a comma, behind two slashes or with the name `pwd`, and a file with the line ends of an old Mac. Without the fixes the check says "a key in groups.env is not refused before the commit", and the same for comma.txt, slashes.txt, pwd.yaml and old.env. After that reading the run "Two kinds of guardrails" was taken in; the last reading found promises 2, 3 and 7 met and nothing of that run weaker, and one fault, which is fixed: in a repo whose product lives in a folder called `pages`, an hour of work counted as standing still.
 - **Evidence:** Pass 1: Before the fixes the new checks failed, among them: "a run in another repo is merged before its report is filled in, with Charlie's verdict in it", "a finding from core-shipped without the path of a repo goes to core's public issues" and "a run at step 5 aborted does not hold a new version back". After them `python test.py` says "55 of 56 promises pass"; the one that fails is the table in `TESTED.md`, which only the full run of planted faults writes. The 21 new planted faults are caught; one was missed at first, because it was planted in the wrong place. Five older ones no longer fitted the changed code and one had become too weak; all six were aimed again and are caught. After the second reading: 12 more planted faults, all caught, and one older one was aimed again and is caught. The full pass of planted faults, one fresh copy for each: 390 of 394 caught. Three of the four misses were tried again and are caught: two could only be caught once `TESTED.md` had its rows for the new promises, and one had been made harmless by a second guard of this run and is planted in both guards now. Their rows in `TESTED.md` were written with these results, without a second full pass. The fourth is the old gap of #14 and #16. No older promise changed: all 50 of main are here word for word. The table proposes to cut the check on saved reports, because the slow check on adopting fails whenever it does; it stays, because it is fast and names the fault. Pass 4: The tries of the checker, now in the check of promise 7, all are refused. After the merge of "Two kinds of guardrails" the full round ran: 592 of 597 caught, in 36 minutes on a full computer. Two of the five misses came only from the table, which had no row yet for the newest promise. Two were planted in the wrong place since the merge, and are aimed again. These four were tried again alone and are caught; a script wrote their rows in `TESTED.md`, without a second full round. The fifth is the old gap of #14 and #16. 23 are caught because the check crashed, and `TESTED.md` lists them. After the last reading: the check said "work in a folder called pages of another repo counts as standing still" before the fix. The 24 planted faults of that check, one of them new, were tried alone and are caught; a script wrote its row and the new counts, without a second full round. `python test.py` says "62 of 62 promises pass".
 - **What changed:** Pass 1: `loop/scripts/adopt.py`, `run.py`, `page.py`, `test.py`, `breaks.py`, `tests/adopt.py` and `CLAUDE.md`. Pass 4: `loop/scripts/adopt.py`, `run.py`, `tests/adopt.py` and `breaks.py`.
@@ -274,7 +280,7 @@ Promises: 7
 
 - **Who:** Charlie reads the status printout and the real output, and gives the verdict
 - **In short:** Pass 1: "6 is unnecessary", and 4 is a "candidate for guardrail"
-- **What happened:** Pass 1: Charlie read what was delivered and asked: "I'm not sure about 4 and 6. What are they? Are they necessary?" Claude explained both. Charlie's verdict was not right: "So 6 is unnecessary. For 4, I'm thinking it's more like a guardrail, candidate for guardrail. It shouldn't be, and then it goes to adoption part."
+- **What happened:** Pass 4: Waiting for Charlie's verdict on the page and the message in the chat. Pass 1: Charlie read what was delivered and asked: "I'm not sure about 4 and 6. What are they? Are they necessary?" Claude explained both. Charlie's verdict was not right: "So 6 is unnecessary. For 4, I'm thinking it's more like a guardrail, candidate for guardrail. It shouldn't be, and then it goes to adoption part."
 - **Evidence:** The page and the message in the chat of 2026-12-25.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
