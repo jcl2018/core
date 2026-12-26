@@ -1,6 +1,7 @@
 """Break each promise on purpose and see whether its check notices.
 
     python breaks.py
+    python breaks.py PATH      the planted faults of another repo, from its tests/faults.json
 
 Copies the repo, makes one break, runs `python test.py` on the copy and records
 whether the check of the promise the break is aimed at failed. Then writes
@@ -10,6 +11,7 @@ repo on GitHub. When GitHub does not answer it stops and leaves TESTED.md as it 
 """
 import ast
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -294,14 +296,14 @@ BREAKS = [
     ("n_log", "the times do not come from the clock", swap(N, "datetime.now().astimezone()", 'datetime.fromisoformat("2026-01-01T12:00:00+00:00")')),
     ("n_log", "the log no longer keeps the estimates", swap(N, "        row.update(left=round(estimate), runs=len(history))\n", "        pass\n")),
     ("n_log", "the log gives Claude's turn while the run waits for Charlie", swap(N, '"Charlie" if step in (*CHARLIES, "aborted") else "Claude"', '"Claude"')),
-    ("n_log", "the report stays at the old step when a run moves", swap(N, 'f"- **Now at:** {place(log + [row])}"', "lambda found: found.group(0)")),
+    ("n_log", "the report stays at the old step when a run moves", swap(N, "{place(log + [row])}\\n- **Made with:**", "{place(log or [row])}\\n- **Made with:**")),
     ("n_log", "a finished run no longer shows its first estimate", swap(G, 'note = f"First estimate: {lasted(before + known[\'left\'])} of work. It took {note}"', "pass")),
     ("n_log", "a run has no log of its times", drop("runs/2026-12-25-three-kinds-of-gaps.times.jsonl")),
     ("n_named", "an aborted run does not count as waiting", swap(G, "(now in (3, 7) or aborted(report)", "(now in (3, 7)")),
     ("n_named", "page.py no longer prints which other runs wait", swap(G, '    print("Also waiting for Charlie: "', '    str("Also waiting for Charlie: "')),
     ("n_apart", "an open run in another folder is left off the page", swap(G, "for home, branch in [(source.parent.parent, \"\")] + list(homes.items()):", "for home, branch in [(source.parent.parent, \"\")]:")),
-    ("n_apart", "a new run takes a folder that is not the folder of a run", swap(N, 'folder.exists() and (branch.startswith("run/") or (folder == first and branch == "main"))', "folder.exists()")),
-    ("n_apart", "a new run overwrites the report of a merged run with the same name", swap(N, 'if git(ROOT, "cat-file", "-e", f"origin/main:runs/{title}.md", check=False) == 0:', "if False:")),
+    ("n_apart", "a new run takes a folder that is not the folder of a run", swap(N, 'folder.exists() and (branch.startswith("run/") or (folder == first and branch == "main" and not HOME))', "folder.exists()")),
+    ("n_apart", "a new run overwrites the report of a merged run with the same name", swap(N, 'if git(here, "cat-file", "-e", f"origin/main:runs/{title}.md", check=False) == 0:', "if False:")),
     ("n_apart", "the merge moves main under a folder that has it open", swap("test.py", 'git("branch", "-f", "main", merged, check=False)', 'git("update-ref", "refs/heads/main", merged)')),
     ("n_status", "at step 8 the estimate leaves out the way back", swap(N, 'behind = 3 if step == "8" else int(step)', "behind = int(step)")),
     ("n_status", "a past run that went back makes one pass look too long", swap(N, "/ max(1, passes)", "")),
@@ -367,8 +369,8 @@ BREAKS = [
     ("h4", "a report past step 5 does not give the gate's answer", both(sub(MINE, r"^- \*\*Now at:\*\*[^\n]*", "- **Now at:** Step 8. Correction"), sub(MINE, r"^- \*\*Gate:\*\*[^\n]*\n", ""))),
     ("h4", "a refusal of the gate is left open in a report", both(sub(MINE, r"^- \*\*Now at:\*\*[^\n]*", "- **Now at:** Step 8. Correction"), sub(MINE, r"^- \*\*Gate:\*\*[^\n]*", "- **Gate:** Refused: a new file"))),
     ("n_broken", "one broken report stops the page of every run", swap(G, "        except (Exception, SystemExit) as fault:", "        except ZeroDivisionError as fault:")),
-    ("n_broken", "the page does not name a report it cannot show", swap(G, "page(views, views[0][0], lost)", "page(views, views[0][0])")),
-    ("n_broken", "of two waiting runs with one name the second is left out", swap(G, "if key != source.stem])", "if key != source.stem], run_of(report)[0])")),
+    ("n_broken", "the page does not name a report it cannot show", swap(G, "page(views, views[0][0], lost, named)", "page(views, views[0][0], (), named)")),
+    ("n_broken", "of two waiting runs with one name the second is left out", swap(G, ".values() if path != source])", ".values() if path != source], run_of(report)[0])")),
     ("n_broken", "a run can be opened under a name that git or the page cannot use", sub(N, r'    if not re\.fullmatch\(r"\[a-z0-9\][^\n]*\n[^\n]*\n', "")),
     ("n_broken", "a run can be opened without a name", swap(N, "if not name.strip() or re.search", "if re.search")),
     ("n_broken", "a stray file in the main folder counts as an open run", swap(N, 'if known[first] == "main" and first in ours', "if False and first in ours")),
@@ -403,13 +405,13 @@ BREAKS = [
     ("g2", "a limit is taken off without Charlie's words", both(sub(L, r"^\| Tries on [^\n]*Fixes[^\n]*\n", ""), swap(N, "TIME, TRIES, OPEN, ASKED = (\"Work time in one run\", \"Tries on one failing check\", ", "TIME, OPEN, ASKED = (\"Work time in one run\", "))),
     ("g2", "a pass does not start the count of tries again", swap(N, '0 if row["passed"] else failed', "failed")),
     ("g2", "after Charlie's answer the run gets no new allowance", swap(N, "again = lambda line: 1 + sum(", "again = lambda line: 1 or sum(")),
-    ("g2", "an aborted run goes on although the limit on open runs is reached", swap(N, "if len(taken(folders())) >= limits()[OPEN]:", "if False:")),
+    ("g2", "an aborted run goes on although the limit on open runs is reached", swap(N, "if len(taken(everywhere())) >= limits()[OPEN]:", "if False:")),
     ("g2", "the page does not show the solution of an aborted run", swap(G, '{said("Solution")}', "")),
     ("g2", "the page does not show how close a run is to its limits", swap(G, "rails = \"\" if over(report)", 'rails = "" if True')),
     ("g2", "a report of an aborted run brings no solution", sub(MINE, r"^- \*\*Now at:\*\* ([^\n]*)", r"- **Now at:** \1, aborted\n- **Why it was aborted:** It ran out of time.")),
     ("g2", "CLAUDE.md holds a limit of its own", add(C, "- Ask at most 6 decisions at one stop.\n")),
     ("a_adopt", "adopting a repo loses what its CLAUDE.md held", swap(A, "new = old + (", "new = (")),
-    ("a_adopt", "adopting a second time adds the lines again", swap(A, "done = [start for start in text if MARK.encode() in text[start]]", "done = []")),
+    ("a_adopt", "adopting a second time adds the lines again", swap(A, "done = [start for start, (_row, text) in held.items() if MARK.encode() in text]", "done = []")),
     ("a_adopt", "the lines are written on main", swap(A, 'BRANCH = "<!-- core: the loop of this repo -->", "adopt-core"', 'BRANCH = "<!-- core: the loop of this repo -->", "main"')),
     ("a_adopt", "a branch of somebody else is used", swap(A, "if not done and branch:", "if False:")),
     ("a_adopt", "a CLAUDE.md that is in no commit yet is passed over", swap(A, 'if not row and (repo / "CLAUDE.md").exists():', "if False:")),
@@ -425,7 +427,7 @@ BREAKS = [
     ("a_own", "a run report counts as a copy of its form", swap(A, "not is_core and not report and", "not is_core and")),
     ("a_version", "a changed loop ships without a new number", swap(A, "if not note or numbers(number) <= numbers(last):", "if False:")),
     ("a_version", "a new version ships without a note", swap(A, "if not note or numbers", "if numbers")),
-    ("a_version", "the merge no longer asks for a version", swap("test.py", 'version = load_script("run.py").adoption().due(git)', 'version = ""')),
+    ("a_version", "the merge no longer asks for a version", swap("test.py", 'version = "" if other_repo(ROOT) else rules().due(git)', 'version = ""')),
     ("a_version", "the tag stays on this computer", swap("test.py", 'f"{merged}:refs/tags/{version}"', 'f"{merged}:refs/heads/main"')),
     ("a_version", "a tag on a branch that is not merged counts as shipped", swap(A, '"tag", "--merged", "origin/main"', '"tag"')),
     ("a_version", "a new version does not wait for a build in another repo", swap(A, "new != now and not building()", "new != now")),
@@ -434,10 +436,26 @@ BREAKS = [
     ("a_version", "the other repos use the folder core is built in", swap(A, 'return first.with_name(f"{first.name}-shipped")', "return first")),
     ("a_version", "the page does not show the version that waits", swap(G, "versions = adoption().notes() if", "versions = [] if")),
     ("a_version", "a run report no longer gets the versions it is done with", swap(N, "\\n- **Made with:** {adoption().made_with()}", "")),
+    ("a_adopt", "the first run of a repo is stopped by what lies in the owner's own folder", swap(N, ' and not HOME))]', "))]")),
+    ("a_drive", "the limit counts only the runs of one repo", swap(N, "still = taken(everywhere())", "still = taken(known)")),
+    ("a_drive", "a run is built before the yes", swap(N, """if last_step(log) == "2" or not re.search(r'"[^"\\n]{2,}"', yes):""", "if False:")),
+    ("a_drive", "new promises are built on an old yes", swap(N, 'if last_step(log) == "2" or not', "if not")),
+    ("a_drive", "a run opens before the lines are on main", swap(N, "if HOME and adoption().MARK", "if False and adoption().MARK")),
+    ("a_drive", "a run in another repo uses the core that is being built", swap(A, "if CORE != shared() or by_hand():", "if False:")),
+    ("a_drive", "a finding about another repo goes to core", swap(N, 'git(HOME or ROOT, "remote", "get-url", "origin")', 'git(ROOT, "remote", "get-url", "origin")')),
+    ("a_drive", "a run in another repo is merged without its tests", swap("test.py", "if done.returncode == 0:", "if other or done.returncode == 0:")),
+    ("a_drive", "a run is merged with a key in it", swap("test.py", 'return "\\n".join(found) or None', "return None")),
+    ("a_drive", "an abort commits a key", swap(N, '"; ".join(adoption().problems(home))', '""')),
+    ("a_drive", "a missed fault of another repo is not named", sub("breaks.py", r"^        if fault and passed:$", "        if False:")),
+    ("a_page", "the page leaves out the other repos", swap(G, "    core = folders(helper.CORE)\n    others = [] if", "    core = folders(helper.CORE)\n    others = [] if True or")),
+    ("a_page", "a run on the page has no name of its repo", swap(G, "{esc(repo_of(key, core))}", "")),
+    ("a_page", "the view of a run does not name its repo", swap(G, "<h2>Run in {", "<h2>Run {")),
+    ("a_page", "another repo gets a page of its own", swap(G, "next(iter(repos[\"\"]))\n", "next(iter(folders(source.parent.parent)))\n")),
+    ("a_version", "a shipped version that was changed by hand is not named", swap(A, "        if by_hand():", "        if False:")),
     ("a_tools", "a tool that is too old goes on", swap(A, 'if not version or numbers(version) < numbers(tool["Oldest that works"])', "if not version")),
     ("a_tools", "a missing tool goes on", swap(A, "if not version or numbers(version) <", "if version and numbers(version) <")),
     ("a_tools", "a run opens without a look at the tools", swap(N, "    adoption().need_tools()\n", "")),
-    ("a_tools", "a repo adopts core without a look at the tools", swap(A, "    need_tools()\n    path = ", "    path = ")),
+    ("a_tools", "a repo adopts core without a look at the tools", swap(A, "    need_tools()\n    repo = ", "    repo = ")),
     ("a_tools", "the command that fixes a tool is not named", swap(A, ". This fixes it: {tool['When too old' if version else 'When missing']}", "")),
     ("a_tools", "a newer tool stops the work", swap(A, 'if not version or numbers(version) < numbers(tool["Oldest that works"])', 'if numbers(version or "0") != numbers(tool["Tested with"])')),
     ("a_tools", "the page does not say that a tool is newer than the tested one", swap(A, 'if version and numbers(version) > numbers(tool["Tested with"])]', "if False]")),
@@ -640,7 +658,35 @@ def load(name, home=ROOT):
     return module
 
 
-def main():
+def of_another_repo(home):
+    """Plant the faults that another repo lists, one at a time in a copy of it, and run the tests of that repo. A fault its tests miss is named."""
+    helper, home = load("run").adoption(), Path(home).resolve()
+    helper.repo_for_run(home)
+    command, missed = helper.test_command(home), []
+    faults = json.loads((home / "tests" / "faults.json").read_text(encoding="utf-8"))
+    for fault in [None, *faults]:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            copy = Path(folder) / "copy"
+            shutil.copytree(home, copy, ignore=SKIP)
+            if fault:
+                try:
+                    swap(fault["file"], fault["old"], fault["new"])(copy)
+                except LookupError as stale:
+                    missed.append(f"{fault['what']} ({stale})")
+                    continue
+            passed = subprocess.run(command, cwd=copy, shell=True, capture_output=True).returncode == 0
+        if not fault and not passed:
+            sys.exit(f"refused: the tests of {home.name} fail before a fault is planted")
+        if fault and passed:
+            missed.append(fault["what"])
+    print(f"Breaks caught in {home.name}: {len(faults) - len(missed)} of {len(faults)}.")
+    if missed:
+        sys.exit("missed: " + "; ".join(missed))
+
+
+def main(other=None):
+    if other:
+        return of_another_repo(other)
     sys.stdout.reconfigure(errors="replace")  # a sign the computer cannot print stops nothing
     checks, findings = load("test"), load("run")
     found, repo = findings.open_findings(), findings.repo()  # first of all: without GitHub nothing is counted and nothing is written
@@ -689,6 +735,8 @@ def main():
         new_tests = (ROOT / "test.py").read_text(encoding="utf-8")
         altered, _removed = changed(old_tests + (at_last_run(MORE) or ""), new_tests + (ROOT / MORE).read_text(encoding="utf-8"))
         shared, gone = others(old_tests, new_tests)
+        old_more, new_more = top(at_last_run(MORE) or ""), top((ROOT / MORE).read_text(encoding="utf-8"))
+        shared += [f"{name} in {MORE}" for name in old_more if name not in key and old_more[name] != new_more.get(name)]
         was = {name: text for text, name in promises_in(old_tests)}
         caught_before = {}
         for row in (old_table or "").splitlines():
@@ -761,4 +809,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(*sys.argv[1:])

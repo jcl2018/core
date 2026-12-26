@@ -10,3 +10,6 @@
 {"at": "2026-12-25T16:43:48-08:00", "step": "5", "turn": "Claude", "done": 1, "of": 4, "what": "the failing checks", "left": 71, "runs": 2}
 {"at": "2026-12-25T16:57:14-08:00", "step": "5", "turn": "Claude", "done": 2, "of": 4, "what": "adopting a repo, the tools, the versions and the check for private words", "left": 71, "runs": 2}
 {"at": "2026-12-25T17:07:47-08:00", "step": "5", "turn": "Claude", "done": 3, "of": 4, "what": "part A tried with planted faults", "left": 65, "runs": 2}
+{"at": "2026-12-25T19:02:58-08:00", "step": "5", "turn": "Claude", "done": 4, "of": 8, "what": "the other run is taken in", "left": 197, "runs": 2}
+{"at": "2026-12-25T19:10:37-08:00", "step": "5", "turn": "Claude", "done": 5, "of": 8, "what": "runs, limit, page, findings, merge and faults for other repos", "left": 145, "runs": 2}
+{"at": "2026-12-25T19:21:23-08:00", "step": "5", "turn": "Claude", "done": 6, "of": 8, "what": "planted faults of the six promises tried", "left": 110, "runs": 2}

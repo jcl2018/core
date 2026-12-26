@@ -1,6 +1,7 @@
 """One simple check per approved promise. Run: python test.py
 
 `python test.py merge` merges the run's branch into main, and only when every check passes on the commit that is merged.
+`python test.py merge PATH` does the same for the folder of a run in another repo, with the tests of that repo.
 """
 import contextlib
 import importlib.util
@@ -18,7 +19,7 @@ from types import SimpleNamespace
 from urllib.parse import quote
 
 sys.dont_write_bytecode = True  # loading the repo's scripts must leave no cache files behind
-ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] != "merge" else Path(__file__).parent
+ROOT = Path(sys.argv[-1]) if len(sys.argv) > 1 and sys.argv[-1] != "merge" else Path(__file__).parent
 
 FIELDS = ["Who", "What happened", "Evidence", "What changed", "Problems and fixes", "Still open"]
 SUMMARY = ["Goal", "Result", "Files and lines", "Needs Charlie"]
@@ -2416,12 +2417,27 @@ def main():
 
 # ---- Merging ---------------------------------------------------------------
 
+def rules():
+    """The script that knows the repos and the versions, from the folder of this file."""
+    spec = importlib.util.spec_from_file_location("adopt", Path(__file__).parent / "loop" / "scripts" / "adopt.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def other_repo(root):
+    """The repo of a folder, when it is another one than core."""
+    return rules().repo_for_run(root) if (Path(root) / ".git").exists() and Path(root).resolve() != Path(__file__).resolve().parent else None
+
+
 def blocked(root):
     """Why the commit in a folder may not be merged, or None when the test command passes on it."""
-    done = subprocess.run([sys.executable, str(Path(root) / "test.py")], cwd=root, capture_output=True, text=True,
+    other = other_repo(root)
+    done = subprocess.run(rules().test_command(root) if other else [sys.executable, str(Path(root) / "test.py")], shell=bool(other), cwd=root, capture_output=True, text=True,
                           encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     if done.returncode == 0:
-        return None
+        found = rules().problems(root) if (Path(root) / ".git").exists() else []  # nothing private, and no copy of the loop
+        return "\n".join(found) or None
     return "the test command fails on this commit: " + (done.stdout.strip().splitlines() or ["it printed nothing"])[-1][:120]
 
 
@@ -2452,7 +2468,7 @@ def merge():
     reason = blocked(ROOT)
     if reason:
         sys.exit(f"refused: {reason}")
-    version = load_script("run.py").adoption().due(git)  # a changed loop needs a new version number
+    version = "" if other_repo(ROOT) else rules().due(git)  # a changed loop needs a new version number
     merged = git("commit-tree", f"{head}^{{tree}}", "-p", base, "-p", head, "-m", f"Merge {branch} into main")
     git("push", "--atomic", "origin", f"{merged}:refs/heads/main", *([f"{merged}:refs/tags/{version}"] if version else []))
     if version:
@@ -2465,6 +2481,9 @@ def merge():
 
 def after_merge():
     """The last words of a merge: how many faults are planned, and the command that opens one run for them."""
+    if other_repo(ROOT):
+        print(f"See whether a fault of this repo is planned: python run.py next {ROOT}")
+        return 0
     try:
         faults = load_script("run.py").planned()
         print(f"{len(faults)} {'fault is' if len(faults) == 1 else 'faults are'} planned. Open a run for them, or see which one they join: python run.py next")
@@ -2475,4 +2494,4 @@ def after_merge():
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(errors="replace")  # a sign the computer cannot print stops nothing
-    sys.exit(merge() or after_merge() if sys.argv[1:] == ["merge"] else main())
+    sys.exit(merge() or after_merge() if sys.argv[1:2] == ["merge"] else main())

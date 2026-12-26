@@ -46,7 +46,10 @@ def first_world(home):
     """Core with version 1.0.0 shipped, and two repos with a main of their own. Every check gets a copy of it."""
     shutil.copytree(ROOT, home / "core", ignore=shutil.ignore_patterns(".git", ".gstack", "pages", "__pycache__", "2026-*"))
     write(home / "core" / "CHANGELOG.md", "# Changelog\n\n## 1.0.0\n\nThe first version.\n")
-    write(home / "newsletter" / "CLAUDE.md", "# Newsletter\n\nNo line at the end of this file: keep it so.\r\nmine")
+    rails = (home / "core" / "GUARDRAILS.md").read_text(encoding="utf-8")
+    write(home / "core" / "GUARDRAILS.md", re.sub(r"(?m)^(\| Runs open at once \| )\d+", r"\g<1>2", rails))  # a small limit keeps the check short
+    write(home / "newsletter" / "check.py", "import sys\nsys.exit('hello' not in open('letter.txt').read())\n")
+    write(home / "newsletter" / "CLAUDE.md", "# Newsletter\n\n<!-- gstack:verify: python check.py -->\nNo line at the end of this file: keep it so.\r\nmine")
     write(home / "newsletter" / "letter.txt", "hello\n")
     write(home / "trading" / "readme.txt", "hello\n")
     for name in ("core", "newsletter", "trading"):
@@ -143,7 +146,7 @@ def ship(core, number):
 
 # ---- the checks, one for each promise -------------------------------------------
 
-CHECKS = ["a_adopt", "a_drive", "a_page", "a_own", "a_version", "a_tools"]
+CHECKS = ["a_adopt", "a_drive", "a_work", "a_page", "a_own", "a_version", "a_tools"]
 
 
 @functools.cache
@@ -224,29 +227,87 @@ def a_adopt(_text):
 
 @apart
 def a_drive(_text):
-    """Test cases 1 and 2: the same refusals in every repo, and one limit over all of them."""
+    """Test cases 1 and 2: the same refusals in every repo, and one limit over all of them. Then the parts of the loop that work on the repo of a run."""
     with world() as home:
-        core = home / "core"
-        if (core / SCRIPT).exists():
-            for name in ("newsletter", "trading"):
-                adoption(core).main(["repo", str(home / name)])
-                git(home / name, "push", "-q", "origin", "adopt-core:main")
-        shared = home / "core-shipped" if (home / "core-shipped").exists() else core
-        script = runner(shared) if (core / SCRIPT).exists() else load(core / "run.py")
-        reason = refused(script.main, ["open", "letter", "The letter", str(home / "newsletter")])
+        core, repo, shared = home / "core", home / "newsletter", home / "core-shipped"
+        adoption(core).main(["repo", str(repo)])
+        adoption(core).main(["repo", str(home / "trading")])
+        script = runner(shared)
+        if "his yes" not in refused(script.main, ["open", "letter", "The letter", str(repo)]):
+            return "a run opens in another repo before its lines are on main"
+        for name in ("newsletter", "trading"):
+            git(home / name, "push", "-q", "origin", "adopt-core:main")
+        if "core-shipped" not in refused(runner(core).main, ["open", "letter", "The letter", str(repo)]):
+            return "a run opens in another repo with the core that is being built"
+        reason = refused(script.main, ["open", "letter", "The letter", str(repo)])
         reports = list(home.glob("newsletter*/runs/*letter.md"))
         if reason or len(reports) != 1:
             return f"no run can be opened in another repo: {reason.strip()[:80]}"
-        for step in ("4", "5"):
-            if not refused(script.main, ["step", step, str(reports[0])]):
-                return "a run in another repo builds before Charlie's yes"
-        script.main(["open", "own", "Core's own"])
+        report, folder, move = reports[0], reports[0].parent.parent, lambda step: refused(script.main, ["step", step, str(reports[0])])
+        if [name for name in ("run.py", "PRINCIPLES.md", "GUARDRAILS.md", "loop", "runs/TEMPLATE.md") if (folder / name).exists()]:
+            return "a run in another repo makes a copy of the loop there"
+        if "yes" not in move("4") or move("2") or "yes" not in move("5") or move("3") or "yes" not in move("4"):
+            return "a run in another repo builds before Charlie's yes"
+        text = report.read_text(encoding="utf-8").replace("<Charlie's yes and his edits, with his words in quotes: \"...\">", 'Charlie said "yes, build it".')
+        write(report, text)
+        if move("4") or move("2") or "yes" not in move("4"):
+            return "after Charlie's yes a run in another repo does not go on, or new promises are built on an old yes"
+        script.main(["open", "own", "Core's own"]) if refused(script.main, ["open", "own", "Core's own"]) else None
         for more in ([str(home / "trading")], []):
             if "limit" not in refused(script.main, ["open", "third", "A third", *more]):
                 return "with as many runs open as the limit allows, one more is opened in another repo or in core"
-        copied = [name for name in ("run.py", "PRINCIPLES.md", "GUARDRAILS.md", "runs/TEMPLATE.md") if (reports[0].parent.parent / name).exists()]
-        if copied:
-            return f"a run in another repo makes a copy of the loop there: {copied[0]}"
+    return None
+
+
+def a_work(_text):
+    """More of test case 1: findings, planted faults, the merge and an abort, each in the repo of the run. Its result counts for a_drive."""
+    with world() as home:
+        adoption(home / "core").main(["repo", str(home / "newsletter")])
+        git(home / "newsletter", "push", "-q", "origin", "adopt-core:main")
+        script = runner(home / "core-shipped")
+        folder = script.main(["open", "letter", "The letter", str(home / "newsletter")]) or home / "newsletter-2"
+        return working(home, script, next((folder / "runs").glob("*letter.md")), folder)
+
+
+def working(home, script, report, folder):
+    shared, sent = home / "core-shipped", []
+    git(folder, "remote", "set-url", "origin", "https://github.com/owner/newsletter.git")
+    script.gh = lambda path, data=None, method="POST": sent.append(path) or ({"number": 7} if data else [])
+    write(home / "words.md", "The letter has no end.\n")
+    script.main(["find", "fault", "The letter, 1", "Claude in a-run", "No end", str(home / "words.md"), str(folder)])
+    script.main(["next", str(folder)])
+    if not sent or [path for path in sent if not path.startswith("repos/owner/newsletter/issues")]:
+        return "a finding about another repo is not an issue of that repo"
+    git(folder, "remote", "set-url", "origin", "../github-newsletter")
+    faults = [{"what": "no greeting", "file": "letter.txt", "old": "hello", "new": "bye"}, {"what": "a longer greeting", "file": "letter.txt", "old": "hello", "new": "hello all"}]
+    write(folder / "tests" / "faults.json", json.dumps(faults[:1]))
+    breaker = load(shared / "breaks.py")
+    if refused(breaker.main, str(folder)):
+        return "a planted fault that the tests of another repo catch is not counted as caught"
+    write(folder / "tests" / "faults.json", json.dumps(faults))
+    if "a longer greeting" not in refused(breaker.main, str(folder)) or "bye" in (folder / "letter.txt").read_text(encoding="utf-8"):
+        return "a planted fault that the tests of another repo miss is not named, or it stays in the repo"
+    def merge(wanted):
+        commit(folder)
+        git(folder, "merge", "-q", "origin/main")
+        git(folder, "push", "-q", "origin", "HEAD")
+        merger = load(shared / "test.py")
+        merger.ROOT = folder
+        told = refused(merger.merge)
+        return (wanted in told if wanted else not told) and (git(folder, "rev-parse", "origin/main^{tree}") == git(folder, "rev-parse", "HEAD^{tree}")) != bool(wanted)
+    write(folder / "letter.txt", "bye\n")
+    if not merge("fails"):
+        return "a run in another repo is merged although the tests of that repo fail"
+    write(folder / "letter.txt", "hello again\n")
+    if not merge("") or git(folder, "tag"):
+        return "a run in another repo whose tests pass is not merged, or gets a version of core"
+    write(folder / "key.txt", "ghp" + "_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8\n")
+    if not merge("a key"):
+        return "a run in another repo is merged with a key in it"
+    write(folder / "new.txt", "ghp" + "_b1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8\n")
+    head = git(folder, "rev-parse", "HEAD")
+    if "not saved" not in refused(script.main, ["ask", "Which one?", str(report)]) or git(folder, "rev-parse", "HEAD") != head:
+        return "an abort commits a key"
     return None
 
 
@@ -255,11 +316,10 @@ def a_page(_text):
     """Test cases 3 and 4: the runs of every repo on one page, each with the name of its repo, and one link."""
     with world() as home:
         core, repo = home / "core", home / "newsletter"
-        if (core / SCRIPT).exists():
-            adoption(core).main(["repo", str(repo)])
+        adoption(core).main(["repo", str(repo)])
         own, other = at_step(core, "blue", "5"), at_step(repo, "red", "3", "Charlie")
-        page = load((home / "core-shipped" if (home / "core-shipped").exists() else core) / "page.py")
-        for report in (own, other):
+        for script, report in ((core, own), (home / "core-shipped", other), (home / "core-shipped", own)):
+            page = load(script / "page.py")
             built = page.write(report)
             if built != core / "pages" / "live.html" or (repo / "pages").exists():
                 return "the page of a run in another repo is a second page"
@@ -268,6 +328,9 @@ def a_page(_text):
                 button = re.search(rf'<button[^>]*data-to="[^"]*{name}"[^>]*>(.*?)</button>', html)
                 if not button or its not in button.group(1) or not re.search(rf'<(?:main|template)[^>]*data-run="[^"]*{name}"', html):
                     return f"the page does not show the run of {its} with the name of its repo"
+            told = re.search(rf'<(?:main|template)[^>]*data-run="[^"]*red"[^>]*>(.*?)</(?:main|template)>', html, re.S).group(1)
+            if "Run in newsletter" not in told or "red" not in re.search(r"<main[^>]*data-run=[^>]*>", html).group(0):
+                return "the view of a run does not name its repo, or the page does not open on the run that waits, in whichever repo"
         if "claude.ai/" in git(repo, "show", "adopt-core:CLAUDE.md"):
             return "a repo that adopts core gets a link of its own"
     return None
@@ -379,6 +442,9 @@ def a_version(_text):
             at_step(repo, "red", step)
             if bool(script.building()) != held:
                 return f"a run at step {step} {'does not hold' if held else 'holds'} a new version back"
+        write(shared / "PRINCIPLES.md", "changed by hand\n")
+        if refused(script.settle) or "by hand" not in " ".join(script.notes()):
+            return "a shipped version that was changed by hand stops the loop, or nobody is told"
         runner(core).main(["step", "2", str(own)])
         if "**Made with:** core 1.1.0, gstack 9999.0" not in own.read_text(encoding="utf-8"):
             return "a run report does not name the version of core and of gstack"
@@ -427,7 +493,8 @@ if __name__ == "__main__":
         with world(first_world) as made:
             asked = {name: start(name, ROOT, made) for name in CHECKS}
             told = {name: one.communicate() for name, one in asked.items()}
-        print(json.dumps({name: json.loads(out) if out else "the check crashed: " + (fault.strip().splitlines() or ["no word"])[-1] for name, (out, fault) in told.items()}))
+        told = {name: json.loads(out) if out else "the check crashed: " + (fault.strip().splitlines() or ["no word"])[-1] for name, (out, fault) in told.items()}
+        print(json.dumps({**told, "a_drive": told["a_drive"] or told["a_work"]}))
     else:
         name, MADE, sys.argv = sys.argv[1], sys.argv[3], ["test.py", str(ROOT)]
         named_report = load(Path(__file__).resolve().parents[1] / "test.py").named_report

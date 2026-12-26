@@ -620,14 +620,14 @@ def build(report, tested="", before=None):
     return page([("run", report, view(report, tested, before))], "run")
 
 
-def page(views, first, lost=()):
+def page(views, first, lost=(), core=""):
     """The whole page: a switch with every run by name, the view of one run open and the others ready to be shown, and the reports that cannot be shown."""
     esc = html.escape
     def button(key, report):
         now = run_of(report)[3]
         state_now = "aborted, waits for you" if aborted(report) else "waits for you" if waits(report) else "finished" if now == FINISHED else f"{'stopped at ' if stopped(report) else ''}step {now} of {len(STEPS)}"
         return (f'<button type="button" data-to="{esc(key)}"{' aria-current="true"' if key == first else ""}{' class="waits"' if waits(report) else ""}>'
-                f"{esc(title_of(report))}<small>{state_now}</small></button>")
+                f"{esc(title_of(report))}<small>{esc(repo_of(key, core))}{state_now}</small></button>")
     still = "".join(button(key, report) for key, report, _view in views if not over(report))
     past = [button(key, report) for key, report, _view in views if over(report)]
     switch = still + (f"<details{'' if still else ' open'}><summary>Past runs: {len(past)}</summary>{''.join(past)}</details>" if past else "")
@@ -635,6 +635,12 @@ def page(views, first, lost=()):
                     for key, _report, inner in sorted(views, key=lambda one: one[0] != first))
     return SHELL.replace("@@SWITCH@@", f'<nav aria-label="Runs">{switch}</nav>' if len(views) > 1 else "").replace(
         "@@BROKEN@@", '<ul class="broken">' + "".join(f'<li data-broken="{esc(key)}"><b>{esc(key)}</b> cannot be shown: {esc(reason)}</li>\n' for key, reason in lost) + "</ul>" if lost else "").replace("@@VIEWS@@", shown)
+
+
+def repo_of(key, core):
+    """The words for the repo of a run. The runs of another repo have its name in front of theirs."""
+    name = key.split("/")[0] if "/" in key else core
+    return f"{name}: " if name else ""
 
 
 def view(report, tested="", before=None, status="", alarm="", rails=""):
@@ -970,6 +976,23 @@ def every_run(source, homes):
     return found
 
 
+def repos_of(home):
+    """The folders of core and of every repo that adopted it, by the name before their runs: none for core. A repo that core does not know is shown alone."""
+    own, helper = folders(home), adoption()
+    if not (home / ".git").exists() or not (helper.CORE / ".git").exists():
+        return {"": own}
+    core = folders(helper.CORE)
+    others = [] if next(iter(own)) not in [next(iter(core)), *helper.adopted()] else helper.adopted()
+    names = [repo.name if [one.name for one in others].count(repo.name) == 1 else f"{repo.parent.name}-{repo.name}" for repo in others]
+    return {"": core if others else own, **{f"{name}/": folders(repo) for name, repo in zip(names, others)}}
+
+
+def runs_of(source, repos):
+    """The report of every run in every repo, by the name of the repo and of its file."""
+    return {f"{name}{key}": one for name, homes in repos.items()
+            for key, one in every_run(source if source.parent.parent in homes else next(iter(homes)) / "runs" / "none.md", homes).items()}
+
+
 def table_of(home, recount):
     """What a folder says is tested, with the open issues of now. A table that cannot be counted again is shown as it is."""
     text = (home / "TESTED.md").read_text(encoding="utf-8", errors="replace") if (home / "TESTED.md").is_file() else ""
@@ -983,14 +1006,16 @@ def table_of(home, recount):
 def write(source, recount=lambda table, _home: table):
     """Build the one page of the repo from every run report, and remember what it showed of each run, to compare with at the next update."""
     source = Path(source).resolve()
-    homes = folders(source.parent.parent)
-    folder = next(iter(homes)) / "pages"
+    repos = repos_of(source.parent.parent)
+    homes, core = {home: branch for some in repos.values() for home, branch in some.items()}, next(iter(repos[""]))
+    folder = core / "pages"
+    named = core.name if (core / ".git").exists() else ""
     folder.mkdir(exist_ok=True)
     memory = folder / "live.json"
     kept = {}
     with contextlib.suppress(OSError, ValueError, AttributeError):  # without its memory the page marks everything as new
         kept = {key: was for key, was in json.loads(memory.read_text(encoding="utf-8")).get("runs", {}).items() if isinstance(was, dict)}
-    runs, run, views, remembered, lost = every_run(source, homes), script("run"), [], {}, []
+    runs, run, views, remembered, lost = runs_of(source, repos), script("run"), [], {}, []
     open_now = len(run.taken(homes)) if (source.parent.parent / ".git").exists() else 1
     for key, (path, report) in runs.items():
         try:  # each run is read apart, so a broken one is named and leaves the others alone
@@ -1000,26 +1025,27 @@ def write(source, recount=lambda table, _home: table):
             # the same content built again keeps its marks; new content is compared with what the page showed last
             before = was.get("before") if was.get("now") == now else was.get("now")
             ended = over(report)
-            tested = table_of(path.parent.parent, recount) if not ended or key == source.stem else ""
+            tested = table_of(path.parent.parent, recount if "/" not in key else lambda table, _home: table) if not ended or path == source else ""
             inner = view(report, tested, before or {"run": None}, status_part(log, datetime.now().astimezone()), alarm, rails)
         except (Exception, SystemExit) as fault:
             lost.append((key, broken(report) or (str(fault) if isinstance(fault, SystemExit) else f"something in it cannot be read, such as a wrong row in a table ({type(fault).__name__}: {fault})")))
             remembered.update({key: kept[key]} if key in kept else {})
             continue
+        inner = inner.replace("<h2>Run</h2>", f"<h2>Run in {html.escape(repo_of(key, named)[:-2])}</h2>", 1) if named else inner
         remembered[key] = {"before": before, "now": now}
         if ended and not tested:
             inner = inner.replace(tested_part(""), '<p class="quiet">This run is over. The tests as they stand now are in the view of the newest run.</p>')
         views.append((key, report, inner))
     def place(one):  # the runs that wait for Charlie, then the open ones, then the finished ones, the newest first
         key, report, _inner = one
-        return (0 if waits(report) else 2 if over(report) else 1, key != source.stem)
+        return (0 if waits(report) else 2 if over(report) else 1, runs[key][0] != source)
     if not views:
         sys.exit("refused: no report can be shown: " + "; ".join(f"{key}: {reason}" for key, reason in lost))
     views = sorted(sorted(views, key=lambda one: one[0], reverse=True), key=place)
     target = folder / "live.html"
-    versions = adoption().notes() if (source.parent.parent / ".git").exists() else []
+    versions = adoption().notes() if (source.parent.parent / ".git").exists() and (adoption().CORE / ".git").exists() else []
     top = "".join(f'<p class="versions">{html.escape(line)}</p>\n' for line in versions)
-    target.write_text(page(views, views[0][0], lost).replace("<body>\n", f"<body>\n{top}", 1), encoding="utf-8", newline="\n")
+    target.write_text(page(views, views[0][0], lost, named).replace("<body>\n", f"<body>\n{top}", 1), encoding="utf-8", newline="\n")
     memory.write_text(json.dumps({"runs": remembered}), encoding="utf-8")
     return target
 
@@ -1028,7 +1054,7 @@ def main(words):
     sys.stdout.reconfigure(errors="replace") if hasattr(sys.stdout, "reconfigure") else None  # a sign the computer cannot print stops nothing
     source = Path(words[0]).resolve()
     recount = None
-    if (Path(__file__).resolve().parent / ".git").exists() and source.parent.parent in folders(Path(__file__).resolve().parent):
+    if (Path(__file__).resolve().parent / ".git").exists() and source.parent.parent in {home for homes in repos_of(Path(__file__).resolve().parent).values() for home in homes}:
         try:
             recount = script("breaks").counter()
         except (Exception, SystemExit) as fault:
@@ -1038,7 +1064,7 @@ def main(words):
     if broken(report):
         sys.exit(f"{source.name} cannot be shown: {broken(report)}. The page shows the other runs.")
     print(opening(report))
-    others = also_waiting([text for key, (_path, text) in every_run(source, folders(source.parent.parent)).items() if key != source.stem])
+    others = also_waiting([text for path, text in runs_of(source, repos_of(source.parent.parent)).values() if path != source])
     print("Also waiting for Charlie: " + (", ".join(others) or "no other run"))
 
 

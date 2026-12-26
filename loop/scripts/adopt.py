@@ -19,6 +19,7 @@ from pathlib import Path
 
 CORE = Path(__file__).resolve().parents[2]
 LOOP = ["PRINCIPLES.md", "TESTS.md", "GUARDRAILS.md", "CLAUDE.md", "run.py", "page.py", "test.py", "breaks.py", "runs/TEMPLATE.md", "loop"]
+VERSION = r"\d+\.\d+\.\d+(?:\.\d+)?"
 MARK, BRANCH = "<!-- core: the loop of this repo -->", "adopt-core"
 KEYS = [r"\b(?:sk-[\w-]{20,}|gh[a-z]_\w{30,}|github_pat_\w{20,}|xox[a-z]-[\w-]{10,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,})", r"-----BEGIN [A-Z ]*PRIVATE KEY",
         r"(?i)(?:password|token|secret|api[_-]?key)[\"']?\s*[:=]\s*[\"'](?=[^\"'\s]*\d)(?=[^\"'\s]*[a-z])[^\"'\s]{12,}[\"']",
@@ -91,7 +92,7 @@ def shared():
 
 def newest():
     """The tag of the last shipped version: only a tag on what GitHub's main holds counts."""
-    tags = [tag for tag in git(CORE, "tag", "--merged", "origin/main").split() if re.fullmatch(r"v\d+\.\d+\.\d+", tag)]
+    tags = [tag for tag in git(CORE, "tag", "--merged", "origin/main").split() if re.fullmatch(f"v{VERSION}", tag)]
     return max(tags, key=numbers, default="")
 
 
@@ -101,7 +102,7 @@ def in_use():
 
 def top_of(changelog):
     """The newest version in the text of a changelog, and its note."""
-    found = re.search(r"^## \[?(\d+\.\d+\.\d+)\b[^\n]*\n(.*?)(?=^## |\Z)", changelog, re.M | re.S)
+    found = re.search(rf"^## \[?({VERSION})\b[^\n]*\n(.*?)(?=^## |\Z)", changelog, re.M | re.S)
     return (found.group(1), found.group(2).strip()) if found else ("", "")
 
 
@@ -110,7 +111,7 @@ def due(at):
     if not at("diff", "--name-only", "origin/main", "HEAD", "--", *LOOP):
         return ""
     number, note = top_of(at("show", "HEAD:CHANGELOG.md"))
-    last = max((tag for tag in at("tag").split() if re.fullmatch(r"v\d+\.\d+\.\d+", tag)), key=numbers, default="v0.0.0")
+    last = max((tag for tag in at("tag").split() if re.fullmatch(f"v{VERSION}", tag)), key=numbers, default="v0.0.0")
     if not note or numbers(number) <= numbers(last):
         sys.exit(f"refused: the loop changed, and CHANGELOG.md does not open with a version above {last[1:]} and a note on it")
     return f"v{number}"
@@ -123,9 +124,9 @@ def made_with():
     return f"core {top_of(changelog.read_text(encoding='utf-8'))[0] if changelog.exists() else 'without a version'}, gstack {version_of(gstack) or 'missing'}"
 
 
-def adopted():
+def adopted(core=CORE):
     """The repos on this computer that adopted core."""
-    return [Path(line) for line in git(CORE, "config", "--get-all", "loop.repo", check=False).splitlines() if Path(line).exists()]
+    return [Path(line) for line in git(core, "config", "--get-all", "loop.repo", check=False).splitlines() if Path(line).exists()]
 
 
 def building():
@@ -144,11 +145,16 @@ def building():
     return held
 
 
+def by_hand():
+    """What somebody changed by hand in the folder with the shipped version."""
+    return git(shared(), "status", "--porcelain") if shared().exists() else ""
+
+
 def settle():
     """Move all repos to the newest shipped version together, unless something is being built in one of them."""
     now = in_use() if (CORE / ".git").exists() else ""
     new = newest() if now else ""
-    if new and new != now and not building():
+    if new and new != now and not building() and not by_hand():
         git(shared(), "switch", "-q", "--detach", new)
 
 
@@ -159,6 +165,8 @@ def notes():
         lines.append(f"Every other repo works with core {now[1:]}: {', '.join(repo.name for repo in repos)}.")
         if (new := newest()) != now:
             lines.append(f"Core {new[1:]} waits for {', '.join(building()) or 'the next command of a run'}.")
+        if by_hand():
+            lines.append(f"The folder {shared().name} was changed by hand. No run of another repo opens, and no new version comes, until that is taken back.")
     return lines + [f"Core was not tested with {tool['Tool']} {version}, only with {tool['Tested with']}." for tool, version in seen() if version and numbers(version) > numbers(tool["Tested with"])]
 
 
@@ -196,7 +204,7 @@ def problems(repo):
     author = " ".join(git(repo, "var", name, check=False) for name in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"))
     looked = [("what is staged", author, added_lines(git(repo, "diff", "--cached", *how)))]
     looked += [(f"commit {short}", people, {"its message": message.splitlines(), **added_lines("\1".join(patch))}) for short, people, message, *patch in commits]
-    mine, loop, is_core, found = own_addresses(repo), loop_files(), next(iter(folders(repo))) == shared().with_name(shared().name.removesuffix("-shipped")), []
+    mine, loop, is_core, found = own_addresses(repo), loop_files(), first_of(repo) == first_of(CORE), []
     for where, people, files in looked:
         if any(address in people.lower() for address in mine):
             found.append(f"the owner's own e-mail address as the author of {where}")
@@ -226,17 +234,49 @@ This repo is worked on by the loop of core, which lives in `{place}` on the owne
 
 - This repo holds only what is its own: its promises and tests, its run reports in `runs/`, and the product. The rules, the scripts, the report form and the guardrails stay in core and are never copied here.
 - Before every commit, `python loop/scripts/adopt.py check` in that folder, with the path of this repo, must find nothing: no key, no e-mail address of the owner, no copy of the loop.
+- The command that runs the tests of this repo stands in this file, in a line `gstack:verify: COMMAND` inside an HTML comment. Its planted faults are a list in `tests/faults.json`.
 """
+
+
+@functools.cache
+def first_of(path):
+    """The first folder of the repo that holds a path, or nothing outside a repo."""
+    top = git(path, "rev-parse", "--show-toplevel", check=False) if Path(path).is_dir() else ""
+    return next(iter(folders(top))) if top else None
+
+
+def claude_md(repo, start):
+    """The CLAUDE.md of a repo at a commit, whatever way it is written: how git lists it, and what it holds."""
+    row = next((line.split("\t") for line in git(repo, "ls-tree", start).splitlines() if line.split("\t")[1].lower() == "claude.md"), None)
+    return row, git(repo, "cat-file", "blob", f"{start}:{row[1]}", raw=True) if row else b""
+
+
+def repo_for_run(path):
+    """The repo a run works in, when it is another one than core. It refuses a repo that did not adopt core, and any other version of core than the shipped one."""
+    repo = first_of(path)
+    if repo is None or repo == first_of(CORE):
+        return None
+    if repo not in adopted():
+        sys.exit(f"refused: {repo.name} has not adopted core")
+    if CORE != shared() or by_hand():
+        sys.exit(f"refused: a run in another repo uses the shipped version of core, as it was shipped. Give this command to the scripts in {shared()}")
+    return repo
+
+
+def test_command(home):
+    """The command that runs the tests of a repo, from the line for it in its CLAUDE.md."""
+    path = Path(home) / "CLAUDE.md"
+    found = re.search(r"<!-- gstack:verify: (.+?) -->", path.read_text(encoding="utf-8", errors="replace") if path.exists() else "")
+    return found.group(1) if found else sys.exit(f"refused: the CLAUDE.md of {Path(home).name} has no line <!-- gstack:verify: COMMAND --> with the command that runs its tests")
 
 
 def adopt(path):
     """Add the lines on a branch of its own. The folder of the repo and its main are not touched, and the branch appears only when its commit is complete."""
     need_tools()
-    path = Path(path).resolve()
-    if not path.is_dir() or not git(path, "rev-parse", "--show-toplevel", check=False):
+    repo = first_of(Path(path).resolve())
+    if repo is None:
         sys.exit(f"refused: {path} is no git repo")
-    repo = next(iter(folders(path)))
-    if repo == shared().with_name(shared().name.removesuffix("-shipped")):
+    if repo == first_of(CORE):
         sys.exit("refused: this is core itself")
     if git(repo, "remote"):
         git(repo, "fetch", "-q", "origin")
@@ -244,13 +284,12 @@ def adopt(path):
     base, branch = known.get("refs/remotes/origin/main") or known.get("refs/heads/main"), known.get(f"refs/heads/{BRANCH}")
     if not base and set(known) - {f"refs/heads/{BRANCH}"}:
         sys.exit(f"refused: {repo.name} has no branch main")
-    names = {start: next((line.split("\t") for line in git(repo, "ls-tree", start).splitlines() if line.split("\t")[1].lower() == "claude.md"), None) for start in (base, branch) if start}
-    text = {start: git(repo, "cat-file", "blob", f"{start}:{row[1]}", raw=True) if row else b"" for start, row in names.items()}
-    done = [start for start in text if MARK.encode() in text[start]]
+    held = {start: claude_md(repo, start) for start in (base, branch) if start}
+    done = [start for start, (_row, text) in held.items() if MARK.encode() in text]
     if not done and branch:
         sys.exit(f"refused: {repo.name} has a branch {BRANCH} that is not from core")
     if not done:
-        row = names.get(base)
+        row, old = held.get(base, (None, b""))
         if not row and (repo / "CLAUDE.md").exists():
             sys.exit(f"refused: the CLAUDE.md of {repo.name} is not in a commit on main, and the lines would clash with it. Commit it first.")
         if row and not row[0].startswith("100"):
@@ -263,7 +302,6 @@ def adopt(path):
             sys.exit("refused: no version of core is shipped yet, so there is nothing a repo could adopt")
         git(CORE, "worktree", "add", "-q", "--detach", str(shared()), newest())
     if not done:
-        old = text.get(base, b"")
         end = b"\r\n" if b"\r\n" in old and b"\n" not in old.replace(b"\r\n", b"") else b"\n"
         new = old + (b"" if not old else end if old.endswith(b"\n") else end * 2) + lines_for_repo().encode().replace(b"\n", end)
         said = b"Adopt the loop of core\n"
