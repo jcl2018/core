@@ -7,6 +7,7 @@
     python run.py try "Shipping, 3" runs/REPORT.md       a fix is made: does the check of that promise pass now?
     python run.py ask "the question" runs/REPORT.md      nothing can go on without Charlie's answer: abort the run
     python run.py go "Charlie's words" runs/REPORT.md    he answered: an aborted run goes on
+    python run.py room "the browser" runs/REPORT.md      wait until the computer has room for heavy work
     python run.py find KIND "Shipping, 3" "Checker in RUN" "Title" words.md    a finding becomes an open issue
     python run.py close 7 "what closed it"               close the issue of a finding
     python run.py next                                   open one run for the planned faults, or name the one they join
@@ -36,6 +37,8 @@ CHARLIES = ("3", "7")  # the steps at which a run waits for his answer
 STRAIGHT = [step for step in STEPS if step != "8"]  # the way of a run that he calls right the first time
 OVER = ("finished", "stopped")
 COUNTED = TIME, TRIES, OPEN, ASKED = ("Work time in one run", "Tries on one failing check", "Runs open at once", "Decisions at one stop")
+COUNTED += (RESOURCES := ("Processor in use", "Memory in use"))  # these two let heavy work wait and abort nothing
+COMPUTER = "the computer"  # whose turn it is while work waits for room
 KINDS = {"fault": ("What goes wrong", "A check in `test.py` fails on it first, and the fix then makes that check pass."),
          "weak check": ("What nobody would notice", "`breaks.py` plants a fault of this kind and `python test.py` catches it."),
          "rests on Claude": ("What no script can see", "A script can see it after all, or it can no longer happen.")}
@@ -187,6 +190,43 @@ def limits():
     if None in found.values():
         raise LookupError("GUARDRAILS.md has no number for: " + ", ".join(line for line in found if not found[line]))
     return {line: float(number.group(1)) for line, number in found.items()}
+
+
+def allowed():
+    """How much of the processor and of the memory may be in use."""
+    numbers = limits()
+    return [numbers[name] for name in RESOURCES]
+
+
+def computer():
+    spec = importlib.util.spec_from_file_location("machine", Path(__file__).with_name("machine.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def room(what, report=None):
+    """Return when the computer has room for heavy work. While it waits, the log of the run says so; without a report that is the run of this folder."""
+    if report is None and (ROOT / ".git").exists():
+        report = ROOT / "runs" / f"{git(ROOT, 'branch', '--show-current').removeprefix('run/')}.md"
+
+    def turn(of, to, **more):
+        try:  # work that waits is not stopped by a log that cannot be written
+            log = read_log(log_of(report)) if report else []
+            if log and log[-1].get("turn") == of:  # never in the turn of Charlie, or after the end of a run
+                move(report, log[-1]["step"], turn=to, **more)
+        except SystemExit as stop:
+            print(stop)
+
+    def tell(full, _since):
+        print(f"{what}: waits for the computer, at its limit: {', '.join(full)}", flush=True)
+        turn("Claude", COMPUTER, waits=what, full=full)
+    try:
+        computer().wait_for_room(allowed(), tell)
+    except OSError as fault:
+        print(f"{what}: starts without a look at the computer: {fault}")
+    finally:
+        turn(COMPUTER, "Claude")
 
 
 def tried(log):
@@ -445,6 +485,8 @@ def main(words):
         abort(words[2], "A question only Charlie can answer", words[1])
     elif len(words) == 3 and words[0] == "go":
         print(go(words[2], words[1]))
+    elif len(words) == 3 and words[0] == "room":
+        room(words[1], words[2])
     elif len(words) == 6 and words[0] == "find":
         find(*words[1:5], Path(words[5]).read_text(encoding="utf-8"))
     elif len(words) == 3 and words[0] == "close":

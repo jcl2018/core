@@ -1798,7 +1798,7 @@ def made_up_repo(home, script):
     """A repo with small limits and the template, in which the script works; GitHub is a stand-in whose main is one commit ahead."""
     home = home / "home"
     (home / "runs").mkdir(parents=True)
-    limits = {"Work time in one run": 3, "Tries on one failing check": 3, "Runs open at once": 2, "Decisions at one stop": 4}
+    limits = {"Work time in one run": 3, "Tries on one failing check": 3, "Runs open at once": 2, "Decisions at one stop": 4, "Processor in use": 80, "Memory in use": 70}
     (home / "GUARDRAILS.md").write_text("| Line | Number |\n| --- | --- |\n" + "".join(f"| {line} | {number} x |\n" for line, number in limits.items()), encoding="utf-8")
     (home / "runs" / "TEMPLATE.md").write_text(read("runs/TEMPLATE.md"), encoding="utf-8")
     (home / ".gitignore").write_text("pages/\n", encoding="utf-8")
@@ -2123,7 +2123,7 @@ def n_log(text):
             rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
             if [row["at"] for row in rows] != [row["at"] for row in sorted(rows, key=lambda row: datetime.fromisoformat(row["at"]))]:
                 return f"{log.name}: the times do not follow each other"
-            if any(row["step"] in script.STEPS and row.get("turn") not in ("Charlie", "Claude") for row in rows):
+            if any(row["step"] in script.STEPS and row.get("turn") not in ("Charlie", "Claude", script.COMPUTER) for row in rows):
                 return f"{log.name}: a line does not say whose turn it was"
             now = field(parts(path.read_text(encoding="utf-8"))[0][1], "Now at")
             if script.place(rows) != now:
@@ -2306,11 +2306,20 @@ def this_computer():
     spec = importlib.util.spec_from_file_location("machine_checks", Path(__file__).with_name("tests") / "machine.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    module.load_script = load_script
-    return module.m_limits, module.m_waits, module.m_side
+    vars(module).update({name: globals()[name] for name in ("ROOT", "load_script", "read", "side", "in_made_up_repo", "made_up_repo", "rails_reason", "refused", "said", "view")})
+    return module.m_limits, module.m_waits, module.m_told, module.m_side
 
 
-m_limits, m_waits, m_side = this_computer()
+m_limits, m_waits, m_told, m_side = this_computer()
+
+
+def ask_for_room():
+    """Running all checks is heavy work, so it waits while the computer is at a limit."""
+    try:
+        load_script("run.py").room("all checks")
+    except (Exception, SystemExit) as fault:  # the checks still run, and say what is broken
+        print(f"all checks: start without a look at the computer: {type(fault).__name__}: {fault}")
+
 
 GROUPS = [
     ("The principles file", [
@@ -2382,7 +2391,7 @@ GROUPS = [
     ("This computer", [
         ("The guardrails hold two lines for this computer: the processor in use and the memory in use, each with a number that Charlie gave. A script measures both from the computer itself, over all programs and not only Claude's.", m_limits),
         ("Heavy work starts only while both are under their limits. Heavy work is a run of all checks, the planted faults, a browser or a new builder. At a limit it waits, and it starts by itself when both have been under for ten seconds.", m_waits),
-        ("Waiting for the computer is logged and does not count as work time. The page shows how much of each is in use, what waits and since when.", None),
+        ("Waiting for the computer is logged and does not count as work time. The page shows how much of each is in use, what waits and since when.", m_told),
         ("The planted faults are tried side by side, as many at once as the limits allow, and they give way to Charlie's own programs. The result is the same as one after the other.", m_side),
     ]),
 ]
@@ -2468,4 +2477,6 @@ def after_merge():
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(errors="replace")  # a sign the computer cannot print stops nothing
+    if len(sys.argv) == 1:  # not for a copy, as breaks.py gives it
+        ask_for_room()
     sys.exit(merge() or after_merge() if sys.argv[1:] == ["merge"] else main())

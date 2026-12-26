@@ -21,8 +21,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).parent
 SKIP = shutil.ignore_patterns(".git", "pages", "__pycache__")
-P, C, T, G, S, N, L = "PRINCIPLES.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py", "TESTS.md", "run.py", "GUARDRAILS.md"
-TESTS, TESTED_BY_THEM = ["test.py", "breaks.py"], ["PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "page.py", "run.py", "runs/TEMPLATE.md", "GUARDRAILS.md"]
+P, C, T, G, S, N, L, M = "PRINCIPLES.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py", "TESTS.md", "run.py", "GUARDRAILS.md", "machine.py"
+TESTS, TESTED_BY_THEM = ["test.py", "tests/machine.py", "breaks.py"], ["PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "page.py", "run.py", "machine.py", "runs/TEMPLATE.md", "GUARDRAILS.md"]
 MINE = "runs/2026-12-25-findings-become-runs.md"  # a report with the pictures of its run and the answer of the gate
 BACK = "runs/2026-12-24-flowchart-and-decision-table.md"  # a finished report of a run that went back to step 4
 R = "runs/2026-12-24-status-printout.md"  # a finished report to break
@@ -407,6 +407,48 @@ BREAKS = [
     ("g2", "the page does not show how close a run is to its limits", swap(G, "rails = \"\" if over(report)", 'rails = "" if True')),
     ("g2", "a report of an aborted run brings no solution", sub(MINE, r"^- \*\*Now at:\*\* ([^\n]*)", r"- **Now at:** \1, aborted\n- **Why it was aborted:** It ran out of time.")),
     ("g2", "CLAUDE.md holds a limit of its own", add(C, "- Ask at most 6 decisions at one stop.\n")),
+    ("m_limits", "the idle time of the processor is counted twice", swap(M, "(system + programs)", "(idle + system + programs)")),
+    ("m_limits", "the computer is measured for a tenth of a second", swap(M, "    sleep(1)\n", "    sleep(0.1)\n")),
+    ("m_limits", "the memory is a share and no percentage", swap(M, "100 * (1 - memory[2] / memory[1])", "1 - memory[2] / memory[1]")),
+    ("m_limits", "another system is measured by a guess", swap(M, '        raise OSError("machine.py cannot measure this computer: it only knows Windows")', "        return 1")),
+    ("m_limits", "the line for the memory is taken off", sub(L, r"^\| Memory in use \| 90 % \| The[^\n]*\n", "")),
+    ("m_limits", "Claude raises the limit on the processor", swap(L, "| Processor in use | 90 % | The", "| Processor in use | 95 % | The")),
+    ("m_limits", "a full computer aborts the run", swap(L, "Heavy work waits, no run is aborted", "The run is aborted", every=True)),
+    ("m_waits", "work starts at the limit", swap(M, "now >= limit", "now > limit")),
+    ("m_waits", "only the processor counts", swap(M, "zip(NAMES, used, limits) if now", "zip(NAMES[:1], used, limits) if now")),
+    ("m_waits", "the limits are typed in the code", swap(M, "zip(NAMES, used, limits)", "zip(NAMES, used, (90, 90))")),
+    ("m_waits", "work waits although there is room", swap(M, "if not reached and not told", "if False")),
+    ("m_waits", "work starts at the first free second", swap(M, "CALM = 10", "CALM = 0")),
+    ("m_waits", "a full second does not start the ten seconds again", swap(M, "calm = None if reached else look if calm is None else calm", "calm = calm or (None if reached else look)")),
+    ("m_waits", "work gives up after half an hour", swap(M, "        look = clock()\n", "        look = clock()\n        if look - began > 1800:\n            raise TimeoutError\n")),
+    ("m_waits", "a run of all checks does not ask for room", swap("test.py", "        ask_for" + "_room()\n    sys", "        pass\n    sys")),
+    ("m_waits", "the checks on a copy wait too", swap("test.py", "    if len(sys.argv) == 1:" + "  # not", "    if True:  # not")),
+    ("m_waits", "the planted faults do not ask for room", swap("breaks.py", '    findings.room("the ' + 'planted faults")\n', "")),
+    ("m_waits", "there is no command for the browser and a new builder", swap(N, "        room(words[1], words[2])\n", "        pass\n")),
+    ("m_waits", "CLAUDE.md does not name the command for the browser", swap(C, 'python run.py room "the browser"', "python run.py")),
+    ("m_told", "the rule on room on this computer is removed", sub(P, r"^- \*\*Room on this computer\.\*\*[^\n]*\n", "")),
+    ("m_told", "waiting for the computer counts as work", swap(N, 'turn("Claude", COMPUTER,', 'turn("Claude", "Claude",')),
+    ("m_told", "the log does not say why work waits", swap(N, "waits=what, full=full)", "waits=what)")),
+    ("m_told", "after the waiting the work is not counted", swap(N, '        turn(COMPUTER, "Claude")\n', "        pass\n")),
+    ("m_told", "waiting is logged while it is Charlie's turn", swap(N, 'if log and log[-1].get("turn") == of:', 'if log:')),
+    ("m_told", "a computer that cannot be measured stops the work", swap(N, '        print(f"{what}: starts without a look at the computer: {fault}")', "        raise")),
+    ("m_told", "a broken log stops the work", swap(N, "        except SystemExit as stop:\n            print(stop)", "        except KeyError as stop:\n            print(stop)")),
+    ("m_told", "the page does not show what waits", swap(G, 'if last.get("turn") == run.COMPUTER:', "if False:")),
+    ("m_told", "a finished run hides how long it waited for the computer", swap(G, "waiting for the computer' if room", "waiting for the computer' if False")),
+    ("m_told", "the page has no bars for the computer", swap(G, "zip(run.RESOURCES, used or ())", "zip(run.RESOURCES, ())")),
+    ("m_told", "the page is built without a look at the computer", swap(G, 'more["used"] = ', "_unused = ")),
+    ("m_side", "the faults are tried one after the other", swap(M, "len(going) >= workers or not another()", "True")),
+    ("m_side", "another fault starts without a look at the computer", swap(M, "or not another()", "")),
+    ("m_side", "faults queue up without a new look", swap(M, "len(going) >= workers or ", "")),
+    ("m_side", "nothing is tried while there is no room", swap(M, "while going and (", "while (")),
+    ("m_side", "a computer that cannot be measured counts as free", swap(M, "            return False", "            return True")),
+    ("m_side", "the answers stand in another order", swap(M, "    return [one.result() for one in started]", "    return [one.result() for one in started[::-1]]")),
+    ("m_side", "a failed try goes on", swap(M, "                for one in done:\n                    one.result()\n", "")),
+    ("m_side", "the faults have the same priority as Charlie's programs", swap(M, "THIS, LOWER)", "THIS, 0x20)")),
+    ("m_side", "the lower priority stays afterwards", swap(M, "THIS, before)", "THIS, LOWER)")),
+    ("m_side", "a fault that no longer fits stops the others", swap("breaks.py", "            return " + "stale\n", "            raise\n")),
+    ("m_side", "a fault for a check that is gone is found out too late", swap("breaks.py", "        if name not " + "in names:", "        if False:")),
+    ("m_side", "the planted faults look at the processor only", swap("breaks.py", "machine.full(machine" + ".measure(), allowed)", "machine.full(machine.measure()[:1], allowed)")),
 ]
 
 
@@ -424,6 +466,26 @@ def run(root):
         elif line.strip() and not line.startswith(" ") and "promises pass" not in line:
             group = line.strip()
     return results
+
+
+def attempt(fault):
+    """Plant one fault in a fresh copy and run the test command on it. A fault that no longer fits is an answer too."""
+    with tempfile.TemporaryDirectory() as folder:
+        copy = Path(folder) / "copy"
+        shutil.copytree(ROOT, copy, ignore=SKIP)
+        try:
+            fault[2](copy)
+        except LookupError as stale:
+            return stale
+        return run(copy)
+
+
+def try_all(faults, names, machine, room):
+    """The answers for all faults in their order, tried side by side while there is room."""
+    for name, _what, _edit in faults:
+        if name not in names:
+            sys.exit(f"a break is aimed at a check that no longer exists: {name}. Aim it at the check that took over.")
+    return machine.side_by_side(faults, attempt, room)
 
 
 def cuts(caught):
@@ -615,19 +677,14 @@ def main():
 
     failed_by = {name: set() for name in key}   # check -> the breaks that made it fail
     hit, missed = {name: [] for name in key}, {name: [] for name in key}
+    findings.room("the planted faults")
+    machine, allowed = findings.computer(), findings.allowed()
     sound = run(ROOT)  # a check that fails before any break is made cannot be credited with catching one
-    for index, (name, what, edit) in enumerate(BREAKS):
-        if name not in key:
-            sys.exit(f"a break is aimed at a check that no longer exists: {name}. Aim it at the check that took over.")
-        with tempfile.TemporaryDirectory() as folder:
-            copy = Path(folder) / "copy"
-            shutil.copytree(ROOT, copy, ignore=SKIP)
-            try:
-                edit(copy)
-            except LookupError as stale:
-                missed[name].append(f"{what} ({stale})")
-                continue
-            results = run(copy)
+    answers = try_all(BREAKS, key, machine, lambda: not machine.full(machine.measure(), allowed))
+    for index, ((name, what, _edit), results) in enumerate(zip(BREAKS, answers)):
+        if isinstance(results, LookupError):
+            missed[name].append(f"{what} ({results})")
+            continue
         for other, where in key.items():
             if sound.get(where) and results.get(where) is False:
                 failed_by[other].add(index)

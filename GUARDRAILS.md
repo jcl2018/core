@@ -10,10 +10,16 @@ Charlie keeps this list. Every line is a number that a script counts, and `run.p
 | Tries on one failing check | 3 tries | Fixes in a row after which the same check still fails, logged with `python run.py try` | The run is aborted |
 | Runs open at once | 4 runs | Runs that are not merged, stopped or aborted | No other run is opened |
 | Decisions at one stop | 4 decisions | Rows in the table of decisions | The rest waits for the next stop |
+| Processor in use | 90 % | The processor of this computer over one second, for all programs together | Heavy work waits, no run is aborted |
+| Memory in use | 90 % | The memory of this computer, for all programs together | Heavy work waits, no run is aborted |
 
 ## What an abort is
 
 Only the run that reached the limit is aborted, and every other run goes on. The script saves its work: it is saved on its branch, nothing is pushed and main stays as it is. Its place is free for another run. The page and the message say what happened and why, and give one solution that Claude recommends. The run goes on when Charlie answers, with `python run.py go "his words"`: the limit it reached then allows as much again, in that run only.
+
+## Room on this computer
+
+The last two lines are about the computer and not about one run. Heavy work asks for room before it starts: a run of all checks, the planted faults, a browser and a new builder. At a limit it waits, and it starts by itself when both have been under their limits for ten seconds. No run is aborted for it, and the wait does not count as work time. The planted faults are tried side by side: another one starts only while there is room, and one is always going.
 
 ## The changes
 
@@ -26,3 +32,5 @@ Only the run that reached the limit is aborted, and every other run goes on. The
 | 2026-12-25 | Decisions at one stop | 4 decisions | "ye s" |
 | 2026-12-25 | Runs open at once | 4 runs | "Let's change the concurrent run number to 4 and start that" |
 | 2026-12-25 | Lines added in one run | taken off | "Start another round to remove that guardrail for a number of lines." |
+| 2026-12-25 | Processor in use | 90 % | "90% and90%", and "Yes" to waiting |
+| 2026-12-25 | Memory in use | 90 % | "90% and90%", and "Yes" to waiting |

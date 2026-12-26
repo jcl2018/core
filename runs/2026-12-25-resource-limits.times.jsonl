@@ -5,3 +5,8 @@
 {"at": "2026-12-25T16:52:38-08:00", "step": "4", "turn": "Claude", "done": 1, "of": 3, "what": "the failing checks", "left": 78, "runs": 2}
 {"at": "2026-12-25T16:56:17-08:00", "step": "5", "turn": "Claude", "left": 75, "runs": 2}
 {"at": "2026-12-25T16:56:18-08:00", "step": "5", "turn": "Claude", "done": 1, "of": 2, "what": "part A: the measuring, the waiting and the faults side by side", "left": 66, "runs": 2}
+{"at": "2026-12-25T19:10:12-08:00", "step": "5", "turn": "the computer", "waits": "all checks", "full": ["Processor in use"], "left": 66, "runs": 2}
+{"at": "2026-12-25T19:54:52-08:00", "step": "5", "turn": "Claude", "left": 66, "runs": 2}
+{"at": "2026-12-25T20:00:21-08:00", "step": "5", "turn": "the computer", "waits": "all checks", "full": ["Processor in use"], "left": 66, "runs": 2}
+{"at": "2026-12-25T20:01:50-08:00", "step": "5", "turn": "Claude", "left": 66, "runs": 2}
+{"at": "2026-12-25T20:27:29-08:00", "step": "5", "turn": "Claude", "done": 2, "of": 2, "what": "part B: the guardrails, the log, the page and the faults side by side", "left": 57, "runs": 2}
