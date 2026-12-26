@@ -165,8 +165,8 @@ def move(report, step, done=None, of=None, what=None, **more):
     if step not in OVER:
         row["turn"] = "Charlie" if step in (*CHARLIES, "aborted") else "Claude"
     row.update(more)
-    if row.get("turn") == "Claude" and (others := waits(report)):  # the run still waits for the computer, whatever part of it is done
-        row.update(turn=COMPUTER, waits=", ".join(one["what"] for one in others), full=[name for name in RESOURCES if any(name in one["full"] for one in others)], since=others[0]["since"])
+    if row.get("turn") == "Claude":  # it works while a job waits: the line is Claude's own, and says what waits
+        row.update(waiting(report))
     if of:
         row.update(done=done, of=of, what=what)
     history = finished_logs(report.parent)
@@ -234,9 +234,15 @@ def waits(report=None):
     return sorted((words for _path, words, alive in notes() if alive and (report is None or words["report"] == str(Path(report).resolve()))), key=lambda words: words["since"])
 
 
+def waiting(report):
+    """What a line of the log says about the work of a run that waits now: nothing when none does."""
+    others = waits(report)
+    return dict(waits=", ".join(one["what"] for one in others), full=[name for name in RESOURCES if any(name in one["full"] for one in others)], since=others[0]["since"]) if others else {}
+
+
 def settled(report, log):
     """The log of a run, with the end of a wait whose program is gone: the last moment it touched its note."""
-    if not log or log[-1].get("turn") != COMPUTER or waits(report):
+    if not log or "waits" not in log[-1] or waits(report):
         return log
     seen = [datetime.fromtimestamp(path.stat().st_mtime).astimezone() for path, words, _alive in notes() if words["report"] == str(Path(report).resolve())]
     kept = {key: log[-1][key] for key in ("step", "left", "runs") if key in log[-1]}
@@ -270,8 +276,8 @@ def room(what, report=None):
                 for path, words, alive in list(notes()):
                     if not alive and words["report"] in ("", str(report)):
                         path.unlink()
-            if waits(report):
-                move(report, log[-1]["step"])
+            if now := waiting(report):
+                move(report, log[-1]["step"], turn=COMPUTER, **now)
 
     def tell(full, since):
         print(f"{what}: waits for the computer since {datetime.fromtimestamp(since):%H:%M}, at its limit: {', '.join(full)}", flush=True)

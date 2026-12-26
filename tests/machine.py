@@ -161,6 +161,15 @@ def waiting_run(home, script):
     room()
     if rows() != before or asked != [[80, 70]]:
         return f"the log grows although nothing waits, or the limits are not the ones of the guardrails: {asked}"
+    stopped, kept = [], script.abort
+    script.abort = lambda _report, line, _count: stopped.append((line, len(rows())))
+    room(processor, during=lambda: [script.move(mine, "5", check="x", passed=False) for _try in range(int(script.limits()[script.TRIES]))])
+    logged(ago(300))
+    room(processor, during=lambda: script.main(["part", "1", "2", "x", str(mine)]))
+    script.abort = kept
+    if stopped != [(script.TRIES, 2 + int(script.limits()[script.TRIES])), (script.TIME, 3)]:
+        return f"while a job waits, a try or a part that Claude logs is not held against the limits, or a line about waiting is: {stopped}"
+    logged(ago(10))
     seen = []
 
     def meanwhile():
@@ -175,7 +184,9 @@ def waiting_run(home, script):
     room(processor, during=meanwhile)
     if seen[0] != (script.COMPUTER, "all checks", [processor]) or script.COMPUTER in ("Claude", "Charlie") or last()["turn"] != "Claude" or {row["step"] for row in rows()} != {"5"}:
         return f"the log does not say what waits for the computer and why, and then that the work goes on: {seen}, {last()}"
-    if seen[1:] != [(script.COMPUTER, "all checks, the browser", [processor, memory]), seen[0], seen[0], 1] or script.waits():
+    if seen[3][0] != "Claude":
+        return f"what Claude does while a job waits in the background does not count as work from the line it logs: {seen[3]}"
+    if seen[1:] != [(script.COMPUTER, "all checks, the browser", [processor, memory]), seen[0], ("Claude", *seen[0][1:]), 1] or script.waits():
         return f"while one of two jobs still waits, the log says that the work goes on, or not what waits: {seen[1:]}"
     hour = [ago(80), ago(70, turn=script.COMPUTER, waits="all checks", full=[processor]), ago(10)]
     if round(60 * script.counts(mine, hour, now)[0][1]) != 20:
@@ -183,6 +194,12 @@ def waiting_run(home, script):
     html = page.status_part(hour[:2], now)
     if any(words not in html for words in ("Waiting for the computer", "all checks", processor, page.clock_time(now - timedelta(minutes=70)))) or "data-eta" in html:
         return "the page does not show what waits for the computer, why and since when, or still names a time at which it is done"
+    beside = hour[:2] + [ago(30, waits="all checks", full=[processor])]
+    if round(60 * script.counts(mine, beside, now)[0][1]) != 40 or "waits" in script.settled(mine, beside)[-1]:
+        return "work beside a job that waits does not count until the next line, or that wait stays in the log after its program is gone"
+    html = page.status_part(beside, now)
+    if "Waiting for the computer" not in html or "not counted as work" in html:
+        return "the page does not show a job that waits while Claude works, or says that this work does not count"
     ended = page.status_part(hour + [{"at": now.isoformat(), "step": "finished"}], now)
     if "20 min of Claude" not in ended or not re.search(r"1 h 00 min waiting for the computer", ended):
         return "a finished run does not say how long it waited for the computer"

@@ -469,9 +469,9 @@ def status_part(log, now):
     else:
         facts.append(("Running for", f'<span class="running">{lasted((now - start).total_seconds() / 60)}</span>'))
         runs = f"{last.get('runs')} finished {'run' if last.get('runs') == 1 else 'runs'}"
-        if last.get("turn") == run.COMPUTER:
+        if last.get("waits"):
             facts.append(("Waiting for the computer", f"{html.escape(last['waits'])}, since {clock_time(datetime.fromisoformat(last.get('since', last['at'])))}. At its limit: {html.escape(', '.join(last['full']))}"))
-            note = "It goes on by itself when there is room. This time is not counted as work."
+            note = "It goes on by itself when there is room. " + ("This time is not counted as work." if last["turn"] == run.COMPUTER else "Claude works on something else meanwhile, and that time counts.")
         elif hit:
             facts.append(("Aborted", clock_time(run.when(last))))
             note = "Its work is saved on its branch, and every other run goes on. This run goes on when you answer."
