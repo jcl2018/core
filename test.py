@@ -1253,13 +1253,14 @@ GROUPS = [("made-up", [("promise-a", a), ("promise-b", b), ("promise-c", c), ("p
 
 """
 ASKS = re.compile(r"(?i)\bmerges? of (?:the )?(?:checks|tests)|\b(?:checks?|tests?|test cases) to (?:cut|merge)|cut or merge|\b(?:a|each) (?:test|check|test case) that (?:proves no promise|Claude proposes)|catches only what another")
-ASKED = re.compile(r"(?i)\b(?:cut|merge|drop|remove|take out)\s+(?:\S+\s+){0,3}?(?:tests?|test cases?|checks?|planted faults?)\b")
+ASKED = re.compile(r"(?i)\b(?:cut|delete|merge|drop|remove|take out)\s+(?:\S+\s+){0,3}?(?:tests?|test cases?|checks?|planted faults?)\b")
 
 
 def cases_reason(report):
-    """A decision that asks Charlie about a test case. A promise, a file or a rule may be asked about."""
+    """A decision that asks Charlie about a test case. A promise, a file or a rule may be asked about, and a decision that names a promise by its number is about that promise."""
+    promise = re.compile("|".join(rf"{re.escape(title)}, \d+" for title, _checks in GROUPS))
     rows = [row for table in tables((parts(report) or [("", "")])[0][1]) for row in table[1:]]
-    return next((f"a decision asks Charlie about a test case: {row[1][:60]}" for row in rows if len(row) > 1 and ASKED.search(re.sub(r"The tests, \d+", "", row[1]))), None)
+    return next((f"a decision asks Charlie about a test case: {row[1][:60]}" for row in rows if len(row) > 1 and ASKED.search(row[1]) and not promise.search(row[1])), None)
 
 
 def small_pass(home):
@@ -1348,7 +1349,9 @@ def w6(text):
     if "made-up-idle" not in (made_up or ""):
         return "the page does not show the checks that catch no break"
     row = "# Run report: r\n\n## Summary\n\n| # | Decision | Claude recommends | Why | Reply |\n| --- | --- | --- | --- | --- |\n| 1 | WHAT | Yes | the check of it is slow | \"yes\" |\n"
-    if cases_reason(row.replace("WHAT", "Merge the promises The tests, 5 and 7?")) or not cases_reason(row.replace("WHAT", "Cut the test case on late orders?")) or not cases_reason(row.replace("WHAT", "Merge two checks?")):
+    if any(cases_reason(row.replace("WHAT", words)) for words in ("Merge the promises The tests, 5 and 7?", "Drop the cuts of checks from The status printout, 13?")):
+        return "a decision about a promise is taken for one about a test case"
+    if not all(cases_reason(row.replace("WHAT", words)) for words in ("Cut the test case on late orders?", "Merge two checks?", "Delete three old checks?")):
         return "a decision that asks Charlie about a test case is not caught"
     full, passed = sample_report(now="Step 7. Real run")[0], ["Promises: 61 of 60 promises, 1 more"]
     good = short_list(full, "The tests, 7: merge with What is tested, 5, because both read the same table; Shipping, 4: drop, because no gate is left")
