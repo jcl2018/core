@@ -4,7 +4,7 @@
 
 - **Goal:** "they will be a proactive agent checking this one, checking the progress, and prompt me the progress. [...] If we simplify the design, it's like every time you meet something, you push the information and pass that to do it."
 - **Result:** The two promises are built. A script keeps a message, only on your turn, and the full context for Claude Duet. The checker reads it next.
-- **Files and lines:** @@FILES@@
+- **Files and lines:** New: `duet.py`, 237 lines. Changed: `run.py` (+18), `page.py` (+22), `test.py` (+213), `breaks.py` (+46), and a few lines in `PRINCIPLES.md` and `CLAUDE.md`.
 - **Needs Charlie:** Nothing until step 7.
 - **Now at:** Step 5. Build
 - **Ways back taken:** None
@@ -73,7 +73,7 @@ Promises: 1, 2
 | 1 | A message only when it is Charlie's turn, and gone after the answer | `duet.py` writes `message.md` from the table of decisions, the same words as on the page. `run.py` calls it at every step and `page.py` with every page. After the answer the script takes its own file away | A run that comes back to step 7 with the old table of decisions still in its report has the old question in the message until Claude writes the new one. The runs that are open now write a message only when they have taken in this code. How often Claude Duet looks is set there |
 | 2 | The full context in plain words, always up to date | `duet.py` writes `context.md`: what core is, how Claude Duet should act, every open run in full, the open issues by kind, and one line for each other run. The page says when the files are old and since when | The counts of the open issues are from the last time a script counted them; the links show the issues of now. The filter for private things is a light one. The queue is not there yet; it joins by itself when main holds it |
 
-- **Totals:** @@TOTALS@@
+- **Totals:** 58 of 58 promises pass, 2 of them new. 514 of 515 planted faults are caught, 44 of them new. The one miss is an old gap that you know (#14, #16). The tests grew by 257 lines, and what they test by 273.
 - **For accepting:** It is one small script and two calls. The message has the words of the page and nothing else. Both files were written into the real folder and read the way Claude Duet reads them. Nothing that goes wrong there can stop a run.
 - **Against accepting:** Nobody has tried it with Claude Duet itself yet. The context is long, about 60 thousand signs with four open runs.
 
@@ -125,12 +125,12 @@ Promises: 1, 2
 ## Step 5. Build
 
 - **Who:** Claude
-- **In short:** one small script writes both files; it was run for real and read; @@SHORT@@
+- **In short:** one small script writes both files; it was run for real and read; 58 of 58 promises pass; 514 of 515 planted faults are caught
 - **What happened:** Claude built `duet.py`. `run.py` calls it at the end of every step, and `page.py` each time the page is built. The folder comes from the settings of git on this computer and is never committed. Three choices are Claude's. After the answer the message file is taken away, and not replaced by one that says "Nothing needs you now": Claude Duet speaks up when the file is there, so a file that is always there could be taken for a message. The script takes away only the two files that it writes itself. A message that says nothing new is not written again, so an old one never looks new. An abort now writes in the summary that an answer is needed, so that only a run that Charlie paused on purpose says "Nothing". Then both files were written into the real folder and read: the promises stood there twice, the open issues four times with different counts, and answered decisions still asked for an answer. All three are fixed.
-- **Evidence:** @@EVIDENCE@@
+- **Evidence:** "58 of 58 promises pass." One pass of all planted faults: 515 faults in 11 minutes, and 508 were caught. Six of the seven missed ones were tried again alone and are caught; the last one is the old gap "`CLAUDE.md` numbers a round in words". Their rows, the counts and the lines on how much the tests grew were put into `TESTED.md` by a script from what these tries showed, and not by a second full pass. Every one of the 58 checks also passes when it runs alone. A run of all checks did not touch the real folder: the time of the file there stayed the same.
 - **Gate:** @@GATE@@
-- **What changed:** @@CHANGED@@
-- **Problems and fixes:** @@PROBLEMS@@
+- **What changed:** New: `duet.py` 237 lines. `run.py` 760 lines (18 added, 2 removed), `page.py` 1163 lines (22 added, 7 removed), `test.py` 3275 lines (213 added, 0 removed), `breaks.py` 1009 lines (46 added, 2 removed), `PRINCIPLES.md` 227 lines (4 added, 0 removed), `CLAUDE.md` 17 lines (1 added, 0 removed). New: the numbers of the tests of this run.
+- **Problems and fixes:** The context left one open run out while it was built, because one name was used twice in the script; the check caught it. One planted fault, a queue that is not merged, was missed at first because the check looked in the wrong folder; the check is changed and catches it. The full pass missed seven faults. Three older ones no longer fitted, because lines of `page.py` had moved; the lines stand again as the faults know them. One was missed because `CLAUDE.md` named a command twice; it names it once again. Two belong to the table `TESTED.md`, which had no row for the new promises yet.
 - **Still open:** The new file `duet.py` may have to be named in the settings of gstack's gate, which main holds.
 
 ## Step 6. Evidence

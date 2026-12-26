@@ -1042,6 +1042,14 @@ def every_run(source, homes):
     return found
 
 
+def in_order(rows, first):
+    """Rows that begin with the name of a run and its report: the runs that wait for Charlie, then the open ones, then the finished ones, the newest first."""
+    def place(row):
+        key, report, *_rest = row
+        return (0 if waits(report) else 2 if over(report) else 1, key != first)
+    return sorted(sorted(rows, key=lambda one: one[0], reverse=True), key=place)
+
+
 def table_of(home, recount):
     """What a folder says is tested, with the open issues of now. A table that cannot be counted again is shown as it is."""
     text = (home / "TESTED.md").read_text(encoding="utf-8", errors="replace") if (home / "TESTED.md").is_file() else ""
@@ -1050,11 +1058,6 @@ def table_of(home, recount):
     except (Exception, SystemExit) as fault:
         print(f"The page shows an older count of the open issues for {home.name}: {type(fault).__name__}: {fault}")
         return text
-
-
-def in_order(rows, first):
-    """Rows that begin with the name of a run and its report: the runs that wait for Charlie, then the open ones, then the finished ones, the newest first."""
-    return sorted(sorted(rows, key=lambda one: one[0], reverse=True), key=lambda one: (0 if waits(one[1]) else 2 if over(one[1]) else 1, one[0] != first))
 
 
 def write(source, recount=lambda table, _home: table, used=None):
