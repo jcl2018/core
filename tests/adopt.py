@@ -9,6 +9,7 @@ import importlib.util
 import io
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -612,7 +613,10 @@ def a_private(_text):
                      "sendgrid.txt": f"SG.{FAKE[:22]}.{FAKE}\n", "mailchimp.txt": "fa4e" * 8 + "-us21\n", "resend.txt": f"re_{FAKE[:8]}_{FAKE[:24]}\n", "stripe.txt": f"use sk_live_{FAKE[:24]}\n",
                      "slack.txt": f"https://hooks.slack.com/services/T{FAKE[:8]}/B{FAKE[:8]}/{FAKE[:24]}\n", "smtp.txt": f"smtp://owner:{long}@mail.example.com:587\n",
                      "head.py": f'send(headers={{"Authorization": "Bearer {long}"}})\n', "head.js": f'"Authorization": "Token {long}",\n', "set.py": f'os.environ["MAIL_API_KEY"] = "{long}"\n', "Dockerfile": f"ENV X_API_KEY {long}\n",
-                     "set.sh": f"export X_API_KEY={long}\n", "indented.txt": f"    MAIL_TOKEN={long}\n", "settings.py": f'SECRET_KEY = "{long}"\n', "lower.ini": f"mail_password={long}\n", "app.yaml": f"mail:\n  api_token: {long}\n"},
+                     "set.sh": f"export X_API_KEY={long}\n", "indented.txt": f"    MAIL_TOKEN={long}\n", "settings.py": f'SECRET_KEY = "{long}"\n', "lower.ini": f"mail_password={long}\n", "app.yaml": f"mail:\n  api_token: {long}\n",
+                     "gitlab.txt": f"use glpat-{long}ab\n", "npm.txt": f"//registry/:_authToken=npm_{FAKE}\n", "hf.txt": f"use hf_{FAKE}\n", "comment.env": f"# MAIL_TOKEN={long}\n",
+                     "short.env": "DB_PASSWORD=" + "hunter22x\n", "short.yaml": "password: " + "Summer2026\n", "quoted.toml": "password = " + '"correcthorsebattery"\n',
+                     "mark.env": b"\xef\xbb\xbf" + f"MAIL_TOKEN={long}\r\n".encode(), "wide.txt": f"MAIL_TOKEN={long}\r\n".encode("utf-16"), "hidden.dat": f"{key}\n", "plus.txt": f"++ {key}\n", "raw.bin": b"\0\1name\0" + key.encode()},
            "e-mail address": {"d.txt": f"write to {OWNER.upper()}\n"}}
     with world() as home:
         script, repo = adoption(home / "core"), home / "newsletter"
@@ -623,7 +627,14 @@ def a_private(_text):
         write(home / "gitconfig", f"[user]\n\temail = {OWNER}\n[core]\n\tautocrlf = false\n")
         os.environ["GIT_CONFIG_GLOBAL"] = str(home / "gitconfig")
         script.main(["repo", str(repo)])
+        git(repo, "config", "user.email", OWNER)
+        if "e-mail address" not in refused(script.main, ["merge", str(repo), "yes"]):
+            return "the lines get to main in a merge that carries Charlie's own e-mail address"
+        git(repo, "config", "user.email", "1+owner@users.noreply.github.com")
         git(repo, "switch", "-q", "-c", "run/x", "adopt-core")
+        write(repo / "rules.yaml", 'password: at-least-12-characters\n"version_token": "release-2026-12-25",\ndb_password: "${DB_PASSWORD_2026}"\npassword: "/run/secrets/db_password"\n')
+        write(repo / "spin.css", ".sk-fading-circle-container-large {}\n")
+        (repo / "picture.png").write_bytes(b"\x89PNG\r\n\x1a\n" + random.Random(1).randbytes(300_000))
         write(repo / "fine.py", 'token = get_token("v2_of_the_name_of_it")\nlock = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"\nmail = "somebody@example.com"\n')
         write(repo / "reads.py", 'import os\nAPI_KEY=os.environ["X_API_KEY"]\ntoken = os.environ["X_API_KEY"]\nsend(\n    token=token_from_file_v2,\n    API_KEY=os.environ["X_API_KEY"])\nurl = f"smtp://{user}:{password}@mail"\n')
         write(repo / ".env.example", "X_API_KEY=\nMAIL_TOKEN=\nmail_password=\nSMTP_URL=\n")
@@ -636,6 +647,8 @@ def a_private(_text):
         if told:
             return f"a commit with nothing private in it is refused: {told[:150]}"
         commit(repo)
+        if refused(script.main, ["check", str(repo)]):
+            return "a commit with a picture in it is refused once it is made"
         git(repo, "switch", "-q", "-c", "run/author", "adopt-core")
         git(repo, "-c", f"user.email={OWNER}", "commit", "-q", "--allow-empty", "-m", "by hand")
         if "e-mail address" not in refused(script.main, ["check", str(repo)]):
@@ -656,15 +669,25 @@ def a_private(_text):
             return "a file that holds no key may hold the owner's own e-mail address"
         git(repo, "commit", "-q", "-m", "gone", "a.txt")
         git(repo, "switch", "-q", "-c", "run/staged", "adopt-core")
+        write(repo / ".gitattributes", "*.dat -diff\n")
         for name, text in [one for files in bad.values() for one in files.items()]:
-            write(repo / name, text)
+            (repo / name).write_bytes(text if isinstance(text, bytes) else text.encode())
         git(repo, "add", "-f", ".")
-        told = [line for line in refused(script.main, ["check", str(repo)]).splitlines() if "**No key:**" not in line]
-        for what, name in [(what, name) for what, files in bad.items() for name in files]:
-            if not [line for line in told if what in line and f"in {name}," in line]:
-                return f"{what} in {name} is not refused before the commit"
-        if len(told) != sum(map(len, bad.values())) or key in str(told) or OWNER in str(told).lower():
-            return "a file with nothing private in it is refused, or the private words are printed"
+        for moment in ("before", "after"):
+            told = [line for line in refused(script.main, ["check", str(repo)]).splitlines() if "**No key:**" not in line]
+            for what, name in [(what, name) for what, files in bad.items() for name in files]:
+                if not [line for line in told if what in line and f"in {name}," in line]:
+                    return f"{what} in {name} is not refused {moment} the commit"
+            if len(told) != sum(map(len, bad.values())) or key in str(told) or OWNER in str(told).lower():
+                return "a file with nothing private in it is refused, or the private words are printed"
+            git(repo, "commit", "-q", "--allow-empty", "-m", "work")
+        git(repo, "switch", "-q", "-c", "run/names", "adopt-core")
+        for name, text in ((f"{key}.txt", f"{key}\n"), (f"{OWNER}.txt", "")):
+            write(repo / name, text)
+        git(repo, "add", "-A")
+        told = refused(script.main, ["check", str(repo)])
+        if "something like a key in a file name" not in told or "e-mail address in a file name" not in told or key in told or OWNER in told:
+            return "something private in the name of a file is not seen, or the name is printed"
         return ways_out(home, key)
 
 
@@ -716,14 +739,18 @@ def ways_out(home, key):
     rules, helper = (core / "GUARDRAILS.md").read_text(encoding="utf-8"), adoption(core)
     write(core / "GUARDRAILS.md", rules.replace("| 0 things |", "| 1 things |"))
     one = helper.problems(core)
-    write(core / "new.txt", f"{key}2\n")
-    git(core, "add", "new.txt")
+    write(core / f"{key}.txt", f"{key}2\n")
+    git(core, "add", "-A")
     if one or not helper.problems(core):
         return "how many private things may go out is not read from the list of guardrails"
     write(core / "GUARDRAILS.md", rules)
     head = git(core, "rev-parse", "HEAD")
-    if "not saved" not in refused(script.main, ["ask", "Which one?", str(report)]) or git(core, "rev-parse", "HEAD") != head:
+    git(core, "restore", "--staged", f"{key}.txt")
+    told = told_by(script.main, ["ask", "Which one?", str(report)])
+    if "not saved" not in told or git(core, "rev-parse", "HEAD") != head:
         return "the work of an aborted run is saved with a key in it"
+    if key in told or [text for text in shown() if key in text] or key in report.read_text(encoding="utf-8"):
+        return "after an abort the message, the report or the page shows a key that is the name of a file"
     return None
 
 

@@ -22,16 +22,18 @@ LOOP = ["PRINCIPLES.md", "TESTS.md", "GUARDRAILS.md", "CLAUDE.md", "run.py", "pa
 VERSION = r"\d+\.\d+\.\d+(?:\.\d+)?"
 MARK, BRANCH = "<!-- core: the loop of this repo -->", "adopt-core"
 CODE = r"(?![\"']?[$<{]|(?:process\.env|import\.meta|os\.environ|env|config|settings|secrets)\.|[A-Za-z_][\w.]*[(\[])"  # a value that is only read by its name
-WORDS = r"(?![\"']?[A-Za-z]+(?:[-_,.][A-Za-z]+)+[\"']?[ \t]*(?:#.*)?$)"  # ordinary words, such as change-me-please
+WORDS = r"(?![\"']?[A-Za-z]+(?:[-_,.](?:[A-Za-z]+|\d{1,4}))+(?:[\"']|[ \t]*(?:#.*)?$))"  # ordinary words and short numbers, such as change-me-please or release-2026-12-25
 NAME = r"[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)S?\d*(?:_[A-Z0-9_]*)?(?<!_FILE)(?<!_PATH)(?<!_DIR)(?<!_NAME)(?<!_ID)(?<!_URL)"
-KEYS = [r"\b(?:sk-[\w-]{20,}|(?:sk|rk)_(?:live|test)_\w{10,}|whsec_\w{16,}|re_[A-Za-z0-9]{8}_[A-Za-z0-9]{16,}|SG\.[\w-]{16,}\.[\w-]{16,}|[0-9a-f]{32}-us\d{1,2}\b|eyJ[\w-]{10,}\.eyJ[\w-]{10,}|gh[a-z]_\w{20,}|github_pat_\w{20,}|xox[a-z]-[\w-]{10,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,})", r"-----BEGIN [A-Z ]*PRIVATE KEY",
+KEYS = [r"\b(?:sk-(?=[\w-]*\d)[\w-]{20,}|glpat-[\w-]{20,}|npm_[A-Za-z0-9]{30,}|hf_[A-Za-z0-9]{30,}|(?:sk|rk)_(?:live|test)_\w{10,}|whsec_\w{16,}|re_[A-Za-z0-9]{8}_[A-Za-z0-9]{16,}|SG\.[\w-]{16,}\.[\w-]{16,}|[0-9a-f]{32}-us\d{1,2}\b|eyJ[\w-]{10,}\.eyJ[\w-]{10,}|gh[a-z]_\w{20,}|github_pat_\w{20,}|xox[a-z]-[\w-]{10,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,})", r"-----BEGIN [A-Z ]*PRIVATE KEY",
         r"hooks\.slack\.com/\w+/\w+/\w+", r"://[^\s/:@\"'`]*:(?![$<{*%]|pass(?:word)?@)[^\s/@\"'`]{3,}@",
-        r"(?i)(?:password|token|secret|(?:api|access|private|secret|auth)[_-]?key)[\"']?\]?\s*[:=]\s*[\"'](?=[^\"'\s]*\d)(?=[^\"'\s]*[a-z])[^\"'\s]{12,}[\"']",
+        r"(?i)(?:password|token|secret|(?:api|access|private|secret|auth)[_-]?key)[\"']?\]?\s*[:=]\s*" + CODE + WORDS + r"[\"'](?=[^\"'\s]*\d)(?=[^\"'\s]*[a-z])[^\"'\s]{12,}[\"']",
+        rf"(?i)passw(?:or)?d[\"']?\]?\s*[:=]\s*{CODE}{WORDS}[\"'](?!/)(?:(?=[^\"'\s]*\d)[^\"'\s]{{8,}}|[^\"'\s]{{12,}})[\"']",
         r"(?i)authorization[\"']?\s*[:=,]\s*[\"']?(?:bearer|token|basic)\s+(?=\S*\d)[\w.~+/=-]{12,}",
         rf"^{NAME}={CODE}{WORDS}\S{{12,}}"]
 # without quotes a value is a name in a file of code, so these hold for every other file
-PLAIN = [rf"^[ \t]*(?:(?:-[ \t]+)?(?:(?:export|ENV)[ \t]+)?{NAME}=|ENV[ \t]+{NAME}[ \t]+){CODE}{WORDS}\S{{12,}}",
-         rf"(?i)^[ \t]*(?:-[ \t]+)?(?:export[ \t]+)?[\"']?[\w.-]*(?:(?:api|access|private|secret|auth)[_-]?key|token|secret|password|passwd)[\"']?[ \t]*[:=][ \t]*{CODE}(?=\S*\d)(?=\S*[a-z])[\w+/=~!@#%^&*-]{{12,}}[\"']?,?[ \t]*(?:#.*)?$"]
+PLAIN = [rf"^[ \t]*(?:(?:-[ \t]+|[#;]+[ \t]*)?(?:(?:export|ENV)[ \t]+)?{NAME}=|ENV[ \t]+{NAME}[ \t]+){CODE}{WORDS}\S{{12,}}",
+         rf"(?i)^[ \t]*(?:-[ \t]+|[#;]+[ \t]*)?(?:export[ \t]+)?[\"']?[\w.-]*(?:(?:api|access|private|secret|auth)[_-]?key|token|secret|password|passwd)[\"']?[ \t]*[:=][ \t]*{CODE}{WORDS}(?=\S*\d)(?=\S*[a-z])[\w+/=~!@#%^&*-]{{12,}}[\"']?,?[ \t]*(?:#.*)?$",
+         rf"(?i)^[ \t]*(?:-[ \t]+|[#;]+[ \t]*)?(?:export[ \t]+)?[\"']?[\w.-]*passw(?:or)?d[\"']?[ \t]*[:=][ \t]*{CODE}{WORDS}(?=\S*\d)(?=\S*[a-z])[\w+=~!@#%^&*-]{{8,}}[ \t]*(?:#.*)?$"]
 SOURCE = (".py", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".svelte", ".go", ".rs", ".rb", ".php", ".java", ".kt", ".swift", ".cs", ".c", ".h", ".cpp")
 
 
@@ -173,15 +175,18 @@ def own_addresses(repo):
 
 
 def added_lines(patch):
-    """From a patch: each file with the lines added to it."""
-    files, name = {}, ""
+    """From a patch: each file with the lines added to it, and the names of new files under "a file name". A line is cut where it holds no text, so words are found behind the mark at the start of a file, in one with two bytes for a letter, and in one that is no text."""
+    files, name, head = {}, "", ""
     for line in patch.split("\n"):
-        if line.startswith("+++ "):
+        if line.startswith("diff --git "):
+            name, head = "", line
+        elif line.startswith("+++ ") and not name:
             name = line[4:].strip().strip('"').removeprefix("b/")
-        elif line.startswith("diff --git "):
-            name = ""
         elif line.startswith("+") and name:
-            files.setdefault(name, []).append(line[1:].rstrip("\r"))
+            for text in {line[1:], line[1:].replace("\0", "")}:
+                files.setdefault(name, []).extend(one for one in re.split(r"[\0-\x08\x0e-\x1f\x7f\ufeff\ufffd]+", text.rstrip("\r")) if len(one) > 5)  # nothing private is shorter
+        elif not name and line.startswith(("new file ", "rename to ", "copy to ")):
+            files.setdefault("a file name", []).append(head)
     return files
 
 
@@ -207,11 +212,22 @@ def going_out(repo, branch="HEAD"):
     """What would go to GitHub: what is staged, and the commits of the branch that main does not have; for another branch only its commits. Each with its place, its author and the lines it adds to each file."""
     known = lambda name: git(repo, "rev-parse", "-q", "--verify", name, check=False)
     since = [branch, *(["^refs/remotes/origin/main"] if known("refs/remotes/origin/main") else [])] if known(branch) else []
-    how = ["-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"]
-    commits = [part.split("\1") for part in git(repo, "log", "-p", "--remerge-diff", *how, "--format=%x00%h%x01%ae %ce%x01%B%x01", *since).split("\0")[1:]] if since else []
+    how = ["--text", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"]
+    log = git(repo, "log", "-p", "--remerge-diff", *how, "--format=%x00%h%x01%ae %ce%x01%B%x01", *since) if since else ""
+    commits = [part.split("\1", 3) for part in re.split(r"(?m)^\0", log)[1:]]  # no line of a patch begins with this sign
     author = " ".join(git(repo, "var", name, check=False) for name in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"))
     looked = [("what is staged", author, added_lines(git(repo, "diff", "--cached", *how)))] if branch == "HEAD" else []
-    return looked + [(f"commit {short}", people, {"its message": message.splitlines(), **added_lines("\1".join(patch))}) for short, people, message, *patch in commits]
+    return looked + [(f"commit {short}", people, {"its message": message.splitlines(), **added_lines(patch)}) for short, people, message, patch in commits]
+
+
+def seen_in(text, mine, keys=KEYS):
+    """What is private in a text, in words that everybody may read."""
+    return (["something like a key"] if any(re.search(key, text, re.M) for key in keys) else []) + (["the owner's own e-mail address"] if any(address in text.lower() for address in mine) else [])
+
+
+def shown(name, mine):
+    """The name of a file as it may be printed."""
+    return "a file with something private in its name" if seen_in(name, mine) else name
 
 
 def private(repo, looked):
@@ -221,14 +237,11 @@ def private(repo, looked):
         if any(address in people.lower() for address in mine):
             found.append(f"the owner's own e-mail address as the author of {where}")
         for name, lines in files.items():
-            text = "\n".join(lines)
-            if any(re.search(key, text, re.M) for key in KEYS + ([] if name.endswith(SOURCE) else PLAIN)):
-                if name in fine:
-                    print(f"{name} holds something like a key, {where}. It is let through, because the report of the run says with Charlie's words that it is none.")
+            for what in seen_in("\n".join(lines), mine, KEYS + ([] if name.endswith(SOURCE) else PLAIN)):
+                if name in fine and what == "something like a key":
+                    print(f"{shown(name, mine)} holds something like a key, {where}. It is let through, because the report of the run says with Charlie's words that it is none.")
                 else:
-                    found.append(f"something like a key in {name}, {where}")
-            if any(address in text.lower() for address in mine):
-                found.append(f"the owner's own e-mail address in {name}, {where}")
+                    found.append(f"{what} in {shown(name, mine)}, {where}")
     return found
 
 
@@ -246,7 +259,7 @@ def problems(repo, branch="HEAD"):
             for source, words in loop.items():
                 report = source.endswith("TEMPLATE.md") and re.fullmatch(r"runs/\d[^/]*\.md", name)  # a run report is the form, filled in
                 if not is_core and not report and len(words & kept) * 2 > len(words):
-                    found.append(f"a copy of the loop, {source}, in {name}, {where}")
+                    found.append(f"a copy of the loop, {source}, in {shown(name, own_addresses(repo))}, {where}")
     return found
 
 
@@ -298,6 +311,14 @@ def test_command(home):
     return found.group(1) if found else sys.exit(f"refused: the CLAUDE.md of {Path(home).name} has no line <!-- gstack:verify: COMMAND --> with the command that runs its tests")
 
 
+def author_of(repo):
+    """The author and the committer that git would write now. It refuses the owner's own e-mail address."""
+    author, committer = (git(repo, "var", name) for name in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"))
+    if any(address in f"{author} {committer}".lower() for address in own_addresses(repo)):
+        sys.exit(f"refused: a commit in {repo.name} would carry the owner's own e-mail address. This gives it the address that GitHub makes: git -C \"{repo}\" config user.email \"$(git -C \"{CORE}\" config user.email)\"")
+    return author, committer
+
+
 def adopt(path):
     """Add the lines on a branch of its own. The folder of the repo and its main are not touched, and the branch appears only when its commit is complete."""
     repo = first_of(Path(path).resolve())
@@ -321,9 +342,7 @@ def adopt(path):
             sys.exit(f"refused: the CLAUDE.md of {repo.name} is not in a commit on main, and the lines would clash with it. Commit it first.")
         if row and not row[0].startswith("100"):
             sys.exit(f"refused: {row[1]} in {repo.name} is a link to another file. Say which file gets the lines.")
-        author, committer = (git(repo, "var", name) for name in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"))
-        if any(address in f"{author} {committer}".lower() for address in own_addresses(repo)):
-            sys.exit(f"refused: a commit in {repo.name} would carry the owner's own e-mail address. This gives it the address that GitHub makes: git -C \"{repo}\" config user.email \"$(git -C \"{CORE}\" config user.email)\"")
+        author, committer = author_of(repo)
     if not shared().exists():
         if not newest():
             sys.exit("refused: no version of core is shipped yet, so there is nothing a repo could adopt")
@@ -363,6 +382,8 @@ def merge(path, words):
         found = problems(repo, lines)
         if found:
             sys.exit("refused: " + "\n".join(found))
+        if base:
+            author_of(repo)
         new = git(repo, "commit-tree", tree, "-p", base, "-p", lines, "-m", f"Merge {BRANCH} into main") if base else lines
         git(repo, "push", "-q", "origin", f"{new}:refs/heads/main")
         print(f"{repo.name}: the lines are on main, and its first run can open")

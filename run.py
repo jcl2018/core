@@ -239,13 +239,14 @@ def abort(report, line, count):
     print(f"aborted: {count}. Write why and one solution in the summary of {report.name}. Every other run goes on.")
     if (home / ".git").exists():
         fault = "this folder is not on the branch of the run" if git(home, "branch", "--show-current") != f"run/{report.stem}" else ""
+        new = git(home, "ls-files", "--others", "--exclude-standard").replace("\n", ", ") or "none"
         if not fault:
-            print("New files that are saved with it:", git(home, "ls-files", "--others", "--exclude-standard").replace("\n", ", ") or "none")
             fault = "git did not take the files" if git(home, "add", "-A", check=False) else "; ".join(adoption().problems(home))
             fault = fault or "git did not take the commit" if fault or git(home, "commit", "-q", "-m", f"Save the work of an aborted run: {count}", check=False) else ""
         if fault:
             note(f"\n- **Not saved:** {fault}")
             sys.exit(f"the work is not saved: {fault}")
+        print("New files that are saved with it:", new)
 
 
 def go(report, words):
