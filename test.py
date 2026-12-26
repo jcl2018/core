@@ -3015,7 +3015,7 @@ def reason_of(check, text):
 
 def main():
     text = read("PRINCIPLES.md")
-    begin_others() if text else None
+    begin_others() if text and any(check is a_adopt for _title, checks in GROUPS for _promise, check in checks) else None  # the made-up repos of the checks have other checks
     total = failed = 0
     for title, checks in GROUPS:
         print(f"\n{title}")
