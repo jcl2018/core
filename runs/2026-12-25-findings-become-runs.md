@@ -3,15 +3,15 @@
 ## Summary
 
 - **Goal:** "This is a bug. Make sure that whenever you find something that needs to be, like I cannot stop on this part, plan it as another run."
-- **Result:** Built: all ten promises have a check that failed first and passes now. The evidence comes next.
-- **Files and lines:** 1864 lines added since the branch left main, new files included; each file is listed at step 5.
+- **Result:** Not done. All ten promises are built and all 50 checks pass, but the checker could still break seven of the ten promises.
+- **Files and lines:** 1869 lines added since the branch left main, new files included; each file is listed at step 5.
 - **Needs Charlie:** Nothing until step 7. Unchecked: whether Claude sorts a finding rightly, whether the solution after an abort is a good one, and whether a picture tells the truth about its promise, will rest on Claude.
 - **Now at:** Step 6. Evidence, aborted
-- **Why it was aborted:** <why, after 3 hours of work, the work is not done>
-- **Solution:** <the one solution that Claude recommends>
+- **Why it was aborted:** A command of the checker opened a permission dialog and stood still for 114 minutes, until Charlie clicked. The log counted that as work. The real work was about 1 hour and 40 minutes, so this was a false alarm.
+- **Solution:** Let the run go on. Claude fixes the faults that the checker found in the promises, each with a check that fails first, and uses no commands that open the dialog.
 - **Ways back taken:** no: back to 2 (5 times)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
-- **Checker:** Not read yet
+- **Checker:** Read once, with a clean context: promises 2 and 9 are met, 1, 3, 5, 6, 7 and 10 partly, 4 and 8 are not met
 - **Skill questions:** None
 
 ## The promises of this run
@@ -241,12 +241,12 @@ Not drawn: 9, 10, because these two promises are the pictures on this page thems
 ## Step 6. Evidence
 
 - **Who:** Claude, with a checker that has a clean context
-- **In short:** -
-- **What happened:** Waiting for Charlie's yes at step 3.
-- **Evidence:** None yet.
+- **In short:** the checker met two promises, six partly, two not; the limit on work time was reached before the fixes
+- **What happened:** Claude read the whole change and tried a question with a backslash. A checker that did not build it tried to break each of the ten promises in copies. gstack's guard asked Charlie about one of its commands, a reset inside a throwaway copy, and the checker stood still for 114 minutes. The log counted that as work, so the run stood at 3.5 of 3 hours and was aborted before anything was fixed.
+- **Evidence:** In a clean copy 50 of 50 checks pass. What held: 1,999 lines go on, waiting for Charlie is not counted, a second abort is refused, and all 15 pages it tried had ten steps, opened with tap and Enter and did not scroll sideways at 390 px. Not checked: a real find, close or next on GitHub, a real phone, and the planted faults.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
-- **Still open:** Nothing.
+- **Still open:** Faults in the promises, to fix here: (1) a limit reached before step 7 aborts the run only after Charlie's "right"; (2) a broken log or a wrong row of a picture stops the page of every run; (3) next can refuse for a whole day, or wait on an aborted run; (4) the counts on the page are a copy of the last breaks.py and can disagree with the issues; (5) run.py wait is a third kind of stop and a way around the time limit; (6) an abort saves new files without naming them; (7) a backslash in a question stops the abort halfway; (8) small ones: a name that is too long leaves a branch, ask works on a finished run, go works without a reason and a solution, close can leave a comment on an issue that stays open. Not fixed here, each with an open issue: #104, #105, #106, #107 and #108 (weak checks), #109 (a fault outside the promises) and #110 (rests on Claude).
 
 ## Step 7. Real run
 
