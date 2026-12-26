@@ -3,7 +3,7 @@
 ## Summary
 
 - **Goal:** "I want to add a guardrail so that regarding the number of test cases and testing time, because you want to do a tracking, right? [...] Second thing is I want to put the guardrail like 2 levels. One is like cannot do, like it will fail. [...] but other things should be like a warning."
-- **Result:** Charlie approved the six promises, with 30 minutes for standing still. The build has started.
+- **Result:** Charlie approved the six promises, with 30 minutes for standing still. The build is done; all planted faults, the checker and the review come next.
 - **Files and lines:** Counted at step 7.
 - **Needs Charlie:** Nothing until step 7.
 - **Now at:** Step 5. Build
@@ -152,12 +152,12 @@ Not drawn: 6, because it is a message in the chat. Its test case: 14, a report a
 
 | # | Promise | Script | Checker |
 | --- | --- | --- | --- |
-| 1 | The guardrails are one list in the repo that Charlie keeps, and every line is a number that a script counts and one of two kinds. A hard limit stops the run or refuses the next one; a warning only warns. Claude changes a number or a kind only on his words. A run that reaches a hard limit is aborted: its work is saved on its branch, or the page says that it is not saved and why, main stays as it is, and every other run goes on. The page and the message then say what happened and why, and give one solution that Claude recommends. The run goes on when Charlie answers. | not built yet | not read yet |
-| 2 | A run goes on by itself. It stops for Charlie only at steps 3 and 7. A hard limit that is reached aborts it. A warning that is passed does not: the run goes on, and the page and the message at step 7 say which number was passed and by how much. A question that only Charlie can answer is asked at his next turn, and the run does the rest until then; when nothing can go on without the answer, the run is aborted in the same way, with one solution. | not built yet | not read yet |
-| 3 | The number of promises, the number of planted faults and the time that each takes to run are kept for every run by a script, and the page shows how they grew. A time that was taken while the computer was at its limit does not count. | not built yet | not read yet |
-| 4 | At step 7 Claude proposes checks to cut or merge: a check that proves no promise, catches no break, or catches only what another check catches. When a warning about the tests is passed, Claude also names a few promises to merge, to drop, or to fix because they are no longer valid, each with the reason. Nothing changes without Charlie's yes. At step 9 it makes the approved cuts and shows that as many breaks are caught as before. | not built yet | not read yet |
-| 5 | A run that waits says so in its log and on the page: for what and since when. A run at Claude's turn that shows no sign of work for the minutes in the list counts as standing still, and the page warns. Neither time counts as work. A run waits only for code that is not settled, never for the merge or the verdict of another run, and goes on as soon as it can. | not built yet | not read yet |
-| 6 | At step 7 the message in the chat and the page show the open issues by kind, with the same counts and links. A fault that is not fixed is shown in full. The weak checks are one count, and what no script can see is one standing line, "Rests on Claude", with its count. Neither of the two is listed row by row for Charlie. | not built yet | not read yet |
+| 1 | The guardrails are one list in the repo that Charlie keeps, and every line is a number that a script counts and one of two kinds. A hard limit stops the run or refuses the next one; a warning only warns. Claude changes a number or a kind only on his words. A run that reaches a hard limit is aborted: its work is saved on its branch, or the page says that it is not saved and why, main stays as it is, and every other run goes on. The page and the message then say what happened and why, and give one solution that Claude recommends. The run goes on when Charlie answers. | pass | not read yet |
+| 2 | A run goes on by itself. It stops for Charlie only at steps 3 and 7. A hard limit that is reached aborts it. A warning that is passed does not: the run goes on, and the page and the message at step 7 say which number was passed and by how much. A question that only Charlie can answer is asked at his next turn, and the run does the rest until then; when nothing can go on without the answer, the run is aborted in the same way, with one solution. | pass | not read yet |
+| 3 | The number of promises, the number of planted faults and the time that each takes to run are kept for every run by a script, and the page shows how they grew. A time that was taken while the computer was at its limit does not count. | pass | not read yet |
+| 4 | At step 7 Claude proposes checks to cut or merge: a check that proves no promise, catches no break, or catches only what another check catches. When a warning about the tests is passed, Claude also names a few promises to merge, to drop, or to fix because they are no longer valid, each with the reason. Nothing changes without Charlie's yes. At step 9 it makes the approved cuts and shows that as many breaks are caught as before. | pass | not read yet |
+| 5 | A run that waits says so in its log and on the page: for what and since when. A run at Claude's turn that shows no sign of work for the minutes in the list counts as standing still, and the page warns. Neither time counts as work. A run waits only for code that is not settled, never for the merge or the verdict of another run, and goes on as soon as it can. | pass | not read yet |
+| 6 | At step 7 the message in the chat and the page show the open issues by kind, with the same counts and links. A fault that is not fixed is shown in full. The weak checks are one count, and what no script can see is one standing line, "Rests on Claude", with its count. Neither of the two is listed row by row for Charlie. | pass | not read yet |
 
 ## Step 3. Yes
 
@@ -172,23 +172,23 @@ Not drawn: 6, because it is a message in the chat. Its test case: 14, a report a
 ## Step 4. Tests fail first
 
 - **Who:** Claude
-- **In short:** -
-- **What happened:** Waiting for Charlie's yes at step 3.
-- **Evidence:** None yet.
-- **What changed:** Nothing.
-- **Problems and fixes:** None.
+- **In short:** eight checks new or changed; all six promises failed first; the rules written before the code
+- **What happened:** Claude put the new wording of the four changed promises into `test.py`, added the two new ones (What is tested, 8 and The guardrails, 3), and wrote or changed the checks behind them. All six failed, first on the missing rules, and after the rules were written on the missing behaviour.
+- **Evidence:** "43 of 52 promises pass." The six said: "GUARDRAILS.md does not hold exactly the lines that the script counts"; "no script says which warnings a run has passed"; "no script keeps the numbers of the tests for each run"; "the page does not show the short list, or shows an empty one"; "no script logs that a run waits, or sees that one stands still"; "no script gives the lines of the message at step 7".
+- **What changed:** `test.py`, and the rules in `GUARDRAILS.md`, `PRINCIPLES.md`, `TESTS.md`, `CLAUDE.md` and `runs/TEMPLATE.md`.
+- **Problems and fixes:** Three other checks failed too: this report did not say that there was no correction so far (it does now), the table `TESTED.md` was older than the promises, and no planted fault was aimed at the new promises yet.
 - **Still open:** Nothing.
 
 ## Step 5. Build
 
 - **Who:** Claude
-- **In short:** -
-- **What happened:** Waiting for step 4.
-- **Evidence:** None yet.
-- **Gate:** Not asked yet
-- **What changed:** Nothing.
-- **Problems and fixes:** None.
-- **Still open:** Nothing.
+- **In short:** time only warns; a waiting run says for what; numbers kept for each run; a script writes the message at step 7; 51 of 52 promises pass; 55 new planted faults caught
+- **What happened:** `run.py` reads the kind of each line from `GUARDRAILS.md`, aborts only at a hard limit, logs what a run waits for (`python run.py wait`) and sees when one stands still. An abort in the middle of a merge is not saved and says so, and `python run.py step aborted` is refused. `breaks.py` keeps the numbers of the tests next to the report of the run. `page.py` shows the hard limits, the warnings, what a run waits for and the numbers from run to run, and `python page.py message` prints the lines of the message at step 7 and writes them into the report. The faults #116, #117, #118 and #123 are fixed, each with a check.
+- **Evidence:** "51 of 52 promises pass." The one that fails is What is tested, 1: `TESTED.md` has no rows for the new wording until `python breaks.py` has run in full. The 55 new planted faults and 42 older ones around them were tried one by one, each only against the check it is aimed at: all were caught. /build-check: "NOT_READY", because of that same check and because the new files with numbers have no test lane. In a copy of the repo the message at step 7 was printed with the real open issues, and the page was looked at in the width of a phone.
+- **Gate:** Refused: the new files runs/*.numbers.json have no test lane on main (asked at step 7)
+- **What changed:** `run.py` 566 lines (124 added, 17 removed), `page.py` 1135 (123, 27), `breaks.py` 802 (89, 16), `test.py` 2807 (405, 50), `GUARDRAILS.md` 44 (34, 18), `PRINCIPLES.md` 222 (5, 2), `TESTS.md` 68 (4, 3), `CLAUDE.md` 15 (3, 3), `runs/TEMPLATE.md` 185 (6, 0), `.gstack/pregate.json` 14 (2, 1). New: `runs/*.numbers.json` for six earlier runs, one line each, filled by the script from what Git holds of `TESTED.md`.
+- **Problems and fixes:** A check on 31 quiet minutes failed once and then passed, most likely because it looked at the clock twice on a slow computer; quiet time is now counted in whole minutes. gstack reads its settings only from `main`, so the line for the new files in `.gstack/pregate.json` counts only once it is there.
+- **Still open:** Nobody measures yet whether the computer is full, so no time of the tests is kept and the two warnings on time stay silent. `was_full` in `run.py` is the one place that `machine.py` has to answer.
 
 ## Step 6. Evidence
 
