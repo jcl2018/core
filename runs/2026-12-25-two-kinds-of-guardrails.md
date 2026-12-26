@@ -6,7 +6,7 @@
 - **Result:** Six promises are built. Time and the tests only warn now, a run that stands still says so, and the planted faults take 16 minutes and not 2 hours. All 56 promises pass. Charlie said it is right.
 - **Files and lines:** 21 files, about 1700 lines added and 270 taken out. Changed most: `test.py` (718 lines touched), `breaks.py` (292), `run.py` (222) and `page.py` (172). New: a small file with the numbers of each run.
 - **Needs Charlie:** Nothing now. The decisions below are answered.
-- **Now at:** Step 10. Ship
+- **Now at:** Finished
 - **Ways back taken:** a new want of Charlie at step 6: back to 2 (once)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Read again after the last fix
@@ -265,10 +265,10 @@ Not drawn: 6, because it is a message in the chat. Its test case: 14, a report a
 ## Step 10. Ship
 
 - **Who:** Claude, after Charlie's "right" at step 7
-- **In short:** `/gstack-ship`: tests pass; the documents and the new code read once more; nine faults found after the verdict are planned; the pull request comes next
-- **What happened:** Waiting for the pull request. So far: `/gstack-ship` checked the branch against `main` and ran the test command. One reader compared the documents with the code and another looked for faults and weak checks in the new code. They found nine faults that Claude had not known at step 7. By the rule in `TESTS.md` a fault that Claude finds after step 7 is planned for another run, so they did not stop this one, and Charlie was told at once.
+- **In short:** `/gstack-ship`: tests pass; the documents and the new code read once more; nine faults found after the verdict are planned; pull request open
+- **What happened:** `/gstack-ship` checked the branch against `main` and ran the test command. One reader compared the documents with the code and another looked for faults and weak checks in the new code. They found nine faults that Claude had not known at step 7. By the rule in `TESTS.md` a fault that Claude finds after step 7 is planned for another run, so they did not stop this one, and Charlie was told at once.
 - **Evidence:** The reader of the code: 30 changed paths, 19 covered well, 5 weakly and 6 not at all. The reader of the documents found two wrong sentences in this report, which are corrected. `python test.py`: "56 of 56 promises pass". The planted faults were not all tried again, because no code changed since step 7. One finding could have put their result in doubt (#148), so the four faults it is about were tried again on the version that Charlie judged: all four are caught for their own reason.
 - **What changed:** `TESTED.md`, this report, and two lines in `GUARDRAILS.md` with Charlie's words on the kind of the two lines for the computer. Planned faults #147 to #155; weak checks #156 and #157. So 22 faults are planned and 86 weak checks are open, and not the 13 and 84 that Charlie was shown at step 7. Four of the 22, #116, #117, #118 and #123, are fixed by this run and are closed after the merge.
 - **Problems and fixes:** Step 9 said that no code changed after the full pass of planted faults. One check had changed five minutes after it. Step 9 says so now.
 - **Still open:** The nine planned faults. Whether the merge ran is not in this report, because the report is part of the commit that is merged; the pull request shows it.
-- **Pull request:** None yet.
+- **Pull request:** https://github.com/jcl2018/core/pull/158
