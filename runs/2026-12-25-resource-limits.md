@@ -3,10 +3,10 @@
 ## Summary
 
 - **Goal:** "start another run to add 2 more actually some resource requirements to the rail, for example memory or CPU. Help me figure out what necessary resources you need based on the the machine performance."
-- **Result:** Heavy work waits when the processor or the memory of this computer is 90 percent full, and goes on by itself. It is built, read three times and tried on this computer. It waits for Charlie's verdict.
+- **Result:** Heavy work waits when the processor or the memory of this computer is 90 percent full, and goes on by itself. Charlie said it is right.
 - **Files and lines:** New: `machine.py` (137 lines) and `tests/machine.py` (353). Changed most: `run.py`, `breaks.py`, `page.py` and `test.py`.
-- **Needs Charlie:** The 1 decision below. Unchecked: whether Claude asks for room before a browser or a new builder rests on Claude.
-- **Now at:** Step 7. Real run
+- **Needs Charlie:** Nothing now. The decision below is answered.
+- **Now at:** Step 9. Clean-up
 - **Aborted before:** 3 hours of work. Why: The work was done: the limit was reached while the run moved to Charlie's stop. From 21:04 to 22:19 the log counts 75 minutes as work, but most of that time the computer tried the planted faults and Claude worked on other runs (issue #134 is about the same kind of miscount). Solution: Go on. Only Charlie's verdict, the clean-up and the shipping are left. Charlie: "Like this building run limit, building time limit, idle hour. Should be a warning."
 - **Ways back taken:** None
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
@@ -173,8 +173,8 @@ Promises: 4
 ## Step 7. Real run
 
 - **Who:** Charlie reads the status printout and the real output, and gives the verdict
-- **In short:** waits for Charlie's verdict
-- **What happened:** Waiting for Charlie's verdict on one decision.
+- **In short:** Charlie: "riht", which means right
+- **What happened:** Charlie read the message with what was delivered and answered the one decision with "riht".
 - **Evidence:** The page and the message in the chat.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
@@ -183,9 +183,9 @@ Promises: 4
 ## Step 8. Correction
 
 - **Who:** Charlie says what is wrong; Claude goes back to step 4 or step 2
-- **In short:** -
-- **What happened:** Waiting for Charlie's verdict at step 7. No correction so far.
-- **Evidence:** None yet.
+- **In short:** not needed
+- **What happened:** Nothing. Charlie's verdict at step 7 was right.
+- **Evidence:** Step 7.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
@@ -193,14 +193,14 @@ Promises: 4
 ## Step 9. Clean-up
 
 - **Who:** Charlie approves the cuts at step 7; Claude deletes what he approved, brings this report up to date and commits the run on its branch
-- **In short:** -
-- **What happened:** Waiting for Charlie's verdict at step 7.
-- **Evidence:** None yet.
-- **What changed:** Nothing.
+- **In short:** nothing is cut; the run is committed on its branch
+- **What happened:** Claude looked for checks to cut or merge and found none. No code changed after the full pass of planted faults, so its results still hold.
+- **Evidence:** `TESTED.md`, under "Checks to cut or merge": None. `git log` on the branch `run/2026-12-25-resource-limits`.
+- **What changed:** This report.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
-- **Proposed deletions:** None yet.
-- **Breaks caught:** None yet.
+- **Proposed deletions:** None. The tests grew more than what they test, 435 lines against 279, but the break script finds no check that catches no break and none that only repeats another.
+- **Breaks caught:** 367 of 368. The one that is missed is the weak check #16.
 
 ## Step 10. Ship
 
