@@ -1798,7 +1798,7 @@ def made_up_repo(home, script):
     """A repo with small limits and the template, in which the script works; GitHub is a stand-in whose main is one commit ahead."""
     home = home / "home"
     (home / "runs").mkdir(parents=True)
-    limits = {"Work time in one run": 3, "Tries on one failing check": 3, "Runs open at once": 2, "Decisions at one stop": 4}
+    limits = {"Work time in one run": 3, "Tries on one failing check": 3, "Runs open at once": 2, "Decisions at one stop": 4, "Processor in use": 80, "Memory in use": 70}
     (home / "GUARDRAILS.md").write_text("| Line | Number |\n| --- | --- |\n" + "".join(f"| {line} | {number} x |\n" for line, number in limits.items()), encoding="utf-8")
     (home / "runs" / "TEMPLATE.md").write_text(read("runs/TEMPLATE.md"), encoding="utf-8")
     (home / ".gitignore").write_text("pages/\n", encoding="utf-8")
@@ -2123,7 +2123,7 @@ def n_log(text):
             rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
             if [row["at"] for row in rows] != [row["at"] for row in sorted(rows, key=lambda row: datetime.fromisoformat(row["at"]))]:
                 return f"{log.name}: the times do not follow each other"
-            if any(row["step"] in script.STEPS and row.get("turn") not in ("Charlie", "Claude") for row in rows):
+            if any(row["step"] in script.STEPS and row.get("turn") not in ("Charlie", "Claude", script.COMPUTER) for row in rows):
                 return f"{log.name}: a line does not say whose turn it was"
             now = field(parts(path.read_text(encoding="utf-8"))[0][1], "Now at")
             if script.place(rows) != now:
@@ -2299,6 +2299,28 @@ def limits_hold(home, script):
     return None
 
 
+# ---- This computer ---------------------------------------------------------
+
+def this_computer():
+    """The checks on the limits for this computer, from tests/machine.py next to this file."""
+    spec = importlib.util.spec_from_file_location("machine_checks", Path(__file__).with_name("tests") / "machine.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    vars(module).update({name: globals()[name] for name in ("ROOT", "load_script", "read", "side", "in_made_up_repo", "named_report", "rails_reason", "refused", "said", "view")})
+    return module.m_limits, module.m_waits, module.m_told, module.m_side
+
+
+m_limits, m_waits, m_told, m_side = this_computer()
+
+
+def ask_for_room(*words):
+    """Running all checks is heavy work, so it waits while the computer is at a limit."""
+    try:
+        load_script("run.py").room(*words)
+    except (Exception, SystemExit) as fault:  # the checks still run, and say what is broken
+        print(f"{words[0]}: start without a look at the computer: {type(fault).__name__}: {fault}")
+
+
 GROUPS = [
     ("The principles file", [
         ("One file holds principle 1 and nothing else.", p1),
@@ -2366,6 +2388,12 @@ GROUPS = [
         ("A run goes on by itself. It stops for Charlie only at steps 3 and 7. A guardrail that is reached aborts it. A question that only Charlie can answer is asked at his next turn, and the run does the rest until then; when nothing can go on without the answer, the run is aborted in the same way, with one solution.", g1),
         ("The guardrails are one list in the repo that Charlie keeps, and every line is a number that a script counts. Claude changes a line only on his words, and the page shows how close the run is to each limit. A run that reaches a limit on its time or its tries is aborted: its work is saved on its branch, main stays as it is, and every other run goes on. The page and the message then say what happened and why, and give one solution that Claude recommends. The run goes on when Charlie answers.", g2),
     ]),
+    ("This computer", [
+        ("The guardrails hold two lines for this computer: the processor in use and the memory in use, each with a number that Charlie gave. A script measures both from the computer itself, over all programs and not only Claude's.", m_limits),
+        ("Heavy work starts only while both are under their limits. Heavy work is a run of all checks, the planted faults, a browser or a new builder. At a limit it waits, and it starts by itself when both have been under for ten seconds.", m_waits),
+        ("Waiting for the computer is logged and does not count as work time. The page shows how much of each is in use, what waits and since when.", m_told),
+        ("The planted faults are tried side by side, as many at once as the limits allow, and they give way to Charlie's own programs. The result is the same as one after the other.", m_side),
+    ]),
 ]
 
 
@@ -2395,7 +2423,7 @@ def main():
 
 def blocked(root):
     """Why the commit in a folder may not be merged, or None when the test command passes on it."""
-    done = subprocess.run([sys.executable, str(Path(root) / "test.py")], cwd=root, capture_output=True, text=True,
+    done = subprocess.run([sys.executable, str(Path(root) / "test.py"), str(root)], cwd=root, capture_output=True, text=True,
                           encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     if done.returncode == 0:
         return None
@@ -2449,4 +2477,8 @@ def after_merge():
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(errors="replace")  # a sign the computer cannot print stops nothing
+    if len(sys.argv) == 1:  # not for a copy, as breaks.py gives it
+        ask_for_room("all checks")
+    elif sys.argv[1:] == ["merge"]:  # it waits itself, where it can be seen and ended, and writes nothing in a log: a changed file stops a merge
+        ask_for_room("the checks of the merge", "")
     sys.exit(merge() or after_merge() if sys.argv[1:] == ["merge"] else main())

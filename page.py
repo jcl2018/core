@@ -460,15 +460,19 @@ def status_part(log, now):
     known = next((row for row in log if row.get("left") is not None), None)
     if ended:
         work, waited = sum(run.minutes(log, "Claude").values()), sum(run.minutes(log, "Charlie").values())
+        room = sum(run.minutes(log, run.COMPUTER).values())
         facts += [("Stopped" if halted else "Finished", clock_time(run.when(last))), ("Took", lasted((run.when(last) - start).total_seconds() / 60))]
-        note = f"{lasted(work)} of Claude's work and {lasted(waited)} waiting for you."
+        note = f"{lasted(work)} of Claude's work and {lasted(waited)} waiting for you{f', and {lasted(room)} waiting for the computer' if room else ''}."
         if known:
             before = sum(run.minutes(log[:log.index(known) + 1], "Claude").values())
             note = f"First estimate: {lasted(before + known['left'])} of work. It took {note}"
     else:
         facts.append(("Running for", f'<span class="running">{lasted((now - start).total_seconds() / 60)}</span>'))
         runs = f"{last.get('runs')} finished {'run' if last.get('runs') == 1 else 'runs'}"
-        if hit:
+        if last.get("waits"):
+            facts.append(("Waiting for the computer", f"{html.escape(last['waits'])}, since {clock_time(datetime.fromisoformat(last.get('since', last['at'])))}. At its limit: {html.escape(', '.join(last['full']))}"))
+            note = "It goes on by itself when there is room. " + ("This time is not counted as work." if last["turn"] == run.COMPUTER else "Claude works on something else meanwhile, and that time counts.")
+        elif hit:
             facts.append(("Aborted", clock_time(run.when(last))))
             note = "Its work is saved on its branch, and every other run goes on. This run goes on when you answer."
         elif last.get("left") is None:
@@ -596,14 +600,15 @@ def tone(mark, result):
 
 # ---- the guardrails ----------------------------------------------------------
 
-def rails_part(run, counts, open_now, asked):
-    """How close a run is to each limit."""
+def rails_part(run, counts, open_now, asked, used=None):
+    """How close a run is to each limit, and how much of the computer is in use."""
     numbers, bars = run.limits(), ""
-    for name, count, allowed in counts + [(run.OPEN, open_now, numbers[run.OPEN]), (run.ASKED, asked, numbers[run.ASKED])]:
+    for name, count, allowed in counts + [(run.OPEN, open_now, numbers[run.OPEN]), (run.ASKED, asked, numbers[run.ASKED])] + [(name, now, numbers[name]) for name, now in zip(run.RESOURCES, used or ())]:
         share = min(100, int(100 * count / allowed))
-        shown = [lasted(60 * number) if name == run.TIME else f"{number:,.0f}" for number in (count, allowed)]
+        shown = [lasted(60 * number) if name == run.TIME else f"{number:,.0f}{' %' if name in run.RESOURCES else ''}" for number in (count, allowed)]
         kind = "hit" if share == 100 and name in (run.TIME, run.TRIES) else "near" if share >= 80 else "ok"
         bars += f'<div class="gbar {kind}" data-share="{share}"><b>{name}</b><span>{shown[0]} <i>of {shown[1]}</i></span><div><u style="width:{share}%"></u></div></div>'
+    bars += f'<p class="quiet">The processor and the memory of the computer were measured at {clock_time(datetime.now().astimezone())}, for all programs together. At a limit heavy work waits.</p>' if used else ""
     return f'<section>\n  <h2>The guardrails</h2>\n  <div class="gbox">{bars}</div>\n</section>'
 
 
@@ -975,7 +980,7 @@ def table_of(home, recount):
         return text
 
 
-def write(source, recount=lambda table, _home: table):
+def write(source, recount=lambda table, _home: table, used=None):
     """Build the one page of the repo from every run report, and remember what it showed of each run, to compare with at the next update."""
     source = Path(source).resolve()
     homes = folders(source.parent.parent)
@@ -989,9 +994,9 @@ def write(source, recount=lambda table, _home: table):
     open_now = len(run.taken(homes)) if (source.parent.parent / ".git").exists() else 1
     for key, (path, report) in runs.items():
         try:  # each run is read apart, so a broken one is named and leaves the others alone
-            now, was, log = snapshot(report), kept.get(key, {}), run.read_log(run.log_of(path))
+            now, was, log = snapshot(report), kept.get(key, {}), run.settled(path, run.read_log(run.log_of(path)))
             alarm = aborted_part(run, run_of(report)[1], log[-1] if log else {}) if aborted(report) else ""
-            rails = "" if over(report) or not log else rails_part(run, run.counts(path, log, datetime.now().astimezone()), open_now, max(0, len(decisions(run_of(report)[1])) - 1))
+            rails = "" if over(report) or not log else rails_part(run, run.counts(path, log, datetime.now().astimezone()), open_now, max(0, len(decisions(run_of(report)[1])) - 1), used)
             # the same content built again keeps its marks; new content is compared with what the page showed last
             before = was.get("before") if was.get("now") == now else was.get("now")
             ended = over(report)
@@ -1020,13 +1025,17 @@ def write(source, recount=lambda table, _home: table):
 def main(words):
     sys.stdout.reconfigure(errors="replace") if hasattr(sys.stdout, "reconfigure") else None  # a sign the computer cannot print stops nothing
     source = Path(words[0]).resolve()
-    recount = None
+    more = {}
     if (Path(__file__).resolve().parent / ".git").exists() and source.parent.parent in folders(Path(__file__).resolve().parent):
         try:
-            recount = script("breaks").counter()
+            more["recount"] = script("breaks").counter()
         except (Exception, SystemExit) as fault:
             print(f"The page shows an older count of the open issues: {fault}")
-    print(write(source, recount) if recount else write(source))
+        try:
+            more["used"] = script("machine").measure()
+        except OSError as fault:
+            print(f"The page does not show how much of the computer is in use: {fault}")
+    print(write(source, **more))
     report = source.read_text(encoding="utf-8", errors="replace")
     if broken(report):
         sys.exit(f"{source.name} cannot be shown: {broken(report)}. The page shows the other runs.")
