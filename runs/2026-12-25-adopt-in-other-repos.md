@@ -6,7 +6,9 @@
 - **Result:** Charlie approved the six promises, one session first with a package later, and one limit of open runs for all repos. The build runs next to the run "Findings become runs"; what both changed is put together before this run ships.
 - **Files and lines:** Counted at step 7.
 - **Needs Charlie:** Nothing until step 7. Unchecked: whether Claude follows the rules in another repo as well as here will rest on Claude.
-- **Now at:** Step 5. Build
+- **Now at:** Step 5. Build, aborted
+- **Why it was aborted:** <why, after 3 hours of work, the work is not done>
+- **Solution:** <the one solution that Claude recommends>
 - **Made with:** core without a version number (this run brings the first one), gstack 1.114.1.0
 - **Ways back taken:** no: back to 2 (2 times)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
