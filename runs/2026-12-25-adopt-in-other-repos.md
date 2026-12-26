@@ -3,21 +3,20 @@
 ## Summary
 
 - **Goal:** "this repo, similar to the original purpose of the Gented template, should be a template and can be easily converted to other stuff."
-- **Result:** Any repo on this computer can adopt the loop, and one session drives the runs of all repos, with one page and one limit on open runs. It is built, read three times and tried in made-up repos. It waits for Charlie's verdict.
+- **Result:** Charlie read it and changed two promises: the list of tools goes, and the search for private things becomes a guardrail. The rest is built and stays. It waits for Charlie's yes to the new wording.
 - **Files and lines:** 11 files besides this report. New: `loop/scripts/adopt.py` (418 lines), `tests/adopt.py` (703), `loop/tools.md` and `CHANGELOG.md`. Changed most: `breaks.py`, `run.py`, `page.py` and `test.py`.
-- **Needs Charlie:** The 2 decisions below. Unchecked: whether Claude follows the rules in another repo as well as here rests on Claude.
-- **Now at:** Step 7. Real run
+- **Needs Charlie:** The 1 decision below.
+- **Now at:** Step 3. Yes
 - **Made with:** core without a version number (this run brings the first one), gstack 1.114.1.0; from step 7: core 1.0.0, gstack 1.114.1.0
 - **Aborted before:** 3 hours of work. Why: about 110 minutes in which nobody worked were counted as work, while this run waited for the run "Findings become runs" (issue #116). Solution: go on; the build is finished and waits for its full run of planted faults. Charlie: "Like this building run limit, building time limit, idle hour. Should be a warning."
-- **Ways back taken:** no: back to 2 (2 times)
+- **Ways back taken:** no: back to 2 (2 times); the want is new: back to 2 (once)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Read again after the last fix
 - **Skill questions:** None
 
 | # | Decision | Claude recommends | Why | Reply |
 | --- | --- | --- | --- | --- |
-| 1 | Is this what you want? | Right | All 56 promises pass, and 393 of 394 planted faults are caught. The one miss is an old gap that you know (#14, #16) | "right", or what is wrong |
-| 2 | The scripts and rules stay at the top of core. The picture you approved shows them in the folder `loop/` | Leave them where they are | Three open runs change the same files now, and nothing you see depends on the move | "yes", or "move them in a later run" |
+| 1 | The changed promises: 4 gets shorter, 6 goes, 7 is new as a guardrail with the number 0. With them five test cases change | Approve | It is what you asked for. The search itself is built already; it moves, and it looks earlier: before anything goes to GitHub | "yes", or what to change |
 
 ## The promises of this run
 
@@ -26,9 +25,10 @@
 | 1 | Charlie wants the loop in another repo on his computer | He says so in this session, for example "adopt core in newsletter". Claude adds the few lines that repo needs, on a branch of its own | A line of an existing file that is lost, a half-done adoption, or an adoption on main without Charlie's yes | New | - |
 | 2 | A run is open in any repo | This one session drives it with the one loop in core: the same steps, stops, refusals, guardrails, findings and planted faults. The guardrails count over all repos together | A copy of the loop in another repo, a weaker loop there, or a second session that Charlie has to follow | New | - |
 | 3 | Claude works in another repo | The page stays the same artifact with the same link. It shows the runs of every repo, each with the name of its repo | A second page, a link that changes, or a run without the name of its repo | New | - |
-| 4 | Something has to be stored | Each repo commits what is its own: promises, tests, run reports, the product. The loop, the guardrails and the list of tools live in core. Findings are issues of the repo they are about | A copy of the loop in another repo, or a key or Charlie's own e-mail address in a commit | New | - |
+| 4 | Something has to be stored | Each repo commits what is its own: promises, tests, run reports, the product. The loop and the guardrails live in core. Findings are issues of the repo they are about | A copy of the loop in another repo | Changed | A repo that adopted core holds only what is its own: a few lines in `CLAUDE.md`, its promises and tests, its run reports and the product. The rules, the scripts, the report form and the guardrails live in core and are never copied. The page is built and not committed, findings are issues on the GitHub page of the repo they are about, and a key or Charlie's own e-mail address in a commit is refused. |
 | 5 | Core itself is being changed while other repos use it | The other repos work with the last shipped version. They all move to a new one together, when nothing is being built in them, and nothing in those repos has to change for it | A half-built core that drives a run in another repo, rules that change in the middle of a build, or two repos that work with different versions | New | - |
-| 6 | A run is about to open or a repo adopts core | Claude compares gstack, Claude Code, Python and the GitHub tool with one list of tested versions | A run that stops at step 10 because a tool is missing or too old, or a tool that Claude installs without asking | New | - |
+| 6 | A run is about to open or a repo adopts core | Claude compares gstack, Claude Code, Python and the GitHub tool with one list of tested versions | A run that stops at step 10 because a tool is missing or too old, or a tool that Claude installs without asking | Dropped | - |
+| 7 | Something is about to go to GitHub: a branch, a merge or a new issue, in any repo | The guardrails have a line for it: 0 private things. A script counts keys, passwords and your own e-mail address. With one or more it does not go out, you see where it is, and Claude takes it out first | A key that anyone can read, a search that comes after the push, or a run that is aborted for it | New | - |
 
 ## The pictures of this run
 
@@ -65,13 +65,12 @@ Promises: 2, 3
 
 ### Adopting a repo
 
-Promises: 1, 6
+Promises: 1
 
 | Place | Icon | Name | Note | Look |
 | --- | --- | --- | --- | --- |
 | a1 | person | Adopt core | your words | you |
-| a2 | gate | Tools | tested versions? | claude |
-| a3 | stop | Stopped | with the command | bad |
+| a2 | play | This session | adds the lines | claude |
 | b1 | person | Your yes | then a run opens | you |
 | b2 | list | A branch | a few lines | claude |
 | b3 | doc | Its files | nothing is lost | store |
@@ -79,7 +78,6 @@ Promises: 1, 6
 | From | To | Word | Look |
 | --- | --- | --- | --- |
 | a1 | a2 | - | good |
-| a2 | a3 | - | bad |
 | a2 | b2 | - | good |
 | b3 | b2 | - | good |
 | b2 | b1 | - | good |
@@ -89,8 +87,6 @@ Promises: 1, 6
 | 5 | b2>b1 | An empty repo adopts core, and its first run opens. | pass |
 | 6 | b3 | A repo with its own files adopts core and keeps every line of them. | pass |
 | 7 | b2 | Adopting a second time changes nothing. | pass |
-| 8 | a2>a3 | With a missing or too old tool nothing is written, and you get the command that fixes it. | pass |
-| 9 | a2>b2 | With a newer gstack it goes on, and the page says it was not tested with it. | pass |
 
 ### All repos use the same version
 
@@ -112,31 +108,57 @@ Promises: 5
 
 | Mark | Where | What it says | Result |
 | --- | --- | --- | --- |
-| 10 | a1>a2 | A changed loop without a new version number does not ship, and each report names its version of core and gstack. | pass |
-| 11 | b1>b2 | A new version waits while something is being built in another repo, not while a run waits for your yes. | pass |
-| 12 | a1>b1 | A run in another repo never uses a core that is still being built. | pass |
-| 13 | a2>b2 | After a new version is shipped, the next run in every repo uses it, and no file in those repos has changed. | pass |
+| 8 | a1>a2 | A changed loop without a new version number does not ship, and each report names its version of core and gstack. | pass |
+| 9 | b1>b2 | A new version waits while something is being built in another repo, not while a run waits for your yes. | pass |
+| 10 | a1>b1 | A run in another repo never uses a core that is still being built. | pass |
+| 11 | a2>b2 | After a new version is shipped, the next run in every repo uses it, and no file in those repos has changed. | pass |
 
-### What stays out of a commit
+### What a repo holds
 
 Promises: 4
 
 | Place | Icon | Name | Note | Look |
 | --- | --- | --- | --- | --- |
-| a1 | person | Keys, e-mail | yours | bad |
+| a1 | blocks | Loop files | copied | bad |
 | a2 | gate | The check | before a commit | claude |
 | a3 | doc | The repo | only its own | store |
-| b1 | blocks | Loop files | copied | bad |
 
 | From | To | Word | Look |
 | --- | --- | --- | --- |
 | a1 | a2 | - | blocked |
-| b1 | a2 | - | blocked |
 | a2 | a3 | - | good |
 
 | Mark | Where | What it says | Result |
 | --- | --- | --- | --- |
-| 14 | a2 | A key, your own e-mail address or a copy of the loop in another repo is refused. | pass |
+| 12 | a2 | A copy of the loop in another repo is refused. | planned |
+
+### Guardrail: nothing private goes out
+
+Promises: 7
+
+| Place | Icon | Name | Note | Look |
+| --- | --- | --- | --- | --- |
+| a1 | doc | A branch, merge | or a new issue | claude |
+| a2 | count | Private things | 0 allowed | claude |
+| a3 | store | GitHub | anyone can read | store |
+| b2 | stop | One or more | does not go out | bad |
+| b3 | person | You see | where it is | you |
+| c2 | broom | Claude | takes it out | claude |
+
+| From | To | Word | Look |
+| --- | --- | --- | --- |
+| a1 | a2 | - | good |
+| a2 | a3 | 0 | good |
+| a2 | b2 | - | bad |
+| b2 | b3 | - | good |
+| b2 | c2 | - | good |
+
+| Mark | Where | What it says | Result |
+| --- | --- | --- | --- |
+| 13 | b2 | A key or your own e-mail address in a run: its branch is not pushed. | planned |
+| 14 | a1 | A key in the words of a new issue is refused too. | planned |
+| 15 | a3 | With nothing private it goes out, and nobody asks you. | planned |
+| 16 | a2 | The line stands in your list, and a number changed without your words fails. | planned |
 
 ## What was delivered
 
@@ -183,10 +205,10 @@ Promises: 4
 ## Step 2. Promises
 
 - **Who:** Claude
-- **In short:** Pass 1: a package with a version per repo; seven promises | Pass 2: one session, one loop and one page for all repos on this computer; six promises | Pass 3: all repos move to a new version together; promise 5 changed
-- **What happened:** Pass 1: Claude compared three ways to deliver the loop: a package that is installed, a template whose files are copied, and a skill in the home folder of one computer. Only the package gives each repo an exact version without copies. Claude tried it with a test package in a settings folder of its own: two repos named two versions and each got its own. Pass 2: Charlie works with one session in several repos on one computer, and wants the page to stay the same. Then one copy of the loop is enough: the package, a version per repo and updates per repo are left out, and the page for all repos is new. The folder in which core is built can hold a half-built loop, so the other repos use the last shipped version from a folder of its own. Pass 3: Charlie asked how the repos stay the same. Promise 5 now says that all repos move together and that nothing in them has to change, and a test case for that was added.
+- **In short:** Pass 1: a package with a version per repo; seven promises | Pass 2: one session, one loop and one page for all repos on this computer; six promises | Pass 3: all repos move to a new version together; promise 5 changed | Pass 4: after the verdict: promise 6 goes, promise 4 gets shorter, and the search for private things becomes a guardrail
+- **What happened:** Pass 1: Claude compared three ways to deliver the loop: a package that is installed, a template whose files are copied, and a skill in the home folder of one computer. Only the package gives each repo an exact version without copies. Claude tried it with a test package in a settings folder of its own: two repos named two versions and each got its own. Pass 2: Charlie works with one session in several repos on one computer, and wants the page to stay the same. Then one copy of the loop is enough: the package, a version per repo and updates per repo are left out, and the page for all repos is new. The folder in which core is built can hold a half-built loop, so the other repos use the last shipped version from a folder of its own. Pass 3: Charlie asked how the repos stay the same. Promise 5 now says that all repos move together and that nothing in them has to change, and a test case for that was added. Pass 4: Charlie read the result and wanted two promises changed. The list of tools is not needed on one computer, so promise 6 goes, with its check, its planted faults and `loop/tools.md`. The search for private things has nothing to do with adopting, so it leaves promise 4 and becomes promise 7: a line in the list of guardrails, for every repo and for core itself. While drafting it Claude saw that the search came too late: it ran before the merge, but the branch is pushed before that. The new promise says: before anything goes to GitHub.
 - **Evidence:** The try-out: the list of installed packages showed version 1.0.0 for the first repo and 1.1.0 for the second. The documentation of Claude Code on plugins says how versions and tags are chosen. The columns Script and Checker of the table below are filled in at steps 5 and 6.
-- **What changed:** Nothing.
+- **What changed:** Pass 4: promise 4 is shorter, promise 6 is dropped, promise 7 is new.
 - **Problems and fixes:** The try-out of pass 1 showed that a second folder of the same repo, which is where a run works, can get another version of a package than the repo names. That is a point for the package later.
 - **Still open:** Nothing.
 
@@ -195,15 +217,16 @@ Promises: 4
 | 1 | A repo on this computer adopts core with one sentence of Charlie's in this session, on a branch of its own, and its first run can open right after his yes. Adopting never removes a line that was there, and doing it twice changes nothing. | pass | met |
 | 2 | One session drives the runs of every repo with the one loop that lives in core: the ten steps, Charlie's two stops, the guardrails, the findings and the planted faults are the same everywhere. The guardrails are one list, and the limit on open runs counts all repos together. | pass | met |
 | 3 | There is one page for all repos. It keeps its link whichever repo Claude works in, it shows the open and the past runs of every repo that adopted core, and each run carries the name of its repo. | pass | met |
-| 4 | A repo that adopted core holds only what is its own: a few lines in `CLAUDE.md`, its promises and tests, its run reports and the product. The rules, the scripts, the report form and the guardrails live in core and are never copied. The page is built and not committed, findings are issues on the GitHub page of the repo they are about, and a key or Charlie's own e-mail address in a commit is refused. | pass | met |
+| 4 | A repo that adopted core holds only what is its own: a few lines in `CLAUDE.md`, its promises and tests, its run reports and the product. The rules, the scripts, the report form and the guardrails live in core and are never copied. The page is built and not committed, and findings are issues on the GitHub page of the repo they are about. | not built yet | not read yet |
 | 5 | Every other repo works with the last shipped version of core, never with one that is being built. All of them move to a new version together, as soon as nothing is being built in another repo, and nothing in those repos has to be changed for it. A run that only waits for Charlie's yes does not hold a new version back. The page shows the version that all repos use, and a newer one that waits with the run it waits for. Each shipped change to the loop gets a version number, a tag and a short note, and each run report names the version of core and of gstack it was done with. | pass | met |
-| 6 | Core has one list of the tools it needs, with the oldest version that works and the version it was tested with: gstack, Claude Code, Python and GitHub's command line tool. A missing or too old tool is named with the command that fixes it, before a run opens or a file is written. A newer tool than the tested one does not stop a run, and the page says so. | pass | met |
+| 6 | Core has one list of the tools it needs, with the oldest version that works and the version it was tested with: gstack, Claude Code, Python and GitHub's command line tool. A missing or too old tool is named with the command that fixes it, before a run opens or a file is written. A newer tool than the tested one does not stop a run, and the page says so. | dropped | dropped |
+| 7 | Nothing private goes to GitHub, and the guardrails have a line for it with the number 0. Before a branch is pushed, before a merge, before a new issue and before the work of an aborted run is saved, a script counts the keys, the passwords and Charlie's own e-mail address in what would go out. With one or more it does not go out, the page and the message name the place and never the words, and Claude takes it out first. The run goes on. | not built yet | not read yet |
 
 ## Step 3. Yes
 
 - **Who:** Charlie
-- **In short:** Pass 1: Charlie: one session for all repos, and a page that stays the same | Pass 2: Charlie: all repos on this computer must stay in step | Pass 3: Charlie: "ye s" to all three recommendations
-- **What happened:** Pass 1: Charlie answered none of the four decisions and asked for something simpler first: "I would just use one Claude session to run in multiple repos in my machine. That's the first step." And: "I want the artifact to be like it doesn't change if I work on the repo." Pass 2: Charlie asked: "How to avoid discrepancy between each repo?" and "Since this is just my home machine, I want it to be synchronized." Pass 3: Charlie answered "ye s" to the three decisions, for which Claude recommended yes, yes and approve: one session first and a package later, one limit of open runs for all repos together, and the six promises with the fourteen test cases. Claude first let the build wait for the run "Findings become runs", because both change the same files. Charlie took that off in the evening: "let's just remove that restriction in the run queue", because a clash can be solved when a run ships.
+- **In short:** Pass 1: Charlie: one session for all repos, and a page that stays the same | Pass 2: Charlie: all repos on this computer must stay in step | Pass 3: Charlie: "ye s" to all three recommendations | Pass 4: waiting for the yes to the changed wording
+- **What happened:** Pass 1: Charlie answered none of the four decisions and asked for something simpler first: "I would just use one Claude session to run in multiple repos in my machine. That's the first step." And: "I want the artifact to be like it doesn't change if I work on the repo." Pass 2: Charlie asked: "How to avoid discrepancy between each repo?" and "Since this is just my home machine, I want it to be synchronized." Pass 3: Charlie answered "ye s" to the three decisions, for which Claude recommended yes, yes and approve: one session first and a package later, one limit of open runs for all repos together, and the six promises with the fourteen test cases. Claude first let the build wait for the run "Findings become runs", because both change the same files. Charlie took that off in the evening: "let's just remove that restriction in the run queue", because a clash can be solved when a run ships. Pass 4: waiting for Charlie's answer to one decision, the changed promises 4, 6 and 7.
 - **Evidence:** Charlie's messages in the chat of 2026-12-25.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
@@ -243,8 +266,8 @@ Promises: 4
 ## Step 7. Real run
 
 - **Who:** Charlie reads the status printout and the real output, and gives the verdict
-- **In short:** waits for Charlie's verdict
-- **What happened:** Waiting for Charlie's verdict. Claude stopped with the page, what was delivered for each promise, and two decisions.
+- **In short:** Pass 1: "6 is unnecessary", and 4 is a "candidate for guardrail"
+- **What happened:** Pass 1: Charlie read what was delivered and asked: "I'm not sure about 4 and 6. What are they? Are they necessary?" Claude explained both. Charlie's verdict was not right: "So 6 is unnecessary. For 4, I'm thinking it's more like a guardrail, candidate for guardrail. It shouldn't be, and then it goes to adoption part."
 - **Evidence:** The page and the message in the chat of 2026-12-25.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
@@ -253,9 +276,9 @@ Promises: 4
 ## Step 8. Correction
 
 - **Who:** Charlie says what is wrong; Claude goes back to step 4 or step 2
-- **In short:** -
-- **What happened:** Waiting for Charlie's verdict at step 7. No correction so far.
-- **Evidence:** None yet.
+- **In short:** Pass 1: a new want: two promises change, so back to step 2
+- **What happened:** Pass 1: Charlie said "modify the purposes and fix this one". No promise was broken. The want is new, so the run goes back to step 2 with changed promises for Charlie's yes.
+- **Evidence:** Charlie's message in the chat of 2026-12-25, about 22:24.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
