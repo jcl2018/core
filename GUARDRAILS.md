@@ -10,6 +10,7 @@ Charlie keeps this list. Every line is a number that a script counts, and `run.p
 | Tries on one failing check | 3 tries | Fixes in a row after which the same check still fails, logged with `python run.py try` | The run is aborted |
 | Runs open at once | 4 runs | Runs that are not merged, stopped or aborted | No other run is opened |
 | Decisions at one stop | 4 decisions | Rows in the table of decisions | The rest waits for the next stop |
+| Private things going to GitHub | 0 things | Keys, passwords and Charlie's own e-mail address in a branch before it is pushed or merged, in a new issue, and in the work of an aborted run | It does not go out; the run goes on |
 
 ## What an abort is
 
@@ -26,3 +27,4 @@ Only the run that reached the limit is aborted, and every other run goes on. The
 | 2026-12-25 | Decisions at one stop | 4 decisions | "ye s" |
 | 2026-12-25 | Runs open at once | 4 runs | "Let's change the concurrent run number to 4 and start that" |
 | 2026-12-25 | Lines added in one run | taken off | "Start another round to remove that guardrail for a number of lines." |
+| 2026-12-25 | Private things going to GitHub | 0 things | "For 4, I'm thinking it's more like a guardrail" |

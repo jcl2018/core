@@ -596,7 +596,7 @@ def tone(mark, result):
 
 # ---- the guardrails ----------------------------------------------------------
 
-def rails_part(run, counts, open_now, asked):
+def rails_part(run, counts, open_now, asked, private):
     """How close a run is to each limit."""
     numbers, bars = run.limits(), ""
     for name, count, allowed in counts + [(run.OPEN, open_now, numbers[run.OPEN]), (run.ASKED, asked, numbers[run.ASKED])]:
@@ -604,7 +604,14 @@ def rails_part(run, counts, open_now, asked):
         shown = [lasted(60 * number) if name == run.TIME else f"{number:,.0f}" for number in (count, allowed)]
         kind = "hit" if share == 100 and name in (run.TIME, run.TRIES) else "near" if share >= 80 else "ok"
         bars += f'<div class="gbar {kind}" data-share="{share}"><b>{name}</b><span>{shown[0]} <i>of {shown[1]}</i></span><div><u style="width:{share}%"></u></div></div>'
+    bars += f'<div class="gbar {"hit" if len(private) > numbers[run.SENT] else "ok"}" data-private="{len(private)}"><b>{run.SENT}</b><span>{len(private)} <i>of {numbers[run.SENT]:g}</i></span></div>' + "".join(f"<p>{html.escape(line)}</p>" for line in private)
     return f'<section>\n  <h2>The guardrails</h2>\n  <div class="gbox">{bars}</div>\n</section>'
+
+
+def private_in(run, report):
+    """The place of each private thing that would go to GitHub with a run."""
+    home, helper = report.parent.parent, run.adoption()
+    return helper.private(home, helper.going_out(home)) if helper.first_of(home) else []  # a folder without git has nothing to send
 
 
 def aborted_part(run, summary, last):
@@ -1026,7 +1033,7 @@ def write(source, recount=lambda table, _home: table):
         try:  # each run is read apart, so a broken one is named and leaves the others alone
             now, was, log = snapshot(report), kept.get(key, {}), run.read_log(run.log_of(path))
             alarm = aborted_part(run, run_of(report)[1], log[-1] if log else {}) if aborted(report) else ""
-            rails = "" if over(report) or not log else rails_part(run, run.counts(path, log, datetime.now().astimezone()), open_now, max(0, len(decisions(run_of(report)[1])) - 1))
+            rails = "" if over(report) or not log else rails_part(run, run.counts(path, log, datetime.now().astimezone()), open_now, max(0, len(decisions(run_of(report)[1])) - 1), private_in(run, path))
             # the same content built again keeps its marks; new content is compared with what the page showed last
             before = was.get("before") if was.get("now") == now else was.get("now")
             ended = over(report)
@@ -1086,6 +1093,7 @@ def main(words):
     runs = runs_of(source, repos_of(source.parent.parent))
     print(opening(report, next((other(key) for key, (path, _text) in runs.items() if path == source), "")))
     others = [name + (f" in {other(key)}" if other(key) else "") for key, (path, text) in runs.items() if path != source for name in also_waiting([text])]
+    print("".join(f"This may not go to GitHub: {line}\n" for line in private_in(script("run"), source)), end="")
     print("Also waiting for Charlie: " + (", ".join(others) or "no other run"))
     print("\n".join(adoption().damaged()) if (adoption().CORE / ".git").exists() else "", end="\n")
 

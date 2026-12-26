@@ -2,8 +2,7 @@
 
     python loop/scripts/adopt.py repo PATH      the repo adopts core: a few lines in its CLAUDE.md, on the branch adopt-core
     python loop/scripts/adopt.py merge PATH "his words"   after Charlie's yes: bring those lines to main of the repo
-    python loop/scripts/adopt.py check PATH     refuse a key, the owner's own e-mail address or a copy of the loop in a commit
-    python loop/scripts/adopt.py tools          compare the tools on this computer with loop/tools.md
+    python loop/scripts/adopt.py check PATH     before every push: refuse a key, the owner's own e-mail address or a copy of the loop
     python loop/scripts/adopt.py settle         move all repos to the newest shipped version, unless something is being built in one
 
 Other repos never use the folder core is built in. They use a folder of its own next to it, core-shipped, which holds
@@ -14,7 +13,6 @@ import contextlib
 import functools
 import json
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -46,44 +44,6 @@ def git(where, *words, check=True, raw=False, **more):
 
 def numbers(version):
     return tuple(int(part) for part in version.lstrip("v").split("."))
-
-
-# ---- the tools --------------------------------------------------------------------
-
-def tools():
-    """The rows of loop/tools.md, each by the names of its columns."""
-    rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in (CORE / "loop" / "tools.md").read_text(encoding="utf-8").splitlines() if line.startswith("|")]
-    return [dict(zip(rows[0], row)) for row in rows[2:]]
-
-
-def version_of(tool):
-    """The version of a tool on this computer, or nothing when it is not there."""
-    how = tool["Read with"]
-    try:
-        if how.startswith("~"):
-            out = Path(how).expanduser().read_text(encoding="utf-8")
-        else:
-            name, *words = how.split()
-            path = sys.executable if name == "python" else shutil.which(name)
-            out = subprocess.run([path, *words], capture_output=True, text=True, encoding="utf-8").stdout if path else ""
-    except OSError:
-        return ""
-    found = re.search(r"\d+(?:\.\d+)+", out)
-    return found.group(0) if found else ""
-
-
-@functools.cache
-def seen():
-    """Every tool with the version it has here."""
-    return [(tool, version_of(tool)) for tool in tools()]
-
-
-def need_tools():
-    """Refuse to go on while a tool is missing or too old, and name the command that fixes it."""
-    wrong = [f"{tool['Tool']} {f'{version} is too old, {tool['Oldest that works']} is the oldest that works' if version else 'is missing'}. This fixes it: {tool['When too old' if version else 'When missing']}"
-             for tool, version in seen() if not version or numbers(version) < numbers(tool["Oldest that works"])]
-    if wrong:
-        sys.exit("refused: " + "\n".join(wrong))
 
 
 # ---- the versions of core ------------------------------------------------------------
@@ -128,11 +88,16 @@ def due(at):
     return f"v{number}"
 
 
+def gstack():
+    """The version of gstack on this computer."""
+    path = Path.home() / ".claude" / "skills" / "gstack" / "VERSION"
+    return path.read_text(encoding="utf-8").strip() if path.exists() else "missing"
+
+
 def made_with():
     """The words of a run report for the versions it is done with."""
     changelog = CORE / "CHANGELOG.md"
-    gstack = next(tool for tool in tools() if tool["Tool"] == "gstack")
-    return f"core {top_of(changelog.read_text(encoding='utf-8'))[0] if changelog.exists() else 'without a version'}, gstack {version_of(gstack) or 'missing'}"
+    return f"core {top_of(changelog.read_text(encoding='utf-8'))[0] if changelog.exists() else 'without a version'}, gstack {gstack()}"
 
 
 def listed(core=CORE):
@@ -189,7 +154,7 @@ def settle():
 
 
 def notes():
-    """What the page says of the versions: the one all repos use, the one that waits, and the tools that are newer than the tested ones."""
+    """What the page says of the versions: the one all repos use, and the one that waits."""
     lines, now, repos = damaged(), in_use(), adopted()
     if now and repos:
         lines.append(f"Every other repo works with core {now[1:]}: {', '.join(repo.name for repo in repos)}.")
@@ -197,10 +162,10 @@ def notes():
             lines.append(f"Core {new[1:]} waits for {', '.join(building()) or 'the next command of a run'}.")
         if by_hand():
             lines.append(f"The folder {shared().name} was changed by hand. No run of another repo opens, and no new version comes, until that is taken back.")
-    return lines + [f"Core was not tested with {tool['Tool']} {version}, only with {tool['Tested with']}." for tool, version in seen() if version and numbers(version) > numbers(tool["Tested with"])]
+    return lines
 
 
-# ---- what stays out of a commit ----------------------------------------------------------
+# ---- what may not go to GitHub -----------------------------------------------------------
 
 def own_addresses(repo):
     """The owner's own e-mail addresses, from git's settings on this computer. The ones GitHub makes to hide an address are not private."""
@@ -227,22 +192,31 @@ def loop_files():
 
 def no_keys(repo):
     """The files of which the report of this run says, with Charlie's words, that what looks like a key in them is none."""
-    report = Path(repo) / "runs" / f"{git(repo, 'branch', '--show-current').removeprefix('run/')}.md"
+    report = Path(repo) / "runs" / f"{git(repo, 'branch', '--show-current', check=False).removeprefix('run/')}.md"
     text = report.read_text(encoding="utf-8", errors="replace") if report.exists() else ""
     return set(re.findall(r'(?m)^- \*\*No key:\*\* `([^`\n]+)`\. Charlie: "[^"\n]{2,}"', text))
 
 
-def problems(repo, branch="HEAD"):
-    """What may not go into a commit: in what is staged, and in the commits of the branch that main does not have; for another branch only its commits. It names the place and never the words."""
+def allowed():
+    """How many private things may go to GitHub: the number in the list of guardrails."""
+    found = re.search(r"(?m)^\| Private things going to GitHub \| (\d+) ", (CORE / "GUARDRAILS.md").read_text(encoding="utf-8"))
+    return int(found[1]) if found else sys.exit("refused: GUARDRAILS.md does not say how many private things may go to GitHub")
+
+
+def going_out(repo, branch="HEAD"):
+    """What would go to GitHub: what is staged, and the commits of the branch that main does not have; for another branch only its commits. Each with its place, its author and the lines it adds to each file."""
     known = lambda name: git(repo, "rev-parse", "-q", "--verify", name, check=False)
     since = [branch, *(["^refs/remotes/origin/main"] if known("refs/remotes/origin/main") else [])] if known(branch) else []
     how = ["-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"]
-    commits = [part.split("\1") for part in git(repo, "log", "-p", *how, "--format=%x00%h%x01%ae %ce%x01%B%x01", *since).split("\0")[1:]] if since else []
+    commits = [part.split("\1") for part in git(repo, "log", "-p", "--remerge-diff", *how, "--format=%x00%h%x01%ae %ce%x01%B%x01", *since).split("\0")[1:]] if since else []
     author = " ".join(git(repo, "var", name, check=False) for name in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"))
     looked = [("what is staged", author, added_lines(git(repo, "diff", "--cached", *how)))] if branch == "HEAD" else []
-    looked += [(f"commit {short}", people, {"its message": message.splitlines(), **added_lines("\1".join(patch))}) for short, people, message, *patch in commits]
-    mine, loop, is_core, found = own_addresses(repo), loop_files(), first_of(repo) == first_of(CORE), []
-    fine, looks = no_keys(repo), False
+    return looked + [(f"commit {short}", people, {"its message": message.splitlines(), **added_lines("\1".join(patch))}) for short, people, message, *patch in commits]
+
+
+def private(repo, looked):
+    """The private things in what would go out, one line for each: a key, a password or the owner's own e-mail address. It names the place and never the words."""
+    mine, fine, found = own_addresses(repo), no_keys(repo), []
     for where, people, files in looked:
         if any(address in people.lower() for address in mine):
             found.append(f"the owner's own e-mail address as the author of {where}")
@@ -252,15 +226,28 @@ def problems(repo, branch="HEAD"):
                 if name in fine:
                     print(f"{name} holds something like a key, {where}. It is let through, because the report of the run says with Charlie's words that it is none.")
                 else:
-                    looks = found.append(f"something like a key in {name}, {where}") or True
+                    found.append(f"something like a key in {name}, {where}")
             if any(address in text.lower() for address in mine):
                 found.append(f"the owner's own e-mail address in {name}, {where}")
+    return found
+
+
+def problems(repo, branch="HEAD"):
+    """Why it may not go out: more private things than the list of guardrails allows, or a copy of the loop in another repo."""
+    looked = going_out(repo, branch)
+    found, loop, is_core = private(repo, looked), loop_files(), first_of(repo) == first_of(CORE)
+    if len(found) <= allowed():
+        found = []
+    elif any(line.startswith("something like a key") for line in found):
+        found.append('Where it is no key, ask Charlie, and write in the summary of the run report: - **No key:** `FILE`. Charlie: "his words"')
+    for where, _people, files in looked:
+        for name, lines in files.items():
             kept = {line.strip() for line in lines}
             for source, words in loop.items():
                 report = source.endswith("TEMPLATE.md") and re.fullmatch(r"runs/\d[^/]*\.md", name)  # a run report is the form, filled in
                 if not is_core and not report and len(words & kept) * 2 > len(words):
                     found.append(f"a copy of the loop, {source}, in {name}, {where}")
-    return found + (['Where it is no key, ask Charlie, and write in the summary of the run report: - **No key:** `FILE`. Charlie: "his words"'] if looks else [])
+    return found
 
 
 # ---- adopting a repo ------------------------------------------------------------------
@@ -274,7 +261,7 @@ def lines_for_repo():
 This repo is worked on by the loop of core, which lives in `{place}` on the owner's computer. Read `CLAUDE.md` there, and the files it names, before doing anything here, and work by them.
 
 - This repo holds only what is its own: its promises and tests, its run reports in `runs/`, and the product. The rules, the scripts, the report form and the guardrails stay in core and are never copied here.
-- Before every commit, `python loop/scripts/adopt.py check` in that folder, with the path of this repo, must find nothing: no key, no e-mail address of the owner, no copy of the loop.
+- Before every commit and right before every push, `python loop/scripts/adopt.py check` in that folder, with the path of this repo, must find nothing: no key, no e-mail address of the owner, no copy of the loop.
 - The command that runs the tests of this repo stands in this file, in a line `gstack:verify: COMMAND` inside an HTML comment. Its planted faults are a list in `tests/faults.json`.
 """
 
@@ -313,7 +300,6 @@ def test_command(home):
 
 def adopt(path):
     """Add the lines on a branch of its own. The folder of the repo and its main are not touched, and the branch appears only when its commit is complete."""
-    need_tools()
     repo = first_of(Path(path).resolve())
     if repo is None:
         sys.exit(f"refused: {path} is no git repo")
@@ -404,9 +390,6 @@ def main(words):
     elif len(words) == 2 and words[0] == "check":
         found = problems(Path(words[1]))
         sys.exit("refused: " + "\n".join(found)) if found else print("nothing private and no copy of the loop")
-    elif words == ["tools"]:
-        need_tools()
-        print("\n".join(f"{tool['Tool']} {version}" for tool, version in seen()))
     elif words == ["settle"]:
         settle()
         print("\n".join(notes()) or "no repo has adopted core")

@@ -40,7 +40,7 @@ STEPS = {"1": "Goal", "2": "Promises", "3": "Yes", "4": "Tests fail first", "5":
 CHARLIES = ("3", "7")  # the steps at which a run waits for his answer
 STRAIGHT = [step for step in STEPS if step != "8"]  # the way of a run that he calls right the first time
 OVER = ("finished", "stopped")
-COUNTED = TIME, TRIES, OPEN, ASKED = ("Work time in one run", "Tries on one failing check", "Runs open at once", "Decisions at one stop")
+COUNTED = TIME, TRIES, OPEN, ASKED, SENT = ("Work time in one run", "Tries on one failing check", "Runs open at once", "Decisions at one stop", "Private things going to GitHub")
 KINDS = {"fault": ("What goes wrong", "A check in `test.py` fails on it first, and the fix then makes that check pass."),
          "weak check": ("What nobody would notice", "`breaks.py` plants a fault of this kind and `python test.py` catches it."),
          "rests on Claude": ("What no script can see", "A script can see it after all, or it can no longer happen.")}
@@ -48,7 +48,7 @@ KINDS = {"fault": ("What goes wrong", "A check in `test.py` fails on it first, a
 
 @functools.cache
 def adoption():
-    """The script that knows the versions of core and of the tools."""
+    """The script that knows the other repos, the versions of core, and what may not go to GitHub."""
     spec = importlib.util.spec_from_file_location("adopt", Path(__file__).parent / "loop" / "scripts" / "adopt.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -321,7 +321,6 @@ def open_run(short, name):
         sys.exit(f"refused: the short name {short!r} cannot be used. Take small letters, numbers and hyphens, 60 at most.")
     if not name.strip() or re.search(r"[|<>\r\n]|@@", name):
         sys.exit(f"refused: the name {name!r} cannot be used. Take a line of words without | < > and @@.")
-    adoption().need_tools()
     here = HOME or ROOT
     fetched = git(here, "fetch", "-q", "origin", "main", check=not HOME)
     if HOME and (fetched or adoption().MARK.encode() not in adoption().claude_md(HOME, "origin/main")[1]):
@@ -411,9 +410,13 @@ PRIVATE = {"an e-mail address": r"[\w.+-]+@[\w-]+\.\w", "a path in somebody's ho
 
 
 def public(*texts):
-    """Refuse words that may not go into a public issue: these, and whatever adopt.py takes for a key."""
-    for what, patterns in {**{what: [pattern] for what, pattern in PRIVATE.items()}, "something like a key": adoption().KEYS + adoption().PLAIN}.items():
-        if any(re.search(pattern, text, re.M) for pattern in patterns for text in texts):
+    """Refuse words that may not go into a public issue: private things, counted as in everything else that goes to GitHub, and what PRIVATE names."""
+    names = ("the words of the issue", "the title of the issue", "the finder")
+    found = adoption().private(HOME or ROOT, [("which anyone can read", "", {name: text.splitlines() for name, text in zip(names, reversed(texts))})])
+    if len(found) > adoption().allowed():
+        sys.exit("refused: " + "\n".join(found))
+    for what, pattern in PRIVATE.items():
+        if any(re.search(pattern, text) for text in texts):
             sys.exit(f"refused: the issue is public and the text holds {what}")
 
 
@@ -502,6 +505,10 @@ def main(words):
     if len(words) == 3 and words[0] == "open":
         open_run(words[1], words[2])
     elif len(words) == 3 and words[0] == "step":
+        home = Path(words[2]).resolve().parent.parent
+        found = adoption().problems(home) if words[1] in ("10", "finished") and (home / ".git").exists() else []  # the last moments before a push that a script sees
+        if found:
+            sys.exit("refused: this may not go to GitHub. Take it out first; the run goes on.\n" + "\n".join(found))
         print(move(words[2], words[1]))
     elif len(words) == 5 and words[0] == "part":
         print(move(words[4], step_of(words[4]), int(words[1]), int(words[2]), words[3]))

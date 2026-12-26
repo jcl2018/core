@@ -1800,7 +1800,7 @@ def made_up_repo(home, script):
     """A repo with small limits and the template, in which the script works; GitHub is a stand-in whose main is one commit ahead."""
     home = home / "home"
     (home / "runs").mkdir(parents=True)
-    limits = {"Work time in one run": 3, "Tries on one failing check": 3, "Runs open at once": 2, "Decisions at one stop": 4}
+    limits = {"Work time in one run": 3, "Tries on one failing check": 3, "Runs open at once": 2, "Decisions at one stop": 4, "Private things going to GitHub": 0}
     (home / "GUARDRAILS.md").write_text("| Line | Number |\n| --- | --- |\n" + "".join(f"| {line} | {number} x |\n" for line, number in limits.items()), encoding="utf-8")
     (home / "runs" / "TEMPLATE.md").write_text(read("runs/TEMPLATE.md"), encoding="utf-8")
     (home / ".gitignore").write_text("pages/\n", encoding="utf-8")

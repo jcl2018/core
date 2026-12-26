@@ -116,6 +116,8 @@ Claude asks gstack's gate at step 5 whether it would let the run ship, with the 
 
 The report of a shipped run says what each skill found. At steps 5 and 6, a skill that cannot run in this repo is named in the report with the reason, and the step is done without it. Step 10 has no other route: without `/gstack-ship` nothing is shipped. When the pull request is open, Claude merges it with `python test.py merge`. That runs every check on the commit first, and it merges nothing when a check fails or when a file differs from that commit. Charlie decides where the public repo lives, and Claude creates it only on his word.
 
+Nothing private goes to GitHub, and the list of guardrails has a line for it. Right before every push at step 10 Claude runs `python loop/scripts/adopt.py check .`, which counts the keys, the passwords and Charlie's own e-mail address in the branch and names the place of each, never the words. A branch with more of them than that line allows is not pushed: Claude takes them out first, and the run goes on. The script that moves a run to step 10, the merge, a new issue and the saving of an aborted run make the same count and refuse by themselves.
+
 ## Several runs at the same time
 
 Several runs can be open at the same time in one session. How many is a line in `GUARDRAILS.md`.
