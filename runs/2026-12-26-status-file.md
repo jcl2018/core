@@ -3,32 +3,33 @@
 ## Summary
 
 - **Goal:** "they will be a proactive agent checking this one, checking the progress, and prompt me the progress. [...] If we simplify the design, it's like every time you meet something, you push the information and pass that to do it."
-- **Result:** Claude Duet gets a message only when it is your turn, and can always read the full context. Both files lie in your Dropbox. All 58 promises pass. Charlie's verdict is next.
+- **Result:** Charlie tried it with Claude Duet and it is not right yet: the printout says too little, and Claude Duet needs a setup of its own. Two promises are new and one is changed.
 - **Files and lines:** New: `duet.py`, 284 lines. Changed: `run.py` (+59), `page.py` (+16), `test.py` (+281), `breaks.py` (+65), and a few lines in `PRINCIPLES.md` and `CLAUDE.md`.
-- **Needs Charlie:** The verdict, and two lines in the settings of gstack's gate. Both are in the table below.
-- **Now at:** Step 7. Real run
-- **Ways back taken:** a fault in its own promises: back to 5 (2 times)
+- **Needs Charlie:** The decision below.
+- **Now at:** Step 3. Yes
+- **Ways back taken:** a fault in its own promises: back to 5 (2 times); the want is new: back to 2 (once)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Read again after the last fix
 - **Skill questions:** None
 
 | # | Decision | Claude recommends | Why | Reply |
 | --- | --- | --- | --- | --- |
-| 1 | Is this what you want? | Right | All 58 promises pass, and 533 of 534 planted faults are caught. The one miss is an old gap that you know (#14, #16) | "right", or what is wrong |
-| 2 | gstack's gate refuses the new file `duet.py`, because its settings do not know it. May Claude add it to those settings, in a small pull request that goes in first? | Yes | Without it the gate refuses to ship. You said yes to the same step for earlier new files | "yes", or "no" |
+| 1 | The promises 1, 3 and 4: a fixed printout, a one-time setup, and a look on your word. Promise 2 stays as it is | Approve | With your try, Claude Duet had to make up its own words. Now it copies a finished printout, and one text sets it up for good | "yes", or the number and what to change |
 
 ## The promises of this run
 
 | # | When | What must happen | What must never happen | Mark | Old wording |
 | --- | --- | --- | --- | --- | --- |
-| 1 | It is your turn: a yes, a verdict, or a question that stops a run | A script writes one message for Claude Duet: the run, each decision with my recommendation, and the words to answer with. After your answer it is gone | A message at any other time, such as for a step, a test or a merge, or one that stays after your answer | New | - |
-| 2 | You ask Claude Duet about anything | The full context lies in the same folder, in plain words: the goal, the promises with old and new words, what was built, what is not covered, each decision with its reasons, the open issues, and where every run stands. It is written again at every step, with the time, and without a message | An answer that needs this chat, a context that is old or half written and looks new, or a decision that is not the one on the page | New | - |
+| 1 | It is your turn: a yes, a verdict, or a question that stops a run | Claude Duet gets one message, and it is the finished printout of promise 4. After your answer it is gone | A message at any other time, such as for a step, a test or a merge, or one that stays after your answer | Changed | It is your turn: a yes, a verdict, or a question that stops a run. A script writes one message for Claude Duet: the run, each decision with my recommendation, and the words to answer with. After your answer it is gone |
+| 2 | You ask Claude Duet about anything | The full context lies in the same folder, in plain words: the goal, the promises with old and new words, what was built, what is not covered, each decision with its reasons, the open issues, and where every run stands. It is written again at every step, with the time, and without a message | An answer that needs this chat, a context that is old or half written and looks new, or a decision that is not the one on the page | Unchanged | - |
+| 3 | You set up Claude Duet | You make the channel "claude-code-report" there and paste one short text, once. With it Claude Duet reads the setup file in the same folder, plans its own look at the folder, as often as it can, and learns the word "report": then it looks right away | A setup for every run, a text you have to change by hand, or a wait for the next look when you ask | New | - |
+| 4 | Claude Duet prints, on your turn or when you say "report" | Always the same form, ready in the file and copied word for word: what needs you and the words to answer with, what you get, what is not covered, where the run stands and what comes next, one line for each other run, the link and the time | A printout in Claude Duet's own words, one that leaves out what you get or what to decide, or an empty "nothing has changed" | New | - |
 
 ## The pictures of this run
 
 ### Only when it is your turn, and always the full context
 
-Promises: 1, 2
+Promises: 1, 2, 4
 
 | Place | Icon | Name | Note | Look |
 | --- | --- | --- | --- | --- |
@@ -36,7 +37,7 @@ Promises: 1, 2
 | a2 | pen | A script | writes both | claude |
 | a3 | doc | Full context | at every step | store |
 | b1 | person | You | answer here | you |
-| b2 | gate | Message | only on your turn | store |
+| b2 | gate | Printout | only on your turn | store |
 | b3 | eye | Claude Duet | any account | plain |
 
 | From | To | Word | Look |
@@ -53,12 +54,43 @@ Promises: 1, 2
 | --- | --- | --- | --- |
 | 1 | a2>b2 | When a run needs your yes, your verdict or an answer, a message is written. | pass |
 | 2 | b2 | At any other step, and after a merge, no message is written. | pass |
-| 3 | b2>b3 | The message has the same decisions as the page, my advice and the words to answer with. | pass |
+| 3 | b2>b3 | The message is the finished printout, and Claude Duet copies it. | planned |
 | 4 | b2>b3 | After your answer the message is gone. | pass |
 | 5 | a2>a3 | At every step the context is written again, with the time. A reader never sees half of it. | pass |
 | 6 | a3 | The context has the promises, what was built, what is not covered, the reasons and the state of every run. | pass |
 | 7 | a2>a3 | When the folder cannot be written, the run goes on, and the page says since when the files are old. | pass |
 | 8 | a3 | No path of this computer, e-mail address, key, block of code or test case is in it. | pass |
+
+### Set up once, then ask any time
+
+Promises: 3, 4
+
+| Place | Icon | Name | Note | Look |
+| --- | --- | --- | --- | --- |
+| a1 | person | You | paste one text | you |
+| a2 | eye | Claude Duet | in its own channel | plain |
+| a3 | doc | Setup file | in your Dropbox | store |
+| b1 | ask | "report" | any time you want | you |
+| b2 | play | Hourly look | by itself | plain |
+| c1 | page | Printout | always one form | claude |
+| c2 | doc | Status files | in your Dropbox | store |
+
+| From | To | Word | Look |
+| --- | --- | --- | --- |
+| a1 | a2 | once | good |
+| a2 | a3 | reads | good |
+| a2 | b2 | plans | good |
+| b1 | c1 | right away | good |
+| b2 | c2 | - | good |
+| c2 | c1 | - | good |
+
+| Mark | Where | What it says | Result |
+| --- | --- | --- | --- |
+| 9 | a1>a2 | One text for one channel, and never again for a new run. | planned |
+| 10 | a2>b2 | Claude Duet looks as often as it can. Today that is once an hour. | planned |
+| 11 | b1>c1 | You say "report", and it looks and prints at once. | planned |
+| 12 | c1 | What needs you, what you get, what is not covered, what comes next, the other runs. | planned |
+| 13 | c2>c1 | The printout is ready in the file and is copied word for word. | planned |
 
 ## What was delivered
 
@@ -100,8 +132,8 @@ Promises: 1, 2
 ## Step 2. Promises
 
 - **Who:** Claude
-- **In short:** two promises: a message only on Charlie's turn, and the full context always
-- **What happened:** Claude drafted five promises, and two are left. The first design with a pull and a push over the internet is left out: one file in Dropbox is enough. On 2026-12-26 Charlie put this run first: "i actually want that duet one to be delivered first move it to the top of the queue pause all other ones". So it is built before the run queue, and promise 2 says when the queue joins the file. Then Charlie said: "i don't want to read info from chat anymore it's very pressure i want to mainly relly on the duet and the artifact". Promise 5 keeps the chat short. Charlie then gave the rule for the messages: "the duet only receive message when I need to get update in the current user loop. but it should have the full context. meaning I can just ask duet if I need some clarificaiton". Promises 1 and 2 say that now. About the other three Charlie asked: "are they necessary?" They are not. Nothing is built that reads an answer from Dropbox, the reports are searched for private things before they are committed, and the short chat goes to the run "Tidy up older promises", because it changes three older promises.
+- **In short:** Pass 2: a fixed printout, a one-time setup, and a look on Charlie's word | Pass 1: two promises: a message only on Charlie's turn, and the full context always
+- **What happened:** Pass 2: Charlie tried it with Claude Duet and wants it "to be more sepeific". Promises 3 and 4 are new, promise 1 now names the printout, and promise 2 stays. Pass 1: Claude drafted five promises, and two are left. The first design with a pull and a push over the internet is left out: one file in Dropbox is enough. On 2026-12-26 Charlie put this run first: "i actually want that duet one to be delivered first move it to the top of the queue pause all other ones". So it is built before the run queue, and promise 2 says when the queue joins the file. Then Charlie said: "i don't want to read info from chat anymore it's very pressure i want to mainly relly on the duet and the artifact". Promise 5 keeps the chat short. Charlie then gave the rule for the messages: "the duet only receive message when I need to get update in the current user loop. but it should have the full context. meaning I can just ask duet if I need some clarificaiton". Promises 1 and 2 say that now. About the other three Charlie asked: "are they necessary?" They are not. Nothing is built that reads an answer from Dropbox, the reports are searched for private things before they are committed, and the short chat goes to the run "Tidy up older promises", because it changes three older promises.
 - **Evidence:** The table below. The columns Script and Checker are filled in at steps 5 and 6.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
@@ -109,14 +141,16 @@ Promises: 1, 2
 
 | # | Promise | Script | Checker |
 | --- | --- | --- | --- |
-| 1 | Claude Duet gets a message only when it is Charlie's turn: at step 3, at step 7, or when a run is aborted and cannot go on without an answer. The message holds the run, each decision with Claude's recommendation, the reply that accepts it, and the link to the page. After the answer it is gone. No other step, test or merge writes one. | pass | met after the last fix |
+| 1 | Claude Duet gets a message only when it is Charlie's turn: at step 3, at step 7, or when a run is aborted and cannot go on without an answer. The message is the finished printout of promise 4. After the answer it is gone. No other step, test or merge writes one. | not built yet | not read yet |
 | 2 | The same folder holds the full context in plain words, so that Claude Duet can answer Charlie's questions without the chat: for every open run its goal, its promises with the old and the new words, what was built, what is not covered, each decision with its reasons and the ones already answered, and the open issues by kind; and one line for every other run, also a paused one. A script writes it again at every step, without a message. It says when it was written, and a reader never sees half of it. The queue in its order joins it when the run "The run queue" is merged. | pass | met after the last fix |
+| 3 | Charlie sets up Claude Duet once: they make the channel "claude-code-report" there and paste one short text. A script keeps the setup file in the same folder. It tells Claude Duet to plan its own look at the folder, as often as it can, to say something only when there is a message, and to look right away when Charlie says "report". Nothing in it changes from run to run. | not built yet | not read yet |
+| 4 | The printout always has the same form, and a script writes it ready into the folder, so that Claude Duet copies it word for word: what needs Charlie with the recommendation and the words to answer with; what Charlie gets, from the promises of the run; what is not covered; where the run stands and what comes next; one line for each other run; the link and the time. When nothing needs Charlie, "report" prints the same form, and its first line says so. | not built yet | not read yet |
 
 ## Step 3. Yes
 
 - **Who:** Charlie
-- **In short:** "yes, start building"
-- **What happened:** Charlie looked at five promises, asked about three of them: "are they necessary?", and kept two. To those two and the folder "Core status" in Dropbox, under 06_Projects, he said: "yes, start building".
+- **In short:** Pass 1: "yes, start building"
+- **What happened:** Waiting for Charlie's yes to promises 1, 3 and 4. Pass 1: Charlie looked at five promises, asked about three of them: "are they necessary?", and kept two. To those two and the folder "Core status" in Dropbox, under 06_Projects, he said: "yes, start building".
 - **Evidence:** Charlie's message in the chat of 2026-12-26, about 10:28.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
@@ -156,9 +190,9 @@ Promises: 1, 2
 ## Step 7. Real run
 
 - **Who:** Charlie reads the status printout and the real output, and gives the verdict
-- **In short:** -
-- **What happened:** Waiting for step 6.
-- **Evidence:** None yet.
+- **In short:** Pass 1: not right: the printout says too little, and Claude Duet needs a setup of its own
+- **What happened:** Pass 1: Charlie pasted a first text into Claude Duet. It read the folder, found the message and named both decisions, but it said nothing on what was built. Charlie: "it doesn't work. I want it to be more sepeific".
+- **Evidence:** A picture of the chat with Claude Duet, 2026-12-26, about 13:13.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
@@ -166,9 +200,9 @@ Promises: 1, 2
 ## Step 8. Correction
 
 - **Who:** Charlie says what is wrong; Claude goes back to step 4 or step 2
-- **In short:** -
-- **What happened:** No correction yet. Waiting for Charlie's verdict at step 7.
-- **Evidence:** None yet.
+- **In short:** Pass 1: two new wants, so back to step 2
+- **What happened:** Pass 1: Charlie: "it should give me a one-time setup for a claude-code-report channel, that shecule a task and ways to one time pull the states files in dropbox", and "it should also have a templated printout. right now it doesn't printout any useful information in the duet chat?" No promise was broken. The wants are new, so the run goes back to step 2.
+- **Evidence:** Charlie's message in the chat of 2026-12-26, about 13:15.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
