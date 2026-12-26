@@ -19,3 +19,7 @@
 {"at": "2026-12-25T20:56:29-08:00", "step": "6", "left": 35, "runs": 3, "turn": "Claude"}
 {"at": "2026-12-25T21:02:15-08:00", "step": "6", "turn": "the computer", "waits": "all checks", "full": ["Processor in use"], "since": "2026-12-25T21:02:14-08:00", "left": 30, "runs": 3}
 {"at": "2026-12-25T21:04:19-08:00", "step": "6", "left": 30, "runs": 3, "turn": "Claude"}
+{"at": "2026-12-25T22:19:38-08:00", "step": "6", "turn": "the computer", "waits": "all checks", "full": ["Processor in use"], "since": "2026-12-25T22:19:37-08:00", "left": 23, "runs": 3}
+{"at": "2026-12-25T22:27:53-08:00", "step": "6", "left": 23, "runs": 3, "turn": "Claude"}
+{"at": "2026-12-25T22:28:51-08:00", "step": "7", "turn": "Charlie", "left": 23, "runs": 3}
+{"at": "2026-12-25T22:28:51-08:00", "step": "aborted", "turn": "Charlie", "limit": "Work time in one run", "count": "3 hours of work", "left": 23, "runs": 3}

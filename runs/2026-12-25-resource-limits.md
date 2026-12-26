@@ -6,7 +6,9 @@
 - **Result:** Heavy work waits when the processor or the memory of this computer is 90 percent full, and goes on by itself. It is built, read three times and tried on this computer. It waits for Charlie's verdict.
 - **Files and lines:** New: `machine.py` (137 lines) and `tests/machine.py` (353). Changed most: `run.py`, `breaks.py`, `page.py` and `test.py`.
 - **Needs Charlie:** The 1 decision below. Unchecked: whether Claude asks for room before a browser or a new builder rests on Claude.
-- **Now at:** Step 6. Evidence
+- **Now at:** Step 7. Real run, aborted
+- **Why it was aborted:** <why, after 3 hours of work, the work is not done>
+- **Solution:** <the one solution that Claude recommends>
 - **Ways back taken:** None
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Read again after the last fix
