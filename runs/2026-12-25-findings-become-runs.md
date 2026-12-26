@@ -3,10 +3,10 @@
 ## Summary
 
 - **Goal:** "This is a bug. Make sure that whenever you find something that needs to be, like I cannot stop on this part, plan it as another run."
-- **Result:** Charlie called the build right with "Yes". 50 of 50 promises pass and 310 of 311 planted faults are caught. While shipping, Claude found three faults in how a run is aborted, and Charlie found two: a run can stand still unnoticed, and the picture of the loop leaves out the way of a finding. They are planned for other runs. Claude ships it with `/gstack-ship`.
+- **Result:** Charlie called the build right with "Yes". 50 of 50 promises pass and 310 of 311 planted faults are caught. While shipping, Claude found three faults in how a run is aborted, and Charlie found two: a run can stand still unnoticed, and the picture of the loop leaves out the way of a finding. They are planned for other runs. Claude shipped the run with `/gstack-ship`. The merge is `python test.py merge` on the commit that holds this ending.
 - **Files and lines:** 13 files, about 2090 lines added and 730 removed since the branch left main, 130 of them the deleted `GAPS.md`; the files are listed at step 5.
 - **Needs Charlie:** Nothing. Unchecked: whether Claude sorts a finding rightly, whether the solution after an abort is a good one, and whether a picture tells the truth about its promise; these rest on Claude.
-- **Now at:** Step 10. Ship
+- **Now at:** Finished
 - **Aborted before:** 3 hours of work. Why: A command of the checker opened a permission dialog and stood still for 114 minutes, until Charlie clicked. The log counted that as work. The real work was about 1 hour and 40 minutes, so this was a false alarm. Solution: Let the run go on. Claude fixes the faults that the checker found in the promises, each with a check that fails first, and uses no commands that open the dialog. Charlie: "do it"
 - **Ways back taken:** no: back to 2 (6 times)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
@@ -321,10 +321,10 @@ Not drawn: 9, 10, because these two promises are the pictures on this page thems
 ## Step 10. Ship
 
 - **Who:** Claude, after Charlie's "right" at step 7
-- **In short:** -
-- **What happened:** Waiting for the pull request.
-- **Evidence:** None yet.
-- **What changed:** Nothing.
-- **Problems and fixes:** None.
-- **Still open:** Nothing.
-- **Pull request:** None yet.
+- **In short:** `/gstack-ship`: tests pass, documents match the code; five faults found after the verdict are planned; pull request open
+- **What happened:** `/gstack-ship` checked the branch against `main` and ran the test command. One reader rated the tests and another compared the documents with the code. The reader of the tests found three faults in how a run is aborted, which Claude had not known at step 7. By the rule in `TESTS.md` a fault that Claude finds after step 7 is planned for another run, so they did not stop this one, and Charlie was told at once. Meanwhile Charlie saw that three other runs stood still for almost two hours because Claude made them wait for this merge ("Should we file it as a bug?"), and that the picture of the loop does not show what happens to a finding ("Can you add it"). Both are issues now: the first belongs to the run "Two kinds of guardrails" by Charlie's word, the second to "The run queue".
+- **Evidence:** gstack: "PREGATE: warn", "LANE: test pass". The reader of the tests: 30 changed paths, 18 covered well, 7 weakly and 5 not at all. The readers of the documents: "current" after the third reading; the second found one wrong number in this report, which is corrected. `python test.py`: "50 of 50 promises pass". Planted faults after the clean-up: 310 of 311 caught.
+- **What changed:** `TESTED.md` and this report. Planned faults #116, #117, #118, #123 and #124; weak checks #119, #120, #121 and #122, so 5 faults are planned and 77 weak checks are open, and not the 0 and 73 Charlie was shown at step 7.
+- **Problems and fixes:** The last round of planted faults took an hour instead of ten minutes, because other runs were built and tested on the same computer. The run "Resource limits for this computer" is about that.
+- **Still open:** The five planned faults. Whether the merge ran is not in this report, because the report is part of the commit that is merged; the pull request shows it.
+- **Pull request:** https://github.com/jcl2018/core/pull/125
