@@ -2963,19 +2963,38 @@ def message_told(home, script):
         if message():
             return f"a message is written at step {n}, which is no turn of Charlie"
     half = "It is Charlie's turn for the run One, but its questions are not written in full yet"
+    answered = "It is Charlie's turn for the run One, but the questions in its report were answered already, and the new ones are not written yet"
     for n, before in (("7", "step 3"), ("3", "step 7")):
         printed = said(script, "step", n, str(mine))
-        if message() or half not in see("context.md") or half not in printed or half not in said(page, str(mine)):
-            return f"at step {n} the table that Charlie answered at {before} is asked again, or nobody says that the questions are missing"
+        if message() or not all(answered in words for words in (see("context.md"), printed, said(page, str(mine)))):
+            return f"at step {n} the table that Charlie answered at {before} is asked again, or nobody says that the new questions are missing"
         step("4" if n == "3" else "6")
         decide(mine, [ASK_ONE.replace("-one", f"-new-{n}")])
         step(n)
         if f"Now at step {n} of 10" not in message() or half in see("context.md"):
             return f"no message is written when a run comes to step {n} with new decisions"
         step("5")
-    told_in(mine, "Needs Charlie", "Nothing: Charlie paused this run.")
+    paused = "Nothing: Charlie paused this run until later."
+    told_in(mine, "Needs Charlie", paused)
     decide(mine, [ASK_ONE.replace("-one", "-paused")])
+    script.main(["part", "1", "2", "a part", str(mine)])
+    script.main(["wait", other.stem, "x", str(mine)])
+    page.write(mine)
+    if paused not in mine.read_text(encoding="utf-8"):
+        return "a part, a wait or a page takes out that Charlie paused the run"
+    step("6")
+    if paused in mine.read_text(encoding="utf-8") or "One: paused" in see("context.md"):
+        return "a run that goes on still says that Charlie paused it"
+    told_in(mine, "Needs Charlie", paused)
     step("7")
+    if "what-paused" not in message():
+        return "the words of an old pause silence a stop"
+    told_in(mine, "Needs Charlie", "Nothing until step 7, while the other runs are paused.")
+    page.write(mine)
+    if "what-paused" not in message():
+        return "words about the pause of other runs count as a pause of this one"
+    told_in(mine, "Needs Charlie", paused)
+    page.write(mine)
     if message():
         return "a run that Charlie paused at step 7 has a message"
     step("5")

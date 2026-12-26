@@ -44,6 +44,7 @@ OF_TESTS = PROMISES, FAULTS, CHECKS, PLANTED = ("Promises", "Planted faults", "T
 COUNTED = TRIES, OPEN, ASKED, TIME, IDLE, *_tests = ("Tries on one failing check", "Runs open at once", "Decisions at one stop", "Work time in one run", "Standing still", *OF_TESTS)
 NOBODY = "nobody"  # whose turn it was while a run stood still
 COUNTED += (RESOURCES := ("Processor in use", "Memory in use"))  # these two let heavy work wait, and abort nothing whatever their kind
+PAUSED = "Nothing: Charlie paused this run"  # how "Needs Charlie" begins while he has paused a run
 COMPUTER = "the computer"  # whose turn it is while work waits for room
 KINDS = {"fault": ("What goes wrong", "A check in `test.py` fails on it first, and the fix then makes that check pass."),
          "weak check": ("What nobody would notice", "`breaks.py` plants a fault of this kind and `python test.py` catches it."),
@@ -246,6 +247,8 @@ def move(report, step, done=None, of=None, what=None, **more):
             sys.exit(f"refused: the limits of GUARDRAILS.md cannot be read: {fault}")
     append(report, log[old:] + [row])
     report.write_text(re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** {place(log + [row])}", text, count=1), encoding="utf-8", newline="\n")
+    if step in STEPS and of is None and not more and f"\n- **Needs Charlie:** {PAUSED}" in text:  # a step, and no part, try or wait: the run goes on
+        needs(report, at_step(step))
     if reached:
         abort(report, *reached)
     elif row.get("turn") != COMPUTER and step != "aborted" and not more.get("go"):  # a wait for room, such as that of the checks, is no step; abort() and go() still change the summary
@@ -473,6 +476,11 @@ def keep_numbers(report, promises, faults, checks, planted):
 
 # ---- ending and going on -----------------------------------------------------------
 
+def at_step(step):
+    """What a run needs from Charlie when it goes on at a step."""
+    return "The decisions of this step." if step in CHARLIES else "Nothing until the next stop."
+
+
 def needs(report, words):
     """Write into the summary what is needed from Charlie."""
     report.write_text(re.sub(r"(?m)^- \*\*Needs Charlie:\*\* .*$", f"- **Needs Charlie:** {words}", report.read_text(encoding="utf-8"), count=1), encoding="utf-8", newline="\n")
@@ -521,7 +529,7 @@ def go(report, words):
         sys.exit("refused: as many runs are open as the limit allows")
     row = move(report, last_step(log), go=words)
     report.write_text(re.sub(told, lambda found: f"- **Aborted before:** {log[-1]['count']}. Why: {found.group(1)} Solution: {found.group(2)} Charlie: \"{words}\"", report.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
-    needs(report, "The decisions of this step." if last_step(log) in CHARLIES else "Nothing until the next stop.")
+    needs(report, at_step(last_step(log)))
     say(report)
     return row
 

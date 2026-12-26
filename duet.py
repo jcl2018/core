@@ -77,23 +77,27 @@ def dot(text):
     return text if text.endswith((".", "?", "!", '"')) else f"{text}."
 
 
-def pause(page, report):
+def pause(page, run, report):
     """What the summary says when Charlie paused the run, such as "Nothing: Charlie paused this run until ...", or nothing."""
     words = page.field(page.section(report, "Summary"), "Needs Charlie")
-    return words if re.match(r"Nothing\b[^.]*\bpaused\b", words) else ""
+    return words if words.startswith(run.PAUSED) else ""
+
+
+def answered(run, report, log):
+    """Whether the table of decisions in a report is still the one that Charlie answered at the stop before."""
+    return run.table_mark(report) in [row["answered"] for row in log if "answered" in row][-1:]
 
 
 def asks(page, run, report, log):
     """What a run asks Charlie now, as rows like those in its table of decisions. None when it is not Charlie's turn, and an empty list while Claude has not written all of it."""
     _name, summary, _now_text, now, *_rest = page.run_of(report)
     last = log[-1] if log else {}
-    if page.over(report) or pause(page, report):
+    if page.over(report) or pause(page, run, report):
         return None
     if page.aborted(report):
         rows = [["1", f"The run was aborted: {last.get('count', 'the report says why')}", page.field(summary, "Solution"), page.field(summary, "Why it was aborted"), page.replies(run, last)]]
     elif now in (3, 7):
-        answered = [row["answered"] for row in log if "answered" in row][-1:]
-        rows = [] if run.table_mark(report) in answered else page.decisions(summary)[1:]  # the table of the stop before is still there
+        rows = [] if answered(run, report, log) else page.decisions(summary)[1:]
     else:
         return None
     return rows if all(len(row) == 5 and all(cell and not cell.startswith("<") for cell in row) for row in rows) else []
@@ -194,12 +198,12 @@ def look(page, run, source, homes):
             began = run.when(log[-1] if page.aborted(report) else run.this_visit(log)[0]) if log else NEVER
             waiting.append((began, key, report, asked))
         elif asked is not None:
-            half.append(page.title_of(report))
+            half.append((page.title_of(report), not page.aborted(report) and answered(run, report, log)))
     return rows, sorted(waiting, key=lambda one: one[:2]), half, lost
 
 
 def unwritten(half):
-    return " ".join(f"It is Charlie's turn for the run {name}, but its questions are not written in full yet." for name in half)
+    return " ".join(f"It is Charlie's turn for the run {name}, but " + ("the questions in its report were answered already, and the new ones are not written yet." if old else "its questions are not written in full yet.") for name, old in half)
 
 
 def short(text, most=200):
@@ -214,7 +218,7 @@ def context(page, run, source, now, seen):
         result = page.field(summary, "Result")
         if page.over(report):
             others.append(f"- {name}: {'stopped' if page.stopped(report) else 'finished'}. {result}")
-        elif words := pause(page, report):
+        elif words := pause(page, run, report):
             step = page.run_of(report)[3]
             others.append(f"- {name}: paused by Charlie at step {step}, {page.STEPS[step - 1][1]}. Its goal: {dot(short(page.field(summary, 'Goal')))} What it needs from Charlie: {dot(words)} Its last result is from before the pause: {result}")
         else:
