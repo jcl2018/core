@@ -317,7 +317,7 @@ BREAKS = [
     ("n_log", "a line of a saved log does not say whose turn it was", sub("runs/2026-12-25-three-kinds-of-gaps.times.jsonl", r', "turn": "Claude"', "")),
     ("n_apart", "a run that was stopped takes up a place", swap(N, 'or log[-1]["step"] in ("stopped", "aborted"))', 'or log[-1]["step"] == "aborted")')),
     ("n_apart", "an old copy of a run counts for more than the run in its own folder", swap(G, 'if path.stem not in found or branch == f"run/{path.stem}":', "if path.stem not in found:")),
-    ("n_apart", "a folder deleted by hand stands in the way of every new run", swap(N, "if folder.exists() and (branch", "if (branch")),
+    ("n_apart", "a folder deleted by hand stands in the way of every new run", both(swap(N, "if folder.exists() and (branch", "if (branch"), swap(N, "    with contextlib.suppress(SystemExit):  # a folder that git cannot read is not free, and it stops no other run\n", "    if True:\n"))),
     ("n_apart", "the merge no longer brings the local main along", sub("test.py", r'        git\("branch", "-f", "main"[^\n]*\n', "        pass\n")),
     ("n_apart", "the merge stops after the push when another folder has main open", swap("test.py", 'git("branch", "-f", "main", merged, check=False)', 'git("branch", "-f", "main", merged)')),
     ("n_log", "a run that is over can be stopped again", swap(N, 'if log and (log[-1]["step"] == "stopped" or (step in (*OVER, "aborted") and log[-1]["step"] in OVER)):', "if False:")),
