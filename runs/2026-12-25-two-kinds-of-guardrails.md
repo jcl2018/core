@@ -3,14 +3,20 @@
 ## Summary
 
 - **Goal:** "I want to add a guardrail so that regarding the number of test cases and testing time, because you want to do a tracking, right? [...] Second thing is I want to put the guardrail like 2 levels. One is like cannot do, like it will fail. [...] but other things should be like a warning."
-- **Result:** Charlie approved the six promises, with 30 minutes for standing still. The build is done, the faults of two readings are fixed, and the resource limits are taken in. Promises 3 and 4 were built again with their new words, and the pass of the planted faults takes 16 minutes and not 2 hours.
-- **Files and lines:** Counted at step 7.
-- **Needs Charlie:** Nothing until step 7.
-- **Now at:** Step 5. Build
+- **Result:** Six promises are built. Time and the tests only warn now, a run that stands still says so, and the planted faults take 16 minutes and not 2 hours. All 56 promises pass. Charlie's verdict is next.
+- **Files and lines:** 21 files, 1656 lines added and 268 taken out. Changed most: `test.py` (718 lines touched), `breaks.py` (292), `run.py` (222) and `page.py` (172). New: a small file with the numbers of each run.
+- **Needs Charlie:** The verdict, the kind of two lines, and the short list. All three are in the table below.
+- **Now at:** Step 7. Real run
 - **Ways back taken:** a new want of Charlie at step 6: back to 2 (once)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
-- **Checker:** Read three times. The third time promises 1, 2, 4 and 6 are met, one point was left in 5, and the words of 3 are a question for Charlie. The faults it named are fixed after that; what it named and is not covered is under step 6, "Still open"
+- **Checker:** Read again after the last fix
 - **Skill questions:** None
+
+| # | Decision | Claude recommends | Why | Reply |
+| --- | --- | --- | --- | --- |
+| 1 | Is this what you want? | Right | All 56 promises pass, and 470 of 471 planted faults are caught. The one miss is an old gap that you know (#14, #16) | "right", or what is wrong |
+| 2 | The lines "Processor in use" and "Memory in use" are hard limits: heavy work waits at 90 percent, and nothing is aborted. Claude chose this kind. Keep it? | Yes | As a warning only, heavy work would go on while the computer is full, and everything would get slow | "yes", or "only a warning" |
+| 3 | The short list: six proposals to drop, to merge or to fix older promises. Shall Claude plan them as one small run of its own? | Yes | They are out of date or say the same thing twice. That run shows you the old and the new words of each before anything changes | "yes", "no", or the numbers you want |
 
 ## The promises of this run
 
@@ -48,14 +54,14 @@ Promises: 1, 2
 
 | Mark | Where | What it says | Result |
 | --- | --- | --- | --- |
-| 1 | a1 | A number or a kind that changes without your words fails. | planned |
-| 2 | a2>a3 | A third failed fix of one check still aborts the run. | planned |
-| 3 | b2>b3 | A run that has worked for 4 hours goes on. | planned |
-| 4 | b3>c3 | The page and the message at step 7 name the warning: 4 of 3 hours. | planned |
-| 5 | a3 | An abort in the middle of a merge, or by hand, never says "saved" when it is not. | planned |
-| #117 | a3 | An abort during a merge saves the clash as solved. | fault |
-| #118 | b3 | A run that you let go on can be aborted again at once. | fault |
-| #123 | a2 | A run can be marked as aborted without its work being saved. | fault |
+| 1 | a1 | A number or a kind that changes without your words fails. | pass |
+| 2 | a2>a3 | A third failed fix of one check still aborts the run. | pass |
+| 3 | b2>b3 | A run that has worked for 4 hours goes on. | pass |
+| 4 | b3>c3 | The page and the message at step 7 name the warning: 4 of 3 hours. | pass |
+| 5 | a3 | An abort in the middle of a merge, or by hand, never says "saved" when it is not. | pass |
+| #117 | a3 | Fixed: An abort during a merge saves the clash as solved. | fixed |
+| #118 | b3 | Fixed: A run that you let go on can be aborted again at once. | fixed |
+| #123 | a2 | Fixed: A run can be marked as aborted without its work being saved. | fixed |
 
 ### The tests in numbers
 
@@ -78,12 +84,13 @@ Promises: 3, 4
 
 | Mark | Where | What it says | Result |
 | --- | --- | --- | --- |
-| 6 | a1>a2 | Each run keeps its own numbers, and none is typed by hand. | planned |
-| 7 | a2 | A time taken on a full computer counts, and the page says that it was full. | planned |
-| 8 | a2>a3 | The page shows the numbers of this run next to those of the runs before. | planned |
-| 9 | a2>b2 | With 61 promises, step 7 without a short list fails. | planned |
-| 10 | b2>b3 | A promise that is gone without your words fails. | planned |
-| 15 | a1 | Each planted fault is tried only with the check of its own promise. | planned |
+| 6 | a1>a2 | Each run keeps its own numbers, and none is typed by hand. | pass |
+| 7 | a2 | A time taken on a full computer counts, and the page says that it was full. | pass |
+| 8 | a2>a3 | The page shows the numbers of this run next to those of the runs before. | pass |
+| 9 | a2>b2 | With 61 promises, step 7 without a short list fails. | pass |
+| 10 | b2>b3 | A promise that is gone without your words fails. | pass |
+| 15 | a1 | Each planted fault is tried only with the check of its own promise. | pass |
+| 16 | a1 | A normal test run cannot be cut down to one check. | pass |
 
 ### A run that waits
 
@@ -107,10 +114,10 @@ Promises: 5
 
 | Mark | Where | What it says | Result |
 | --- | --- | --- | --- |
-| 11 | a2 | An hour of waiting adds nothing to the work time. | planned |
-| 12 | b1>b2 | 31 minutes without a sign of work: the page says so. | planned |
-| 13 | a2>a3 | When the other run's code is settled, the page says that this run can go on. | planned |
-| #116 | b1 | A run can stand still without anybody noticing. | fault |
+| 11 | a2 | An hour of waiting adds nothing to the work time. | pass |
+| 12 | b1>b2 | 31 minutes without a sign of work: the page says so. | pass |
+| 13 | a2>a3 | When the other run's code is settled, the page says that this run can go on. | pass |
+| #116 | b1 | Fixed: A run can stand still without anybody noticing. | fixed |
 
 Not drawn: 6, because it is a message in the chat. Its test case: 14, a report at step 7 without the three lines, or with a count that is not the page's, fails.
 
@@ -144,14 +151,14 @@ Not drawn: 6, because it is a message in the chat. Its test case: 14, a report a
 | 5 | A run that waits says so in its log and on the page: for what and since when. A run at Claude's turn that shows no sign of work for the minutes in the list counts as standing still, and the page warns. Neither time counts as work. A run waits only for code that is not settled, never for the merge or the verdict of another run, and goes on as soon as it can. | The log says for what a run waits. A run that shows no sign of work for more than 30 minutes stands still on the page. | Quiet time that no script line and no look at the page ended still counts as work. |
 | 6 | At step 7 the message in the chat and the page show the open issues by kind, with the same counts and links. A fault that is not fixed is shown in full. The weak checks are one count, and what no script can see is one standing line, "Rests on Claude", with its count. Neither of the two is listed row by row for Charlie. | `python page.py message` writes the lines about the open issues, with the counts and links of the page. | Nothing that is known. |
 
-- **Totals:** Not yet
+- **Totals:** 56 of 56 promises pass, 2 of them new and 4 with new words. 470 of 471 planted faults are caught, 18 of them only because the check crashed. Test code grew by 764 lines and what it tests by 289.
 - **For accepting:** Three readings and a last check by a checker that did not build it. All faults it found are fixed, each with a check that failed first. Four faults of the list go away: #116, #117, #118 and #123.
-- **Against accepting:** `run.py` grew by about 300 lines and `test.py` by about 500. All checks together take 55 to 76 seconds on a busy computer, and your warning starts at 30.
-- **Faults not fixed:** Not yet
-- **Weak checks:** Not yet
-- **Rests on Claude:** Not yet
-- **Warnings passed:** Not yet
-- **Short list:** Not yet
+- **Against accepting:** The tests grew more than what they test. All checks together took 76 seconds on a full computer, and your warning starts at 30. A slow pass still has to wait when other runs use the computer.
+- **Faults not fixed:** [12 planned](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3Afault%20-label%3Aaccepted), [11 accepted](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3Afault%20label%3Aaccepted)
+- **Weak checks:** [84 open](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3A%22weak%20check%22)
+- **Rests on Claude:** [22 things no script can see](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3A%22rests%20on%20Claude%22)
+- **Warnings passed:** Work time in one run: 5 of 3 hours, 2 more; Planted faults: 471 of 400 faults, 71 more; Time for all checks: 75.9 of 30 seconds, 45.9 more
+- **Short list:** The tests, 1: drop, because no promise carries the mark "must never break", and you did not want it (the first sentence of The tests, 2 goes with it); The status printout, 13: fix, because it puts the test cases first and you do not need to look at them, so what was built comes first; The status printout, 8: drop, because the guardrails hold the same number, four decisions; What is tested, 5: merge with The tests, 5 and The tests, 7, because all three are about one part of the page; The principles file, 1: fix, because the file holds more than the first principle since; The tests, 3: fix, because it says that a check goes only when you change its promise, and now Claude looks after the checks
 
 ## Step 1. Goal
 
@@ -208,7 +215,7 @@ Not drawn: 6, because it is a message in the chat. Its test case: 14, a report a
 - **In short:** Pass 1: time only warns; a waiting run says for what; numbers kept for each run; a script writes the message at step 7; the resource limits taken in; 55 of 56 promises pass | Pass 2: one check for each planted fault; every time is kept, with a mark; no question about test cases; all planted faults in 16 minutes and not in 2 hours; 56 of 56 promises pass
 - **What happened:** Pass 2: `breaks.py` runs every check once on the repo as it is, and then each planted fault only with the check of its own promise, in a program of its own. `python test.py` has no way to run less than every check, so a merge cannot be cut down either. A check that did not run has caught nothing, and the table says so. A fault that was caught only because the check crashed is caught, and it is listed. `run.py` keeps every time with a mark whether the computer was full meanwhile, the page says it next to the time, and the warning counts it. The numbers of a pass always take the place of the older ones as a whole. The list of checks that catch only what another one catches is gone. A check that catches no break is listed as work for Claude. No rule and no line of the page asks Charlie about test cases. Pass 1: `run.py` reads the kind of each line from `GUARDRAILS.md`, aborts only at a hard limit, logs what a run waits for (`python run.py wait`) and sees when one stands still. An abort in the middle of a merge is not saved and says so, and `python run.py step aborted` is refused. `breaks.py` keeps the numbers of the tests next to the report of the run. `page.py` shows the hard limits, the warnings, what a run waits for and the numbers from run to run, and `python page.py message` prints the lines of the message at step 7 and writes them into the report. The faults #116, #117, #118 and #123 are fixed, each with a check. After the first reading the branch of the run "Resource limits for this computer" was merged into this one. Its two lines are hard limits that let heavy work wait and abort nothing. A wait for other code and a wait for the computer use the same fields in the log (`turn` for whom, `waits` for what) and look the same on the page. `breaks.py` looks at the computer before its pass, every five seconds while the checks run once, and after the pass, and keeps the two times only when there was room at every look and no work of the run waited meanwhile. It does not look while the faults are tried, because they fill the computer themselves.
 - **Evidence:** Pass 2: "56 of 56 promises pass." The new pass of the planted faults was run for real: 471 faults in 16.1 minutes, against 2 hours and 7 minutes for 448 before, on a computer that was full meanwhile. With the wait for room, the checks at its start and those for the table it took 21 minutes. All checks once took 75.9 seconds. The pass caught 468 of 471, 18 of them because the check crashed. Two of the three it missed belong to What is tested, 1: that check failed before anything was broken, because `TESTED.md` had no row for the new words yet. They were tried again after the pass, with the same code, and are caught, so it is 470 of 471. The last one is known: "`CLAUDE.md` numbers a round in words" (The status printout, 10). Pass 1: "55 of 56 promises pass." (51 of 52 before the resource limits came in.) The one that fails is What is tested, 1: `TESTED.md` has no rows for the new wording until `python breaks.py` has run in full. The 55 new planted faults and 42 older ones around them were tried one by one, each only against the check it is aimed at: all were caught. Those of the first reading and of the merge are under step 6. /build-check: "NOT_READY", because of that same check and because the new files with numbers have no test lane. In a copy of the repo the message at step 7 was printed with the real open issues, and the page was looked at in the width of a phone.
-- **Gate:** Refused: the new files runs/*.numbers.json have no test lane on main (asked at step 7)
+- **Gate:** Refused: the new files runs/*.numbers.json have no test lane on main (solved: pull request 136 added it to the settings on main, after Charlie's "yes to all three")
 - **What changed:** Pass 2: `breaks.py` 965 lines (96 added, 50 removed), `test.py` 3062 (183, 42), `run.py` 744 (11, 9), `page.py` 1148 (5, 5), `tests/machine.py` (1, 1), `PRINCIPLES.md` 223 (6, 6), `TESTS.md` 69 (6, 5), `GUARDRAILS.md` (2, 2), `CLAUDE.md` (1, 1), `runs/TEMPLATE.md` (2, 2). New: `runs/2026-12-25-resource-limits.numbers.json`. Pass 1: `run.py` 742 lines (301 added, 18 removed), `page.py` 1148 (142, 33), `breaks.py` 918 (221, 32), `test.py` 2921 (521, 52), `GUARDRAILS.md` 52 (42, 18), `PRINCIPLES.md` 223 (6, 2), `TESTS.md` 68 (5, 4), `CLAUDE.md` 16 (4, 3), `runs/TEMPLATE.md` 185 (6, 0), `.gstack/pregate.json` 16 (5, 2). From the resource limits: `machine.py` 137 and `tests/machine.py` 353. New: `runs/*.numbers.json` for six earlier runs, one line each, filled by the script from what Git holds of `TESTED.md`.
 - **Problems and fixes:** Pass 2: The first run of all checks showed two that failed because a new list had the name of an older one; it has a name of its own now. While the faults were built, six of them were missed: three because the check was too weak, which it is no longer, and three because the fault itself was written wrong. A checker with a clean context then read the build: promise 3 met, promise 4 met but for one check, which let "Delete three old checks?" through as a decision and refused a question about a promise that has a number; it failed first with "a decision about a promise is taken for one about a test case" and is fixed. After that the 20 faults of What is tested, 6 were tried again and are caught. The rows of What is tested, 1 and 6, the count of caught faults and the lines on how much the tests grew were put into `TESTED.md` by a script from what these tries showed, and not by a second full pass. Pass 1: A check on 31 quiet minutes failed once and then passed, most likely because it looked at the clock twice on a slow computer; quiet time is now counted in whole minutes. gstack reads its settings only from `main`, so the line for the new files in `.gstack/pregate.json` counts only once it is there.
 - **Still open:** Pass 2: The new words of promise 4 let Claude take out a check that catches no break. "The tests, 3" says that an older check goes only when Charlie changes or drops its promise. Every promise has one check today, so Claude only ever fixes one; the clash of the words goes to Charlie in the short list. Pass 1: The kind of the two lines for the computer is Claude's choice, "Hard limit"; Charlie has only given their numbers and his yes to waiting. He decides at step 7.
@@ -216,8 +223,8 @@ Not drawn: 6, because it is a message in the chat. Its test case: 14, a report a
 ## Step 6. Evidence
 
 - **Who:** Claude, with a checker that has a clean context
-- **In short:** read by a checker until all its faults were gone; `/review` clean; 55 of 56 promises pass; one question on promise 3 for Charlie; the full pass is still to come
-- **What happened:** A reader with a clean context tried the build: promises 1 and 4 met, 2, 3, 5 and 6 partly. `/review` found nothing more. Fixed, each with a check and a planted fault: the time a run stood still became work as soon as one file changed, and now that time is written into the log; a changed `TESTED.md` made settled code unsettled; the message could say "Warnings passed: None" while the page warned; a planned fault with ", accepted: " in its text was missing from the message; the same wait logged again forgot since when; a run could wait for a stopped or aborted run without a word that its code may never come. The line for the work time in `GUARDRAILS.md` has Charlie's later words too. The second reading found promises 1, 2, 4 and 6 met, 3 and 5 partly. Fixed after it, each with a check and a planted fault: a run at Claude's turn that went quiet while a job waited for the computer was never written down as standing still, and the time counted as work, and now the page says that it stands still and that the job waits; building the page from one run wrote into the log of another run, and now only the run it is built from gets a line, and the others are shown without writing; the note under the numbers did not say that the time of the planted faults is also kept when the computer was full only while they were tried. The third reading left one point in promise 5: when a job got its room, the line on the end of its wait hid the quiet time before it. Now that line looks first, like every other one, and so does the end of a wait whose program was killed. No other line skips the look.
+- **In short:** Pass 1: read by a checker until all its faults were gone; `/review` clean | Pass 2: the changed promises read again; both met; 470 of 471 planted faults caught; all checks pass
+- **What happened:** Pass 2: The checker read the new build of promises 3 and 4. Promise 3 is met. Promise 4 was met but for one check that let a decision about checks through; that is fixed, and the checker read the fix. Claude read the whole change too and found nothing more. gstack's gate ran the test command again. Pass 1: A reader with a clean context tried the build: promises 1 and 4 met, 2, 3, 5 and 6 partly. `/review` found nothing more. Fixed, each with a check and a planted fault: the time a run stood still became work as soon as one file changed, and now that time is written into the log; a changed `TESTED.md` made settled code unsettled; the message could say "Warnings passed: None" while the page warned; a planned fault with ", accepted: " in its text was missing from the message; the same wait logged again forgot since when; a run could wait for a stopped or aborted run without a word that its code may never come. The line for the work time in `GUARDRAILS.md` has Charlie's later words too. The second reading found promises 1, 2, 4 and 6 met, 3 and 5 partly. Fixed after it, each with a check and a planted fault: a run at Claude's turn that went quiet while a job waited for the computer was never written down as standing still, and the time counted as work, and now the page says that it stands still and that the job waits; building the page from one run wrote into the log of another run, and now only the run it is built from gets a line, and the others are shown without writing; the note under the numbers did not say that the time of the planted faults is also kept when the computer was full only while they were tried. The third reading left one point in promise 5: when a job got its room, the line on the end of its wait hid the quiet time before it. Now that line looks first, like every other one, and so does the end of a wait whose program was killed. No other line skips the look.
 - **Evidence:** The checks failed first with: "one changed file turns the time a run stood still into work: 0.52 hours"; "code that is committed does not count as settled when only a file that the scripts write has changed"; "a warning is passed after the message was written, and nobody says that the message does not name it"; "a planned fault is missing from the message because of the words in its text"; "a run that logs the same wait again forgets since when it waits"; "a run waits for the code of a run that was stopped, and nobody says that it may never come"; and for the merge "a run that waits for other code and one that waits for the computer do not look the same on the page" and "when the computer had room all the time, the times are thrown away". After the fixes: "51 of 52 promises pass.", and with the merge "55 of 56 promises pass." The one that fails is What is tested, 1, as in step 5. 33 planted faults around the first part and 136 around the merge were tried, each only against its own check: all are caught. After the second reading the checks failed first with: "building the page from one run writes into the log of another run"; "a run at Claude's turn that shows no sign of work while a job waits for the computer does not stand still, or that time counts: 2.00 hours"; "the page does not say that the time of the planted faults is also kept when the computer was full only while they were tried". After the fixes again "55 of 56 promises pass.", with the same one that fails. 24 planted faults, the five new ones among them, were tried, each only against its own check: all are caught. After the third reading the check failed first with "when a job gets its room, the 120 quiet minutes before it become work: 2.02 hours". Two planted faults, one for that line and one for the killed wait, are caught, and "55 of 56 promises pass." again.
 - **What changed:** `run.py`, `page.py`, `breaks.py`, `test.py`, `tests/machine.py`, `GUARDRAILS.md`, `PRINCIPLES.md`, `TESTS.md` and `CLAUDE.md`.
 - **Problems and fixes:** The merge was made in a copy and taken over in one go, so that the scripts here worked at every moment. One planted fault of the resource limits was missed after the merge, because its check looked at a log that was already corrected; it looks at the log itself now, and catches it. The full pass of planted faults showed one more older check made weaker by this run: the count of open issues is used at a second place now, and its check was content with one of them. It wants both now, and a second planted fault stands for the new place.
@@ -227,8 +234,8 @@ Not drawn: 6, because it is a message in the chat. Its test case: 14, a report a
 
 - **Who:** Charlie reads the status printout and the real output, and gives the verdict
 - **In short:** -
-- **What happened:** Waiting for step 6.
-- **Evidence:** None yet.
+- **What happened:** Waiting for Charlie's verdict on the page and the message in the chat.
+- **Evidence:** The page, and the message in the chat.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
