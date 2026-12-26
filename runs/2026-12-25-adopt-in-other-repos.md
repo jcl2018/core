@@ -6,9 +6,9 @@
 - **Result:** Any repo on this computer can adopt the loop, and one session drives the runs of all repos, with one page and one limit on open runs. It is built, read three times and tried in made-up repos. It waits for Charlie's verdict.
 - **Files and lines:** 11 files besides this report. New: `loop/scripts/adopt.py` (418 lines), `tests/adopt.py` (703), `loop/tools.md` and `CHANGELOG.md`. Changed most: `breaks.py`, `run.py`, `page.py` and `test.py`.
 - **Needs Charlie:** The 2 decisions below. Unchecked: whether Claude follows the rules in another repo as well as here rests on Claude.
-- **Now at:** Step 6. Evidence
+- **Now at:** Step 7. Real run
+- **Made with:** core without a version number (this run brings the first one), gstack 1.114.1.0; from step 7: core 1.0.0, gstack 1.114.1.0
 - **Aborted before:** 3 hours of work. Why: about 110 minutes in which nobody worked were counted as work, while this run waited for the run "Findings become runs" (issue #116). Solution: go on; the build is finished and waits for its full run of planted faults. Charlie: "Like this building run limit, building time limit, idle hour. Should be a warning."
-- **Made with:** core without a version number (this run brings the first one), gstack 1.114.1.0
 - **Ways back taken:** no: back to 2 (2 times)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Read again after the last fix
