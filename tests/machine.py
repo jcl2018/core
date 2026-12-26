@@ -5,6 +5,7 @@ The measurements and the clock are made up, so nothing waits for real; one short
 import ctypes
 import itertools
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -16,7 +17,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 # given by test.py: the folder under test, how to load a script and read a file from it, a made-up repo, and what a script or the page then says
-ROOT = load_script = read = side = in_made_up_repo = made_up_repo = rails_reason = refused = said = view = None
+ROOT = load_script = read = side = in_made_up_repo = named_report = rails_reason = refused = said = view = None
 FREE, NORMAL, LOWER = (50, 50), 0x20, 0x4000  # a made-up measurement with room, and two of the priorities of Windows
 
 
@@ -83,10 +84,17 @@ def m_waits(_text):
         (home / "tests").mkdir()
         for name in ("test.py", "tests/machine.py"):
             shutil.copy(ROOT / name, home / name)
-        (home / "run.py").write_text("import sys\ndef room(what):\n    print('asked for', what)\n", encoding="utf-8")
-        alone, copy = (subprocess.run([sys.executable, str(home / "test.py"), *words], capture_output=True, text=True, encoding="utf-8").stdout for words in ((), (folder,)))
-    if not alone.startswith("asked for all checks") or "asked for" in copy or "promises pass" not in copy:
-        return "a run of all checks does not ask for room first, or the checks on a copy ask too"
+        (home / "run.py").write_text("def room(what, *more):\n    print('asked for', what)\n    open('asked.txt', 'a').write(what)\n", encoding="utf-8")
+        alone, merge = (subprocess.run([sys.executable, "test.py", *words], cwd=home, capture_output=True, text=True, encoding="utf-8").stdout for words in ((), ("merge",)))
+        asked = (home / "asked.txt").read_text(encoding="utf-8") if (home / "asked.txt").exists() else ""
+        copy = load_script("test.py").blocked(home)
+        again = (home / "asked.txt").read_text(encoding="utf-8") if asked else ""
+    if not alone.startswith("asked for all checks"):
+        return "a run of all checks does not ask for room first"
+    if not merge.startswith("asked for") or again != asked:
+        return "the merge does not ask for room itself, on the screen, or the checks it starts ask once more where nobody sees it"
+    if "promises pass" not in (copy or ""):
+        return f"the checks on a copy do not run: {copy}"
     calls = planted(machine)[0]
     if calls[:3] != ["room for the planted faults", "all checks once", "the faults"]:
         return f"the planted faults do not ask for room first: {calls}"
@@ -101,12 +109,12 @@ def m_waits(_text):
 def planted(machine):
     """What the script with the planted faults does, in order, up to the moment it tries them, and what it says about room for another one."""
     script, calls = load_script("breaks.py"), []
-    levels = iter([(95, 50), (50, 95), FREE])
+    levels, others = iter([(95, 50), (50, 95), FREE, FREE]), iter([[], [], ["the browser"], [], []])
     computer = SimpleNamespace(full=machine.full, measure=lambda: next(levels), NAMES=machine.NAMES)
-    stand_in = SimpleNamespace(GROUPS=[], open_findings=list, repo=lambda: "a/b", computer=lambda: computer, allowed=lambda: [90, 90], room=lambda what: calls.append(f"room for {what}"))
+    stand_in = SimpleNamespace(GROUPS=[], open_findings=list, repo=lambda: "a/b", computer=lambda: computer, allowed=lambda: [90, 90], waits=lambda: next(others), room=lambda what: calls.append(f"room for {what}"))
 
     def try_all(faults, _names, _machine, room):
-        calls.extend(["the faults" if faults is script.BREAKS else "other faults", [room(), room(), room()]])
+        calls.extend(["the faults" if faults is script.BREAKS else "other faults", [room() for _look in range(4)]])
         sys.exit("far enough")
     script.load, script.run, script.try_all = lambda _name: stand_in, lambda _root: calls.append("all checks once"), try_all
     kept = sys.stdout
@@ -122,60 +130,102 @@ def m_told(text):
 
 
 def waiting_run(home, script):
-    """A run whose work waits for the computer: what its log, its work time and the page say."""
-    home, asked = made_up_repo(home, script), []
-    script.ROOT = script.open_run("one", "One")
-    mine = next((script.ROOT / "runs").glob("*one.md"))
-    rows, page = lambda: script.read_log(script.log_of(mine)), load_script("page.py")
+    """A run whose work waits for the computer: what its log, its work time and the page say. The folder is a repo by name only, with other numbers than the real ones."""
+    machine, page, asked = load_script("machine.py"), load_script("page.py"), []
     processor, memory = script.RESOURCES
+    for name in (".git", "runs", "pages"):
+        (home / name).mkdir()
+    (home / "GUARDRAILS.md").write_text(re.sub(rf"(?m)^(\| {memory} \|) \d+", r"\1 70", re.sub(rf"(?m)^(\| {processor} \|) \d+", r"\1 80", read("GUARDRAILS.md"))), encoding="utf-8")
+    mine, now = home / "runs" / "one.md", datetime.now().astimezone()
+    mine.write_text(named_report("one", "Step 5. Build"), encoding="utf-8")
+    script.ROOT, script.git = home, lambda *_words, **_more: "run/one"
+    rows, last = lambda: script.read_log(script.log_of(mine)), lambda: rows()[-1]
+    ago = lambda minutes, **row: {"at": (now - timedelta(minutes=minutes)).isoformat(), "step": "5", "turn": "Claude", **row}
+    logged = lambda *some: script.log_of(mine).write_text("".join(json.dumps(row) + "\n" for row in some), encoding="utf-8")
 
-    def room(*full, what="all checks", fails=None):
-        def wait_for_room(limits, tell):
+    def room(*full, what="all checks", during=lambda: None, fails=None):
+        def wait_for_room(limits, tell, look):
             asked.append(list(limits))
-            if full:
-                tell(list(full), 0)
             if fails:
                 raise fails
-        script.computer = lambda: SimpleNamespace(wait_for_room=wait_for_room)
+            if full:
+                tell(list(full), time.time())
+                look(None)
+                during()
+        script.computer = lambda: SimpleNamespace(**{**vars(machine), "wait_for_room": wait_for_room, "measure": lambda _sleep: FREE})
+        kept = script.computer
         script.room(what)
-        return rows()
-    script.main(["step", "5", str(mine)])
+        script.computer = kept
+    logged(ago(10))
     before = rows()
-    if room() != before or asked != [[80, 70]]:
+    room()
+    if rows() != before or asked != [[80, 70]]:
         return f"the log grows although nothing waits, or the limits are not the ones of the guardrails: {asked}"
-    began, waits, after = room(processor)[-3:]
-    if waits["turn"] in ("Claude", "Charlie") or (waits.get("waits"), waits.get("full")) != ("all checks", [processor]) or after["turn"] != "Claude" or {row["step"] for row in (waits, after)} != {"5"}:
-        return f"the log does not say what waits for the computer and why, and then that the work goes on: {waits}, {after}"
-    noon = datetime.now().astimezone() - timedelta(minutes=80)
-    hour = [row | {"at": (noon + timedelta(minutes=passed)).isoformat()} for passed, row in ((0, began), (10, waits), (70, after))]
-    if round(60 * script.counts(mine, hour, noon + timedelta(minutes=80))[0][1]) != 20:
+    seen = []
+
+    def meanwhile():
+        look = lambda: seen.append((last()["turn"], last().get("waits"), last().get("full")))
+        look()
+        room(memory, what="the browser", during=look)
+        look()
+        room(what="a new builder")
+        script.main(["part", "1", "2", "x", str(mine)])
+        look()
+        seen.append(len(script.waits()) if script.settled(mine, rows()) == rows() else "over")
+    room(processor, during=meanwhile)
+    if seen[0] != (script.COMPUTER, "all checks", [processor]) or script.COMPUTER in ("Claude", "Charlie") or last()["turn"] != "Claude" or {row["step"] for row in rows()} != {"5"}:
+        return f"the log does not say what waits for the computer and why, and then that the work goes on: {seen}, {last()}"
+    if seen[1:] != [(script.COMPUTER, "all checks, the browser", [processor, memory]), seen[0], seen[0], 1] or script.waits():
+        return f"while one of two jobs still waits, the log says that the work goes on, or not what waits: {seen[1:]}"
+    hour = [ago(80), ago(70, turn=script.COMPUTER, waits="all checks", full=[processor]), ago(10)]
+    if round(60 * script.counts(mine, hour, now)[0][1]) != 20:
         return "an hour of waiting for the computer counts as work time"
-    html = page.status_part(hour[:2], noon + timedelta(minutes=40))
-    if any(words not in html for words in ("Waiting for the computer", "all checks", processor, page.clock_time(noon + timedelta(minutes=10)))) or "data-eta" in html:
+    html = page.status_part(hour[:2], now)
+    if any(words not in html for words in ("Waiting for the computer", "all checks", processor, page.clock_time(now - timedelta(minutes=70)))) or "data-eta" in html:
         return "the page does not show what waits for the computer, why and since when, or still names a time at which it is done"
-    ended = page.status_part(hour + [{"at": (noon + timedelta(minutes=80)).isoformat(), "step": "finished"}], noon)
+    ended = page.status_part(hour + [{"at": now.isoformat(), "step": "finished"}], now)
     if "20 min of Claude" not in ended or not re.search(r"1 h 00 min waiting for the computer", ended):
         return "a finished run does not say how long it waited for the computer"
-    script.log_of(mine).write_text("".join(json.dumps(row) + "\n" for row in hour[:2]), encoding="utf-8")
-    if room()[-1]["turn"] != "Claude":
-        return "when the waiting is broken off, the run waits in its log for good"
+    # a wait that was killed: its note is still there, last touched 50 minutes ago, and no program holds it any more
+    note = home / "pages" / "waits-made-up.json"
+    machine.hold(note, {"what": "all checks", "full": [processor], "since": now.isoformat(), "report": str(mine.resolve())}).close()
+    os.utime(note, times=((now - timedelta(minutes=50)).timestamp(),) * 2)
+    logged(*hour[:2])
+    if script.waits() or round(60 * script.counts(mine, script.settled(mine, rows()), now)[0][1]) != 60:
+        return "a wait that was killed goes on for good, or the work after it does not count"
+    page.script = lambda name: {"run": script, "machine": SimpleNamespace(measure=lambda: (40.2, 35))}[name]
+    page.__file__, page.folders, script.taken = str(home / "page.py"), lambda _root: {home.resolve(): "run/one"}, lambda _known: []
+    said(page, str(mine))
+    html = view((home / "pages" / "live.html").read_text(encoding="utf-8"), "one")
+    if "Waiting for the computer" in html or not html:
+        return "the page still says that work waits, although its program was killed"
+    if re.findall(r'data-share="(\d+)"><b>(?:%s)</b><span>([\d.]+ %%)' % "|".join(script.RESOURCES), html) != [("50", "40 %"), ("50", "35 %")]:
+        return "the page of a run does not show how much of the processor and of the memory is in use next to its limit"
+    room(processor)
+    if [row["turn"] for row in rows()] != ["Claude", script.COMPUTER, "Claude", script.COMPUTER, "Claude"] or abs(script.when(rows()[2]) - now + timedelta(minutes=50)) > timedelta(seconds=2) or list((home / "pages").glob("waits-*")):
+        return "the end of a wait that was killed is not put in the log, or notes of waiting stay behind"
+    logged(ago(300))
+    room(processor)
+    if [row["turn"] for row in rows()] != ["Claude", script.COMPUTER, "Claude"] or "aborted" in mine.read_text(encoding="utf-8"):
+        return "a line about waiting aborts a run that is over its limit on time"
+    for why, breaks in (("a folder that takes no lines", lambda: setattr(script, "append", fail)), ("a broken log", lambda: logged("no row"))):
+        kept, went_on = script.append, []
+
+        def fail(*_words):
+            raise PermissionError("no lines here")
+        breaks()
+        told = said(SimpleNamespace(__name__="run.py", main=lambda: room(processor, during=lambda: went_on.append(1))))
+        script.append = kept
+        if not went_on or "could not be written" not in told or "without a look" in told:
+            return f"with {why} the work does not go on waiting, or does not say that the log could not be written: {told}"
+    logged(ago(10))
     if "cannot measure" not in said(SimpleNamespace(__name__="run.py", main=lambda: room(fails=OSError("cannot measure")))):
         return "on a computer that cannot be measured the work does not say so, or does not start"
-    script.main(["step", "7", str(mine)])
-    if [row["turn"] for row in room(memory)[-2:]] != ["Claude", "Charlie"]:
-        return "while a run waits for Charlie, waiting for the computer is written as somebody else's turn"
-    script.main(["step", "5", str(mine)])
-    page.script = lambda name: {"run": script, "machine": SimpleNamespace(measure=lambda: (40.2, 35))}[name]
-    shares = lambda html: re.findall(r'data-share="(\d+)"><b>(?:%s)</b><span>([\d.]+ %%)' % "|".join(script.RESOURCES), view(html, mine.stem))
-    if shares(page.write(mine).read_text(encoding="utf-8")):
-        return "the page shows how much of the computer is in use without a measurement"
-    page.__file__ = str(script.ROOT / "page.py")
-    said(page, str(mine))
-    if shares((home / "pages" / "live.html").read_text(encoding="utf-8")) != [("50", "40 %"), ("50", "35 %")]:
-        return "the page of a run does not show how much of the processor and of the memory is in use next to its limit"
-    script.log_of(mine).write_text("{", encoding="utf-8")
-    script.room("all checks")
-    return None
+    if "nothere.md" not in refused(script.main, ["room", "the browser", str(home / "runs" / "nothere.md")]):
+        return "a report that does not exist is accepted in silence"
+    logged(ago(10), ago(5, step="7", turn="Charlie"))
+    room(memory)
+    return None if len(rows()) == 2 else "while a run waits for Charlie, waiting for the computer is written as somebody else's turn"
 
 
 def tried(machine, answers, holds, workers=4, fails=None):
@@ -244,9 +294,9 @@ def m_side(_text):
         finally:
             priority(before)
     calls, room = planted(machine)
-    if room != [[False, False, True]]:
-        return f"the planted faults do not look at both limits before another one starts: {calls + room}"
-    script, copies = load_script("breaks.py"), []
+    if room != [[False, False, False, True]]:
+        return f"another planted fault starts at one of the two limits, or while other heavy work waits: {calls + room}"
+    script, copies, looks = load_script("breaks.py"), [], []
     if not {"machine.py"} <= set(script.TESTED_BY_THEM) or not {"tests/machine.py"} <= set(script.TESTS):
         return "breaks.py does not count machine.py and its checks"
     with tempfile.TemporaryDirectory() as folder:
@@ -254,9 +304,11 @@ def m_side(_text):
         (script.ROOT / "a.txt").write_text("word", encoding="utf-8")
         script.run = lambda copy: (copies.append(copy), (copy / "a.txt").read_text(encoding="utf-8"))[1]
         faults = [("one", "x", script.swap("a.txt", "word", "first")), ("one", "y", script.swap("a.txt", "gone", "x")), ("two", "z", script.swap("a.txt", "word", "third"))]
-        told = script.try_all(faults, {"one", "two"}, machine, lambda: True)
+        told = script.try_all(faults, {"one", "two"}, machine, lambda: looks.append(1) or True)
         if (told[0], told[2]) != ("first", "third") or not isinstance(told[1], LookupError) or len(set(copies)) != 2 or (script.ROOT / "a.txt").read_text(encoding="utf-8") != "word":
             return f"each fault is not tried on a copy of its own, or one that no longer fits stops the others: {told}"
+        if len(looks) < 2:
+            return "the look at the computer does not reach the place where the next fault starts"
         if "no longer exists: two" not in refused(script.try_all, faults, {"one"}, machine, lambda: True) or len(copies) != 2:
             return "faults are tried although one is aimed at a check that no longer exists"
     return None

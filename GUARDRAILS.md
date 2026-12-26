@@ -19,7 +19,7 @@ Only the run that reached the limit is aborted, and every other run goes on. The
 
 ## Room on this computer
 
-The last two lines are about the computer and not about one run. Heavy work asks for room before it starts: a run of all checks, the planted faults, a browser and a new builder. At a limit it waits, and it starts by itself when both have been under their limits for ten seconds. No run is aborted for it, and the wait does not count as work time. The planted faults are tried side by side: another one starts only while there is room, and one is always going.
+The last two lines are about the computer and not about one run. Heavy work asks for room before it starts: a run of all checks, the planted faults, a browser and a new builder. At a limit it waits, and it starts by itself when both have been under their limits for ten seconds. No run is aborted for it, and the wait does not count as work time. The planted faults are tried side by side: another one starts only while there is room and no other heavy work waits, and one is always going.
 
 ## The changes
 

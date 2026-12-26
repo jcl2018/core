@@ -4,6 +4,7 @@ The limits are never in this file: whoever calls it passes the numbers that Char
 """
 import contextlib
 import ctypes
+import json
 import os
 import sys
 import time
@@ -11,6 +12,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 NAMES = ("Processor in use", "Memory in use")  # as in GUARDRAILS.md
 CALM = 10  # seconds that both must have been under their limits before waiting work starts
+FAR = 1 << 20  # the place of the lock in a note, behind its words, so that others can read them
 LOWER, LOWEST, THIS = 0x4000, 0x40, ctypes.c_void_p(-1)  # two priorities of Windows, and its handle for this program
 
 
@@ -70,6 +72,32 @@ def wait_for_room(limits, tell, measure=measure, clock=time.time, sleep=time.sle
         calm = None if reached else look if calm is None else calm
         if calm is not None and clock() - calm >= CALM:
             return clock() - began
+
+
+def hold(path, words):
+    """Write a note about work that waits and keep it locked. The lock ends with this program, however that ends."""
+    import msvcrt  # only on Windows, as the measuring: elsewhere nothing waits
+    note = open(path, "w+b")
+    note.seek(FAR)
+    msvcrt.locking(note.fileno(), msvcrt.LK_LOCK, 1)
+    note.seek(0)
+    note.write(json.dumps(words).encode())
+    note.flush()
+    return note
+
+
+def held(path):
+    """Whether the program that wrote a note still runs."""
+    import msvcrt
+    with open(path, "rb") as note:
+        note.seek(FAR)
+        try:
+            msvcrt.locking(note.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            return True
+        note.seek(FAR)
+        msvcrt.locking(note.fileno(), msvcrt.LK_UNLCK, 1)
+        return False
 
 
 # ---- side by side ----------------------------------------------------------------

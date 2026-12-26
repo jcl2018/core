@@ -27,6 +27,7 @@ import re
 import statistics
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -59,6 +60,11 @@ def read_log(path):
     except (LookupError, TypeError, ValueError, OSError):
         pass
     sys.exit(f"refused: the log of its times cannot be read: {path.name}")
+
+
+def append(report, rows):
+    with log_of(report).open("a", encoding="utf-8", newline="\n") as out:
+        out.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
 
 
 def finished_logs(folder):
@@ -144,7 +150,8 @@ def move(report, step, done=None, of=None, what=None, **more):
     if not report.exists():
         sys.exit(f"refused: there is no report {report}")
     path = log_of(report)
-    log = read_log(path)
+    before = read_log(path)
+    log = settled(report, before)
     if not log and step != "1":
         sys.exit("refused: this run has no log, and only step 1 starts one")
     if log and (log[-1]["step"] == "stopped" or (step in (*OVER, "aborted") and log[-1]["step"] in OVER)):
@@ -158,6 +165,8 @@ def move(report, step, done=None, of=None, what=None, **more):
     if step not in OVER:
         row["turn"] = "Charlie" if step in (*CHARLIES, "aborted") else "Claude"
     row.update(more)
+    if row.get("turn") == "Claude" and (others := waits(report)):  # the run still waits for the computer, whatever part of it is done
+        row.update(turn=COMPUTER, waits=", ".join(one["what"] for one in others), full=[name for name in RESOURCES if any(name in one["full"] for one in others)], since=others[0]["since"])
     if of:
         row.update(done=done, of=of, what=what)
     history = finished_logs(report.parent)
@@ -165,13 +174,12 @@ def move(report, step, done=None, of=None, what=None, **more):
     if estimate is not None and step not in OVER:
         row.update(left=round(estimate), runs=len(history))
     reached = None  # the limits hold for Claude's work, also at the moment it goes to Charlie, and never while a run waits for him. They are read before the log is written.
-    if step in STEPS and "Claude" in (row["turn"], log[-1].get("turn") if log else ""):
+    if step in STEPS and row["turn"] != COMPUTER and ("Claude" in (row["turn"], log[-1].get("turn") if log else "") or log[-1].get("turn") == COMPUTER):
         try:
             reached = next(((line, f"{allowed:g} {UNITS[line]}") for line, count, allowed in counts(report, log + [row], now) if count >= allowed), None)
         except (LookupError, OSError) as fault:
             sys.exit(f"refused: the limits of GUARDRAILS.md cannot be read: {fault}")
-    with path.open("a", encoding="utf-8", newline="\n") as out:
-        out.write(json.dumps(row, ensure_ascii=False) + "\n")
+    append(report, log[len(before):] + [row])
     report.write_text(re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** {place(log + [row])}", text, count=1), encoding="utf-8", newline="\n")
     if reached:
         abort(report, *reached)
@@ -205,28 +213,95 @@ def computer():
     return module
 
 
-def room(what, report=None):
-    """Return when the computer has room for heavy work. While it waits, the log of the run says so; without a report that is the run of this folder."""
-    if report is None and (ROOT / ".git").exists():
-        report = ROOT / "runs" / f"{git(ROOT, 'branch', '--show-current').removeprefix('run/')}.md"
+def shared():
+    """The folder that git ignores in the first folder of the repo, which every run can see; None outside a repo."""
+    link = ROOT / ".git"
+    if link.is_file():  # the folder of a run: it names a place in the first folder
+        return Path(link.read_text(encoding="utf-8").split("gitdir: ")[1].strip()).parents[2] / "pages"
+    return ROOT / "pages" if link.exists() else None
 
-    def turn(of, to, **more):
-        try:  # work that waits is not stopped by a log that cannot be written
-            log = read_log(log_of(report)) if report else []
-            if log and log[-1].get("turn") == of:  # never in the turn of Charlie, or after the end of a run
-                move(report, log[-1]["step"], turn=to, **more)
-        except SystemExit as stop:
-            print(stop)
 
-    def tell(full, _since):
-        print(f"{what}: waits for the computer, at its limit: {', '.join(full)}", flush=True)
-        turn("Claude", COMPUTER, waits=what, full=full)
+def notes():
+    """What waits for room in any run of this repo: a note for each, its words, and whether its program still runs."""
+    if shared():
+        for path in sorted(shared().glob("waits-*.json")):
+            with contextlib.suppress(OSError, ValueError):  # a note that is written or taken away just now
+                yield path, json.loads(path.read_text(encoding="utf-8")), computer().held(path)
+
+
+def waits(report=None):
+    """The work that waits for room now, the first one first: of one run, or of all."""
+    return sorted((words for _path, words, alive in notes() if alive and (report is None or words["report"] == str(Path(report).resolve()))), key=lambda words: words["since"])
+
+
+def settled(report, log):
+    """The log of a run, with the end of a wait whose program is gone: the last moment it touched its note."""
+    if not log or log[-1].get("turn") != COMPUTER or waits(report):
+        return log
+    seen = [datetime.fromtimestamp(path.stat().st_mtime).astimezone() for path, words, _alive in notes() if words["report"] == str(Path(report).resolve())]
+    kept = {key: log[-1][key] for key in ("step", "left", "runs") if key in log[-1]}
+    return log + [{"at": max([when(log[-1]), *seen]).isoformat(timespec="seconds"), **kept, "turn": "Claude"}]
+
+
+@contextlib.contextmanager
+def said_only(what):
+    """Work that waits is not stopped, and does not start, because of a log or a note that cannot be written."""
     try:
-        computer().wait_for_room(allowed(), tell)
+        yield
+    except (SystemExit, OSError, ValueError) as fault:
+        print(f"{what}: that it waits could not be written: {fault}", flush=True)
+
+
+def room(what, report=None):
+    """Return when the computer has room for heavy work. While it waits, a note and the log of the run say so; without a report that is the run of this folder, and with "" it is no run."""
+    if report and not Path(report).exists():
+        sys.exit(f"refused: there is no report {report}")
+    if report is None and shared():
+        report = ROOT / "runs" / f"{git(ROOT, 'branch', '--show-current').removeprefix('run/')}.md"
+    report, held, machine = Path(report).resolve() if report else None, [], computer()
+
+    def line():
+        """Bring the log to what waits now: never in the turn of Charlie, or after the end of a run."""
+        log = read_log(log_of(report)) if report else []
+        if log and log[-1].get("turn") in ("Claude", COMPUTER):
+            ended = settled(report, log)[len(log):]
+            if ended:
+                append(report, ended)
+                for path, words, alive in list(notes()):
+                    if not alive and words["report"] in ("", str(report)):
+                        path.unlink()
+            if waits(report):
+                move(report, log[-1]["step"])
+
+    def tell(full, since):
+        print(f"{what}: waits for the computer since {datetime.fromtimestamp(since):%H:%M}, at its limit: {', '.join(full)}", flush=True)
+        with said_only(what):
+            line()
+        with said_only(what):
+            if shared():
+                shared().mkdir(exist_ok=True)
+                path = shared() / f"waits-{os.getpid()}-{time.time_ns()}.json"
+                held.append((path, machine.hold(path, {"what": what, "full": full, "since": datetime.fromtimestamp(since).astimezone().isoformat(timespec="seconds"), "report": str(report or "")})))
+        with said_only(what):
+            line()
+
+    def look(sleep):
+        with contextlib.suppress(OSError):
+            for path, _note in held:
+                os.utime(path)  # the last sign of life, for when this program is killed
+        return machine.measure(sleep)
+    try:
+        machine.wait_for_room(allowed(), tell, look)
     except OSError as fault:
         print(f"{what}: starts without a look at the computer: {fault}")
     finally:
-        turn(COMPUTER, "Claude")
+        for path, note in held:
+            with said_only(what):
+                os.utime(path)
+                note.close()
+                line()
+            with contextlib.suppress(OSError):
+                path.unlink()
 
 
 def tried(log):

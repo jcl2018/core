@@ -421,18 +421,28 @@ BREAKS = [
     ("m_waits", "work starts at the first free second", swap(M, "CALM = 10", "CALM = 0")),
     ("m_waits", "a full second does not start the ten seconds again", swap(M, "calm = None if reached else look if calm is None else calm", "calm = calm or (None if reached else look)")),
     ("m_waits", "work gives up after half an hour", swap(M, "        look = clock()\n", "        look = clock()\n        if look - began > 1800:\n            raise TimeoutError\n")),
-    ("m_waits", "a run of all checks does not ask for room", swap("test.py", "        ask_for" + "_room()\n    sys", "        pass\n    sys")),
+    ("m_waits", "a run of all checks does not ask for room", swap("test.py", '        ask_for' + '_room("all checks")\n', "        pass\n")),
     ("m_waits", "the checks on a copy wait too", swap("test.py", "    if len(sys.argv) == 1:" + "  # not", "    if True:  # not")),
     ("m_waits", "the planted faults do not ask for room", swap("breaks.py", '    findings.room("the ' + 'planted faults")\n', "")),
     ("m_waits", "there is no command for the browser and a new builder", swap(N, "        room(words[1], words[2])\n", "        pass\n")),
     ("m_waits", "CLAUDE.md does not name the command for the browser", swap(C, 'python run.py room "the browser"', "python run.py")),
     ("m_told", "the rule on room on this computer is removed", sub(P, r"^- \*\*Room on this computer\.\*\*[^\n]*\n", "")),
-    ("m_told", "waiting for the computer counts as work", swap(N, 'turn("Claude", COMPUTER,', 'turn("Claude", "Claude",')),
-    ("m_told", "the log does not say why work waits", swap(N, "waits=what, full=full)", "waits=what)")),
-    ("m_told", "after the waiting the work is not counted", swap(N, '        turn(COMPUTER, "Claude")\n', "        pass\n")),
-    ("m_told", "waiting is logged while it is Charlie's turn", swap(N, 'if log and log[-1].get("turn") == of:', 'if log:')),
+    ("m_waits", "the merge waits where nobody sees it", swap("test.py", 'str(Path(root) / "test.py"), ' + 'str(root)]', 'str(Path(root) / "test.py")]')),
+    ("m_waits", "the merge does not say that it waits", swap("test.py", '    elif sys.argv[1:] == ["merge"]:' + "  # it", "    elif False:  # it")),
+    ("m_told", "waiting for the computer counts as work", swap(N, "row.update(turn=COMPUTER, waits=", 'row.update(turn="Claude", waits=')),
+    ("m_told", "when one of two jobs has its room, the log says that nothing waits", swap(N, "or waits(report):\n        return log", "or False:\n        return log")),
+    ("m_told", "a part that is logged during a wait ends the wait in the log", swap(N, 'if row.get("turn") == "Claude" and (others := waits(report)):', 'if row.get("turn") == "Claude" and not of and (others := waits(report)):')),
+    ("m_told", "a wait that was killed goes on for good on the page", swap(G, "run.settled(path, run.read_log(run.log_of(path)))", "run.read_log(run.log_of(path))")),
+    ("m_told", "the work after a wait that was killed does not count", swap(N, "at\": max([when(log[-1]), *seen])", "at\": datetime.now().astimezone()")),
+    ("m_told", "a note whose program is gone still counts as a wait", swap(M, "msvcrt.LK_UNLCK, 1)\n        return False", "msvcrt.LK_UNLCK, 1)\n        return True")),
+    ("m_told", "a line about waiting aborts a run that is over its limit", swap(N, 'if step in STEPS and row["turn"] != COMPUTER and (', "if step in STEPS and (")),
+    ("m_told", "a report that does not exist is accepted in silence", swap(N, "    if report and not Path(report).exists():", "    if False:")),
+    ("m_told", "the log does not say why work waits", sub(N, r", full=\[name for name in RESOURCES[^\n]*others\)\], since", ", since")),
+    ("m_told", "after the waiting the work is not counted", swap(N, "                note.close()\n                line()\n", "                note.close()\n")),
+    ("m_told", "waiting is logged while it is Charlie's turn", swap(N, 'if log and log[-1].get("turn") in ("Claude", COMPUTER):', "if log:")),
     ("m_told", "a computer that cannot be measured stops the work", swap(N, '        print(f"{what}: starts without a look at the computer: {fault}")', "        raise")),
-    ("m_told", "a broken log stops the work", swap(N, "        except SystemExit as stop:\n            print(stop)", "        except KeyError as stop:\n            print(stop)")),
+    ("m_told", "a broken log stops the work", swap(N, "except (SystemExit, OSError, ValueError) as fault:\n        print(f\"{what}: that", "except (OSError, ValueError) as fault:\n        print(f\"{what}: that")),
+    ("m_told", "a log that takes no lines lets the work start at the limit", swap(N, "except (SystemExit, OSError, ValueError) as fault:\n        print(f\"{what}: that", "except (SystemExit, ValueError) as fault:\n        print(f\"{what}: that")),
     ("m_told", "the page does not show what waits", swap(G, 'if last.get("turn") == run.COMPUTER:', "if False:")),
     ("m_told", "a finished run hides how long it waited for the computer", swap(G, "waiting for the computer' if room", "waiting for the computer' if False")),
     ("m_told", "the page has no bars for the computer", swap(G, "zip(run.RESOURCES, used or ())", "zip(run.RESOURCES, ())")),
@@ -448,6 +458,8 @@ BREAKS = [
     ("m_side", "the lower priority stays afterwards", swap(M, "THIS, before)", "THIS, LOWER)")),
     ("m_side", "a fault that no longer fits stops the others", swap("breaks.py", "            return " + "stale\n", "            raise\n")),
     ("m_side", "a fault for a check that is gone is found out too late", swap("breaks.py", "        if name not " + "in names:", "        if False:")),
+    ("m_side", "planted faults go on starting while other heavy work waits", swap("breaks.py", "not findings" + ".waits() and ", "")),
+    ("m_side", "the look at the computer is not passed on", swap("breaks.py", "side_by_side(faults, attempt, " + "room)", "side_by_side(faults, attempt, lambda: True)")),
     ("m_side", "the planted faults look at the processor only", swap("breaks.py", "machine.full(machine" + ".measure(), allowed)", "machine.full(machine.measure()[:1], allowed)")),
 ]
 
@@ -680,7 +692,7 @@ def main():
     findings.room("the planted faults")
     machine, allowed = findings.computer(), findings.allowed()
     sound = run(ROOT)  # a check that fails before any break is made cannot be credited with catching one
-    answers = try_all(BREAKS, key, machine, lambda: not machine.full(machine.measure(), allowed))
+    answers = try_all(BREAKS, key, machine, lambda: not findings.waits() and not machine.full(machine.measure(), allowed))
     for index, ((name, what, _edit), results) in enumerate(zip(BREAKS, answers)):
         if isinstance(results, LookupError):
             missed[name].append(f"{what} ({results})")

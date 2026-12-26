@@ -470,7 +470,7 @@ def status_part(log, now):
         facts.append(("Running for", f'<span class="running">{lasted((now - start).total_seconds() / 60)}</span>'))
         runs = f"{last.get('runs')} finished {'run' if last.get('runs') == 1 else 'runs'}"
         if last.get("turn") == run.COMPUTER:
-            facts.append(("Waiting for the computer", f"{html.escape(last['waits'])}, since {clock_time(run.when(last))}. At its limit: {html.escape(', '.join(last['full']))}"))
+            facts.append(("Waiting for the computer", f"{html.escape(last['waits'])}, since {clock_time(datetime.fromisoformat(last.get('since', last['at'])))}. At its limit: {html.escape(', '.join(last['full']))}"))
             note = "It goes on by itself when there is room. This time is not counted as work."
         elif hit:
             facts.append(("Aborted", clock_time(run.when(last))))
@@ -994,7 +994,7 @@ def write(source, recount=lambda table, _home: table, used=None):
     open_now = len(run.taken(homes)) if (source.parent.parent / ".git").exists() else 1
     for key, (path, report) in runs.items():
         try:  # each run is read apart, so a broken one is named and leaves the others alone
-            now, was, log = snapshot(report), kept.get(key, {}), run.read_log(run.log_of(path))
+            now, was, log = snapshot(report), kept.get(key, {}), run.settled(path, run.read_log(run.log_of(path)))
             alarm = aborted_part(run, run_of(report)[1], log[-1] if log else {}) if aborted(report) else ""
             rails = "" if over(report) or not log else rails_part(run, run.counts(path, log, datetime.now().astimezone()), open_now, max(0, len(decisions(run_of(report)[1])) - 1), used)
             # the same content built again keeps its marks; new content is compared with what the page showed last

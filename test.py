@@ -2306,19 +2306,19 @@ def this_computer():
     spec = importlib.util.spec_from_file_location("machine_checks", Path(__file__).with_name("tests") / "machine.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    vars(module).update({name: globals()[name] for name in ("ROOT", "load_script", "read", "side", "in_made_up_repo", "made_up_repo", "rails_reason", "refused", "said", "view")})
+    vars(module).update({name: globals()[name] for name in ("ROOT", "load_script", "read", "side", "in_made_up_repo", "named_report", "rails_reason", "refused", "said", "view")})
     return module.m_limits, module.m_waits, module.m_told, module.m_side
 
 
 m_limits, m_waits, m_told, m_side = this_computer()
 
 
-def ask_for_room():
+def ask_for_room(*words):
     """Running all checks is heavy work, so it waits while the computer is at a limit."""
     try:
-        load_script("run.py").room("all checks")
+        load_script("run.py").room(*words)
     except (Exception, SystemExit) as fault:  # the checks still run, and say what is broken
-        print(f"all checks: start without a look at the computer: {type(fault).__name__}: {fault}")
+        print(f"{words[0]}: start without a look at the computer: {type(fault).__name__}: {fault}")
 
 
 GROUPS = [
@@ -2423,7 +2423,7 @@ def main():
 
 def blocked(root):
     """Why the commit in a folder may not be merged, or None when the test command passes on it."""
-    done = subprocess.run([sys.executable, str(Path(root) / "test.py")], cwd=root, capture_output=True, text=True,
+    done = subprocess.run([sys.executable, str(Path(root) / "test.py"), str(root)], cwd=root, capture_output=True, text=True,
                           encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     if done.returncode == 0:
         return None
@@ -2478,5 +2478,7 @@ def after_merge():
 if __name__ == "__main__":
     sys.stdout.reconfigure(errors="replace")  # a sign the computer cannot print stops nothing
     if len(sys.argv) == 1:  # not for a copy, as breaks.py gives it
-        ask_for_room()
+        ask_for_room("all checks")
+    elif sys.argv[1:] == ["merge"]:  # it waits itself, where it can be seen and ended, and writes nothing in a log: a changed file stops a merge
+        ask_for_room("the checks of the merge", "")
     sys.exit(merge() or after_merge() if sys.argv[1:] == ["merge"] else main())
