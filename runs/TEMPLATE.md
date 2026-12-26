@@ -170,8 +170,8 @@ Promises: <the numbers of the promises that share it>
 - **What changed:** <Nothing until Charlie approves; later, each thing deleted>
 - **Problems and fixes:** <each problem and what was done, or None>
 - **Still open:** <Charlie's answer on the proposed deletions>
-- **Proposed deletions:** <each cut or merge with a recommendation, or None: a test that proves no promise any more, catches no break or repeats another; code that no promise needs; a rule no step used; a question Charlie answered with a bare yes every time>
-- **Breaks caught:** <the count from `python breaks.py` before and after the cuts, or: No cuts>
+- **Proposed deletions:** <each cut with a recommendation, or None: code or a file that no promise needs; a rule no step used; a question Charlie answered with a bare yes every time>
+- **Breaks caught:** <the count from `python breaks.py` before and after, when a promise or a check was merged or taken out, or: No cuts>
 
 ## Step 10. Ship
 

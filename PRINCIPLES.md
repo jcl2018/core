@@ -51,9 +51,9 @@ Charlie decides at steps 1, 3, 7 and 8. Charlie's yes at step 3 is the only gate
 | 4. Tests fail first | | Writes a test for each promise and shows them all failing | Every promise has a test |
 | 5. Build | | Builds until the one test command passes | One builder does the writing in each run; one command proves every promise |
 | 6. Evidence | | Fixes what the checker found, runs the product for real, saves the run report and stops with a status printout | A checker with a clean context read the result first, and once more after the last fix; the run checks its own output before sending, and a failed run names the step inside the product that failed, and the reason |
-| 7. Real run | Reads the status printout and the real output, says "right" or "not right", and approves or refuses each cut | | The printout says what was delivered, and has a row for the verdict and a row for every proposed cut; the cuts and merges of checks share one row |
+| 7. Real run | Reads the status printout and the real output, says "right" or "not right", and approves or refuses each cut | | The printout says what was delivered, and has a row for the verdict and a row for every proposed cut; the promises on the short list share one row |
 | 8. Correction | Says what is wrong, as an outcome | If a promise was broken, goes back to step 4; if the want is new, goes back to step 2 with a changed promise for Charlie's yes | Charlie never says how to fix it |
-| 9. Clean-up | | Deletes and merges only what Charlie approved, brings the report up to date and commits the run on its branch | Nothing is deleted before Charlie approves it |
+| 9. Clean-up | | Deletes only what Charlie approved, brings the report up to date and commits the run on its branch | Nothing is deleted before Charlie approves it |
 | 10. Ship | | Runs `/gstack-ship`: pushes the run's own branch to the public GitHub repo and opens a pull request, adds its link to the report on the same branch, and merges the pull request into `main` with `python test.py merge` | Nothing is pushed or merged before Charlie's "right" at step 7, or after "not right"; Claude merges only when the test command passes on the commit it merges; nothing is deployed anywhere else |
 
 A goal is what Charlie wants, in his own loose words. A promise is one line written from that goal that a test can pass or fail. Claude's lines at step 2 are a draft, and they become promises only with Charlie's yes at step 3.
@@ -75,7 +75,7 @@ Claude starts a run report at step 1 and brings it up to date every time the run
 - The summary records every question a skill asked and the answer Claude gave.
 - From step 6 on, a part "What was delivered" names, for each promise of the run, its new test cases and what was built.
 
-Four kinds of thing go on the list of cuts: a test that proves no promise any more, catches no break or repeats another test; code that no promise needs; a rule in the files that no step used, and a question that Charlie answered with a bare yes every time.
+Three kinds of thing go on the list of cuts: code or a file that no promise needs; a rule in the files that no step used, and a question that Charlie answered with a bare yes every time. Test cases never go on it: Claude looks after them without asking, as `TESTS.md` says.
 
 Charlie approves or refuses each cut in the same answer as "right", and Claude deletes only the cuts he approved. After his verdict Claude completes the report: the verdict in his words, any correction with its later pass, and what was deleted. After the pull request is open and before the merge, it adds the link and the ending, so that `main` holds the finished report. This rule covers the clean-up: while it builds, Claude still rewrites the tests and code of the run it is in. Older checks are protected by the second principle. The test command fails when a saved report misses a step or a field.
 
@@ -84,7 +84,7 @@ Charlie approves or refuses each cut in the same answer as "right", and Claude d
 | Layer | Owner | What it is | What holds for it |
 | --- | --- | --- | --- |
 | Promises | Charlie | One plain line each, naming an outcome | Only Charlie adds, changes or drops one |
-| Tests | Claude | Working tools that prove the promises | Claude adds them freely; what they cover and miss is shown in `TESTED.md`; a test that proves no promise any more, catches no break or repeats another goes on the list of cuts |
+| Tests | Claude | Working tools that prove the promises | Claude adds them freely; what they cover and miss is shown in `TESTED.md`; Claude fixes or takes out a check that catches no break, and Charlie is not asked |
 | Code | Claude | Whatever makes the tests pass | Its size is printed on every run |
 
 Charlie reads the promises, the cards, the status printouts and the real output. He never reads tests, code or run reports: a proposed cut reaches him as one row in a printout. The second principle, in `TESTS.md`, says how the tests are kept honest and small without his review.
@@ -179,7 +179,7 @@ The view of each run has a section with pictures of that run only, in the style 
 
 ### What was delivered, at step 7
 
-At step 7 the printout and the page have a part "What was delivered", above the table of decisions. It is how Charlie judges the build without reading tests or code. It has a short section for each promise of the run, and the new test cases come first: each in plain words, with what each would catch and its result. Then comes what was built for the promise, and then what is still not covered. What is not covered is sorted by kind: a fault that is not fixed is shown in full with its issue, the weak checks are one count, and what no script can see is one standing line, "Rests on Claude", with its count. The part ends with the totals and with Claude's reasons for and against accepting the build. When a warning about the tests is passed, a short list follows: a few promises to merge, to drop, or to fix, each with the reason. It shares one row of the decisions with the cuts, and nothing changes without Charlie's yes. The run report holds this part, and the page shows it from step 7 on.
+At step 7 the printout and the page have a part "What was delivered", above the table of decisions. It is how Charlie judges the build without reading tests or code. It has a short section for each promise of the run, and the new test cases come first: each in plain words, with what each would catch and its result. Then comes what was built for the promise, and then what is still not covered. What is not covered is sorted by kind: a fault that is not fixed is shown in full with its issue, the weak checks are one count, and what no script can see is one standing line, "Rests on Claude", with its count. The part ends with the totals and with Claude's reasons for and against accepting the build. When a warning about the tests is passed, a short list follows: a few promises to merge, to drop, or to fix, each with the reason. It is one row of the decisions, and nothing changes there without Charlie's yes. The run report holds this part, and the page shows it from step 7 on.
 
 The message in the chat then has one line for each kind of open issue, with the same counts and links as the page: the faults that are not fixed, with each planned one in full under it, the weak checks, and "Rests on Claude". One more line names the warnings that were passed, and by how much. `python page.py message` prints these lines and writes them into the run report, so nobody counts by hand.
 
@@ -193,7 +193,7 @@ The page shows for each promise a short list in the same order: the promise, its
 
 ### What needs Charlie
 
-Everything open goes in one table, in the chat message and on the page, with one row per decision: every question, every proposed cut and every assumption Claude wants confirmed. The cuts and merges of checks share one row. A finding is never a row: a fault outside the promises of the run is planned for another run. At step 7 the first row is the verdict, "right" or "not right". On "right", Claude cleans up, ships and merges the pull request into `main` without another word from him. A "yes" with nothing else counts as "right" when that is what Claude recommends, and the message says what it starts. Nothing is pushed or merged before the verdict or after "not right".
+Everything open goes in one table, in the chat message and on the page, with one row per decision: every question, every proposed cut and every assumption Claude wants confirmed. The promises on the short list share one row. A test case is never a row, and a finding is not one either: a fault outside the promises of the run is planned for another run. At step 7 the first row is the verdict, "right" or "not right". On "right", Claude cleans up, ships and merges the pull request into `main` without another word from him. A "yes" with nothing else counts as "right" when that is what Claude recommends, and the message says what it starts. Nothing is pushed or merged before the verdict or after "not right".
 
 | # | Decision | Claude recommends | Why | Reply |
 | --- | --- | --- | --- | --- |

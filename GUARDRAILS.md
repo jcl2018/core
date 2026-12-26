@@ -15,8 +15,8 @@ A hard limit stops the run or refuses the next one; the two for this computer on
 | Standing still | 30 minutes | Warning | The longest time at Claude's turn in which neither the log nor a file in the folder of the run changed | The page and the message say so |
 | Promises | 60 promises | Warning | Promises in `test.py`, counted when the faults are planted | A short list at step 7: promises to merge, to drop or to fix |
 | Planted faults | 400 faults | Warning | Faults in the list of `breaks.py` | The same short list |
-| Time for all checks | 30 seconds | Warning | One pass of `python test.py`, on a computer that is not full | The same short list |
-| Time for all planted faults | 30 minutes | Warning | One pass of `python breaks.py`, on a computer that is not full before and after it | The same short list |
+| Time for all checks | 30 seconds | Warning | One pass of `python test.py`, also on a full computer; the page says so | The same short list |
+| Time for all planted faults | 30 minutes | Warning | One pass of `python breaks.py`, also on a full computer; the page says so | The same short list |
 | Processor in use | 90 % | Hard limit | The processor of this computer over one second, for all programs together | Heavy work waits, no run is aborted |
 | Memory in use | 90 % | Hard limit | The memory of this computer, for all programs together | Heavy work waits, no run is aborted |
 

@@ -349,8 +349,8 @@ def tested_part(tested):
     exceptions += bullets(tested, "Older checks changed in this run")
     if None not in sizes and sizes[0] > sizes[1]:
         exceptions.append(f"The tests grew more than what they test: {sizes[0]} lines against {sizes[1]}. "
-                          "Claude proposes merges at step 7, or says why none is possible.")
-    exceptions += [f"Proposed cut or merge: {item}" for item in bullets(tested, "Checks to cut or merge")]
+                          "Claude proposes merges at step 7, of promises and never of test cases, or says why none is possible.")
+    exceptions += bullets(tested, "Checks that catch no break")
     kinds, more = kinds_part(tested)
     exceptions += more
     if exceptions:
@@ -388,7 +388,6 @@ def tested_part(tested):
             f'<div class="scroll"><table class="tested">{head}<tbody>{bodies[True]}</tbody></table></div>') if count[True] else ""
     rest = (f'<details><summary>Fully covered: {count[False]} of {len(rows)} promises</summary>'
             f'<div class="scroll"><table class="tested">{head}<tbody>{bodies[False]}</tbody></table></div></details>') if count[False] else ""
-    cut = [line[2:] for line in section(tested, "Checks to cut or merge").splitlines() if line.startswith("- ")]
     general = bullets(tested, "Gaps that belong to no single promise")
     general_part = ("<h3>Gaps that touch every promise</h3><ul>" + "".join(f"<li>{linked(item, base)}</li>" for item in general) + "</ul>") if general else ""
     what = ('<p class="quiet">A break is a fault planted on purpose in a copy of the repo, one at a time. It is caught when the check '
@@ -664,12 +663,13 @@ def grown_part(run, folder, key):
         cells = ""
         for line in run.OF_TESTS:
             grew = f"{found[line] - before[line]:+g}" if line in found and line in before else ""
-            cells += f"<td>{found.get(line, '')}{f' <span class="quiet">({grew})</span>' if grew else ''}</td>"
+            full = {True: "the computer was full meanwhile", None: "nobody knows whether the computer was full"}.get(found.get(run.FULL, {}).get(line, False), "")
+            cells += f"<td>{found.get(line, '')}{f' <span class="quiet">({grew})</span>' if grew else ''}{f'<br><span class="quiet">{full}</span>' if full else ''}</td>"
         title = re.sub(r"^\d{4}-\d\d-\d\d-", "", name).replace("-", " ").capitalize()
         rows += f"<tr><td>{html.escape(title)}{', this run' if name == key else ''}</td>{cells}</tr>"
         before = found
     heads = "".join(f"<th>{line}<br>{unit if line.startswith('Time') else ''} (warning above {number:g})</th>" for line, (number, unit, _kind) in run.rules().items() if line in run.OF_TESTS)
-    note = '<p class="quiet">A time is empty when nobody measured it, or when the computer may have been full before the pass, while the checks ran once, or after it. The planted faults fill the computer themselves, so their time is also kept when it was full only while they were tried.</p>'
+    note = '<p class="quiet">A time is empty when nobody measured it. Every time counts for its warning, also one that was taken while the computer was full. The planted faults fill the computer themselves, so their time often says so.</p>'
     return f'<section>\n  <h2>The tests from run to run</h2>\n  <div class="scroll"><table class="tested"><thead><tr><th>Run</th>{heads}</tr></thead><tbody>{rows}</tbody></table></div>\n  {note}\n</section>' if rows else ""
 
 

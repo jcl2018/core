@@ -412,11 +412,11 @@ def is_full():
     return None
 
 
-def was_full(report, since, looks):
-    """Whether a time that was taken since then is no measure: the computer was full at one of the looks, or work of the run waited for room meanwhile. None when a look could not tell."""
+def was_full(report, since, until, looks):
+    """Whether the computer was at a limit between two moments: at one of the looks, or because work of the run waited for room meanwhile. None when a look could not tell."""
     log = read_log(log_of(report))
     ends = [when(row) for row in log[1:]] + [datetime.now().astimezone()]
-    if True in looks or any("full" in row and end > since for row, end in zip(log, ends)):
+    if True in looks or any("full" in row and end > since and when(row) < until for row, end in zip(log, ends)):
         return True
     return None if None in looks else False
 
@@ -425,15 +425,17 @@ def numbers_of(report):
     """The numbers of the tests of one run, or nothing when no script has counted them or they cannot be read."""
     with contextlib.suppress(OSError, ValueError):
         kept = json.loads(Path(report).with_suffix(".numbers.json").read_text(encoding="utf-8"))
-        return {name: value for name, value in kept.items() if name == "at" or isinstance(value, (int, float))} if isinstance(kept, dict) and "at" in kept else {}
+        return {name: value for name, value in kept.items() if name == "at" or isinstance(value, dict if name == FULL else (int, float))} if isinstance(kept, dict) and "at" in kept else {}
     return {}
 
 
-def keep_numbers(report, promises, faults, seconds, minutes_all, since, looks):
-    """Keep how many promises and planted faults a run has, and how long each pass took: a time counts only when the computer was not full."""
-    kept = {"at": datetime.now().astimezone().isoformat(timespec="seconds"), PROMISES: promises, FAULTS: faults}
-    if was_full(report, since, looks) is False:
-        kept.update({CHECKS: round(seconds, 1), PLANTED: round(minutes_all, 1)})
+FULL = "full"  # in the file with the numbers: for each time whether the computer was full meanwhile, and null when nobody knows
+
+
+def keep_numbers(report, promises, faults, checks, planted):
+    """Keep how many promises and planted faults a run has, and how long each pass took, with a mark: (how long, whether the computer was full). It takes the place of an older pass."""
+    kept = {"at": datetime.now().astimezone().isoformat(timespec="seconds"), PROMISES: promises, FAULTS: faults,
+            CHECKS: round(checks[0], 1), PLANTED: round(planted[0], 1), FULL: {CHECKS: checks[1], PLANTED: planted[1]}}
     Path(report).with_suffix(".numbers.json").write_text(json.dumps(kept) + "\n", encoding="utf-8", newline="\n")
 
 

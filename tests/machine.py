@@ -341,7 +341,7 @@ def m_side(_text):
     with tempfile.TemporaryDirectory() as folder:
         script.ROOT = Path(folder)
         (script.ROOT / "a.txt").write_text("word", encoding="utf-8")
-        script.run = lambda copy: (copies.append(copy), (copy / "a.txt").read_text(encoding="utf-8"))[1]
+        script.run_one = lambda copy, _name: (copies.append(copy), (copy / "a.txt").read_text(encoding="utf-8"))[1]
         faults = [("one", "x", script.swap("a.txt", "word", "first")), ("one", "y", script.swap("a.txt", "gone", "x")), ("two", "z", script.swap("a.txt", "word", "third"))]
         told = script.try_all(faults, {"one", "two"}, machine, lambda: looks.append(1) or True)
         if (told[0], told[2]) != ("first", "third") or not isinstance(told[1], LookupError) or len(set(copies)) != 2 or (script.ROOT / "a.txt").read_text(encoding="utf-8") != "word":

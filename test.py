@@ -1019,9 +1019,9 @@ MADE_UP = """- **Promises with a check:** 7 of 9
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | made-up-group | 1 | made-up-promise | m1 | pass | 1 of 2 | made-up-break | made-up-miss | made-up-gap |
 
-## Checks to cut or merge
+## Checks that catch no break
 
-- made-up-cut
+- made-up-idle
 """
 
 
@@ -1231,26 +1231,125 @@ def w5(text):
     return None
 
 
+SMALL = """def a(_text):
+    return "a says no" if read("a.txt") else None
+
+
+def b(_text):  # it notes that it ran, and catches nothing
+    with open(Path(__file__).with_name("b.txt"), "a", encoding="utf-8") as notes:
+        notes.write("b")
+
+
+def c(_text):
+    return {}["gone"] if read("a.txt") else None
+
+
+def d(_text):  # its program ends without an answer
+    os._exit(0) if read("a.txt") else None
+
+
+GROUPS = [("made-up", [("promise-a", a), ("promise-b", b), ("promise-c", c), ("promise-d", d)])]
+
+
+"""
+ASKS = re.compile(r"(?i)\bmerges? of (?:the )?(?:checks|tests)|\b(?:checks?|tests?|test cases) to (?:cut|merge)|cut or merge|\b(?:a|each) (?:test|check|test case) that (?:proves no promise|Claude proposes)|catches only what another")
+ASKED = re.compile(r"(?i)\b(?:cut|merge|drop|remove|take out)\s+(?:\S+\s+){0,3}?(?:tests?|test cases?|checks?|planted faults?)\b")
+
+
+def cases_reason(report):
+    """A decision that asks Charlie about a test case. A promise, a file or a rule may be asked about."""
+    rows = [row for table in tables((parts(report) or [("", "")])[0][1]) for row in table[1:]]
+    return next((f"a decision asks Charlie about a test case: {row[1][:60]}" for row in rows if len(row) > 1 and ASKED.search(re.sub(r"The tests, \d+", "", row[1]))), None)
+
+
+def small_pass(home):
+    """The script with the planted faults, run for real on a made-up repo with four checks: its rows by check, the whole table, and how often check b ran."""
+    machine, breaks = load_script("machine.py"), load_script("breaks.py")
+    (home / "test.py").write_text(re.sub(r"(?ms)^GROUPS = \[\n.*?^\]\n\n\n", lambda _old: SMALL, read("test.py")), encoding="utf-8")
+    (home / "PRINCIPLES.md").write_text("words", encoding="utf-8")
+    shutil.copytree(Path(__file__).with_name("tests"), home / "tests")
+    breaks.ROOT, breaks.git, breaks.at_last_run = home, lambda *_words: (0, "HEAD"), lambda *_words, **_more: None
+    plant = lambda root: (root / "a.txt").write_text("broken", encoding="utf-8")
+    breaks.BREAKS = [("a", "break-a", plant), ("a", "break-harmless", lambda _root: None), ("b", "break-b", plant), ("c", "break-c", plant), ("d", "break-d", plant)]
+    findings = SimpleNamespace(open_findings=list, repo=lambda: "owner/repo", room=lambda *_words: None, waits=list, allowed=lambda: [90, 90], is_full=lambda: False,
+                               computer=lambda: SimpleNamespace(side_by_side=machine.side_by_side, full=machine.full, measure=lambda: (50, 50)))
+    real = breaks.load
+    breaks.load = lambda name, _home=None: findings if name == "run" else real(name, home)
+    said(breaks)
+    table = (home / "TESTED.md").read_text(encoding="utf-8") if (home / "TESTED.md").exists() else ""
+    return {row[3]: row for rows in tables(table) if rows[0] == TESTED for row in rows[1:]}, table, len((home / "b.txt").read_text(encoding="utf-8"))
+
+
+class Watched(dict):
+    """The words that Windows gives a program, and a note of each one that is looked at."""
+    def __init__(self, words):
+        super().__init__(words)
+        self.looked = []
+
+    def __getitem__(self, name):
+        self.looked.append(name)
+        return super().__getitem__(name)
+
+    def get(self, name, other=None):
+        self.looked.append(name)
+        return super().get(name, other)
+
+    def __contains__(self, name):
+        self.looked.append(name)
+        return super().__contains__(name)
+
+
+def whole_run(home):
+    """Why a normal test run on the made-up repo could be cut down to one check, or nothing."""
+    words, given = Watched(os.environ), (os.environ, sys.argv)
+    try:
+        os.environ, sys.argv = words, ["test.py", str(home), "a"]
+        spec = importlib.util.spec_from_file_location("whole", home / "test.py")
+        script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(script)
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            script.main()
+    finally:
+        os.environ, sys.argv = given
+    if words.looked or "4 of 4 promises pass" not in printed.getvalue():
+        return f"a normal test run can be cut down to one check: {', '.join(words.looked) or printed.getvalue().strip().splitlines()[-1][:40]}"
+    return None
+
+
 def w6(text):
     about = about_tests(text)
-    for words in ("catches no break", "catches only what another check catches", "merge", "as many breaks are caught as before"):
-        if words not in about:
-            return f"PRINCIPLES.md does not say: {words}"
-    if "## Checks to cut or merge" not in read("TESTED.md"):
-        return "TESTED.md does not list the checks to cut or merge"
-    if "**Breaks caught:**" not in section(read("runs/TEMPLATE.md"), "Step 9. Clean-up"):
-        return "the template's clean-up step has no place for the breaks caught before and after"
-    script = load_script("breaks.py")
-    if script is None:
-        return "breaks.py is missing"
-    if script.cuts({"a": {1, 2}, "b": {1}, "c": set()}) != (["c"], [("b", "a")]):
-        return "breaks.py does not find a check that catches no break, or one that catches only what another catches"
-    made_up, _reason = sample_page(tested=MADE_UP)
-    if "made-up-cut" not in (made_up or ""):
-        return "the page does not show the checks to cut or merge"
-    for words in ("names a few promises to merge, to drop, or to fix", "Nothing changes without Charlie's yes"):
+    for words in ("names a few promises to merge, to drop, or to fix", "Nothing changes there without Charlie's yes", "He is not asked about test cases",
+                  "tried only with the check of its own promise", "fixes or takes out a check that catches no break", "as many breaks are caught as before"):
         if words not in about:
             return f"TESTS.md does not say: {words}"
+    for name in ("PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py"):
+        asks = ASKS.search(read(name))
+        if asks:
+            return f"{name} still asks Charlie about test cases: {asks.group(0)}"
+    if "**Breaks caught:**" not in section(read("runs/TEMPLATE.md"), "Step 9. Clean-up"):
+        return "the template's clean-up step has no place for the breaks caught before and after"
+    with tempfile.TemporaryDirectory() as folder:
+        rows, table, ran = small_pass(Path(folder))
+        if ran != 4:  # once on the unbroken copy, once for the one fault that is aimed at it, and twice for the table
+            return f"a planted fault is tried with other checks than the one of its own promise: one check ran {ran} times and not 4"
+        if [rows[name][5] for name in "abcd"] != ["1 of 2", "0 of 1", "1 of 1", "0 of 1"] or rows["a"][6:8] != ["break-a", "break-harmless"]:
+            return f"the wrong planted faults count as caught: {[rows[name][5:8] for name in 'abcd']}"
+        if "did not run" not in rows["d"][7]:
+            return "a check that did not run is not named"
+        if "break-c: KeyError" not in section(table, "Caught because the check crashed") or "break-a" in section(table, "Caught because the check crashed"):
+            return "a planted fault that was only caught because the check crashed is not named"
+        idle = section(table, "Checks that catch no break")
+        if [f'"promise-{name}"' in idle for name in "abcd"] != [False, True, False, True] or "Claude fixes it or takes it out" not in idle:
+            return "TESTED.md does not name the checks that catch no break, as work for Claude"
+        reason = whole_run(Path(folder))
+        if reason:
+            return reason
+    made_up, _reason = sample_page(tested=MADE_UP)
+    if "made-up-idle" not in (made_up or ""):
+        return "the page does not show the checks that catch no break"
+    row = "# Run report: r\n\n## Summary\n\n| # | Decision | Claude recommends | Why | Reply |\n| --- | --- | --- | --- | --- |\n| 1 | WHAT | Yes | the check of it is slow | \"yes\" |\n"
+    if cases_reason(row.replace("WHAT", "Merge the promises The tests, 5 and 7?")) or not cases_reason(row.replace("WHAT", "Cut the test case on late orders?")) or not cases_reason(row.replace("WHAT", "Merge two checks?")):
+        return "a decision that asks Charlie about a test case is not caught"
     full, passed = sample_report(now="Step 7. Real run")[0], ["Promises: 61 of 60 promises, 1 more"]
     good = short_list(full, "The tests, 7: merge with What is tested, 5, because both read the same table; Shipping, 4: drop, because no gate is left")
     if short_list_reason(good, passed) or short_list_reason(short_list(full, "None"), []):
@@ -1266,6 +1365,8 @@ def w6(text):
         return "a promise that is gone or reworded without Charlie's words is not caught"
     for path in reports():
         report = path.read_text(encoding="utf-8")
+        if new_rules(path.name, KINDS_RUN) and cases_reason(report):
+            return f"{path.name}: {cases_reason(report)}"
         if new_rules(path.name, KINDS_RUN) and path.name != "TEMPLATE.md" and 7 <= at_step(report) <= 10:  # while the table of what is tested is the one of that run
             reason = (short_list_reason(report, tests_passed(path)) if at_step(report) == 7 else None) or gone_reason(report, read("TESTED.md"))
             if reason:
@@ -1306,13 +1407,16 @@ def w8(text):
     import time
     from datetime import datetime, timedelta
     about = about_tests(text)
-    for words in ("kept for every run", "while the computer was at its limit does not count"):
+    for words in ("kept for every run", "Every time counts", "the page says when the computer was at its limit meanwhile"):
         if words not in about:
             return f"TESTS.md does not say: {words}"
     script = load_script("run.py")
     if not hasattr(script, "keep_numbers"):
         return "no script keeps the numbers of the tests for each run"
     lines = ["Promises", "Planted faults", "Time for all checks", "Time for all planted faults"]
+    for line in lines[2:]:
+        if "also on a full computer; the page says so" not in next((row for row in read("GUARDRAILS.md").splitlines() if row.startswith(f"| {line} |")), ""):
+            return f"GUARDRAILS.md does not say that a time on a full computer counts: {line}"
     with tempfile.TemporaryDirectory() as folder:
         home = Path(folder)
         (home / "runs").mkdir()
@@ -1330,7 +1434,7 @@ def w8(text):
         machine, state, now = script.computer(), {}, datetime.now().astimezone()
         def measure(*_words):  # what this moment of the pass is made to be
             state.update(seen=state["at"])
-            if state["use"] is None:
+            if state["use"] is None or state["use"].get(state["at"], "") is None:
                 raise OSError("cannot measure")
             return state["use"].get(state["at"], (50, 50))
         script.computer = lambda: SimpleNamespace(full=machine.full, measure=measure)
@@ -1343,38 +1447,64 @@ def w8(text):
                     time.sleep(0.01) if state["seen"] != "the checks" else None
             return plain(root)
         breaks.run = checks
-        breaks.try_all = lambda *_words: (state.update(at="the faults"), measure() if state["use"] else None, [plain(home / "copy")] * 2, state.update(at="after"))[2]
-        for moment, use, waited, wanted in (
-                ("had room all the time", {}, None, lines), ("was full while the faults were planted", {"the faults": (100, 50)}, None, lines),
-                ("was full before the pass", {"before": (95, 50)}, None, lines[:2]), ("was full while the checks ran", {"the checks": (50, 95)}, None, lines[:2]),
-                ("was full after the pass", {"after": (95, 50)}, None, lines[:2]), ("could not be measured", None, None, lines[:2]),
-                ("let work of the run wait", {}, now + timedelta(minutes=1), lines[:2]), ("had let work of the run wait before", {}, now - timedelta(minutes=9), lines)):
-            state.update(at="", use=use, seen="")
+        def tries(_faults, _names, _machine, room):
+            state.update(at="the faults")
+            with contextlib.suppress(OSError):  # as the script that tries them side by side does
+                room()
+            if state["late"]:
+                rows = [{"at": datetime.now().astimezone().isoformat(), "step": "5", "turn": script.COMPUTER, "waits": "the browser", "full": ["Memory in use"]}]
+                with script.log_of(red).open("a", encoding="utf-8") as log:
+                    log.write(json.dumps(rows[0]) + "\n")
+                time.sleep(0.05)
+            state.update(at="after")
+            return ["it fails"] * 2
+        breaks.try_all = tries
+        for moment, use, waited, *wanted in (
+                ("had room all the time", {}, None, False, False), ("was full while the faults were tried", {"the faults": (100, 50)}, None, False, True),
+                ("was full before the pass", {"before": (95, 50)}, None, True, False), ("was full while the checks ran", {"the checks": (50, 95)}, None, True, False),
+                ("was full after the pass", {"after": (95, 50)}, None, False, True), ("could not be measured", None, None, None, None), ("could not be measured while the faults were tried", {"the faults": None}, None, False, None),
+                ("let work of the run wait while the faults were tried", {}, "late", False, True),
+                ("let work of the run wait", {}, now - timedelta(minutes=1), True, True), ("had let work of the run wait before", {}, now - timedelta(minutes=9), False, False)):
+            state.update(at="", use=use, seen="", late=waited == "late")
             rows = [{"at": (now - timedelta(minutes=10)).isoformat(), "step": "5", "turn": "Claude"}]
-            rows += [{**rows[0], "at": waited.isoformat(), "turn": script.COMPUTER, "waits": "the browser", "full": ["Memory in use"]}, {**rows[0], "at": (waited + timedelta(minutes=1)).isoformat()}] if waited else []
+            rows += [{**rows[0], "at": waited.isoformat(), "turn": script.COMPUTER, "waits": "the browser", "full": ["Memory in use"]}, {**rows[0], "at": (waited + timedelta(minutes=2)).isoformat()}] if waited and not state["late"] else []
             script.log_of(red).write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+            red.with_suffix(".numbers.json").write_text(json.dumps({"at": "2026-01-01T00:00:00+00:00", **dict.fromkeys(lines, 999)}), encoding="utf-8")
             said(breaks)
             kept = script.numbers_of(red)
             if (kept.get("Promises"), kept.get("Planted faults")) != (2, 2):
                 return f"the script that plants the faults does not keep the numbers of its run: {kept}"
-            if [line for line in lines if line in kept] != wanted:
-                return f"when the computer {moment}, the times are {'thrown away' if len(wanted) > 2 else 'kept'}"
+            if [line for line in lines[2:] if kept.get(line, 999) >= 999]:
+                return f"when the computer {moment}, a time is thrown away, or the time of an older pass stays"
+            if [kept.get("full", {}).get(line, "no mark") for line in lines[2:]] != wanted:
+                return f"when the computer {moment}, the times do not say so: {kept.get('full')}"
         breaks.run = plain
         os.utime(home / "TESTED.md", (1, 1))
+        breaks.run_one = lambda _root, _name: signs.append((home / "TESTED.md").stat().st_mtime)
         breaks.attempt(breaks.BREAKS[0])
         if signs[-1] < 1000:
             return "a run on which faults are being planted looks as if it stands still"
         for name, kept in (("older", {"at": "2026-01-01T00:00:00+00:00", "Promises": 41, "Planted faults": 171}), ("newer", {"at": "2026-01-02T00:00:00+00:00", "Promises": 47, "Planted faults": 211, "Time for all checks": 29})):
             (home / "runs" / f"{name}.numbers.json").write_text(json.dumps(kept), encoding="utf-8")
         (home / "runs" / "broken.numbers.json").write_text("{half", encoding="utf-8")
-        shown = view(load_page().write(red).read_text(encoding="utf-8"), "red").partition("<h2>The tests from run to run</h2>")[2].partition("</section>")[0]
-    rows = [[re.sub(r"<[^>]+>", "", cell).strip() for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)] for row in re.findall(r"<tr[^>]*>(.*?)</tr>", shown, re.S)[1:]]
-    if [row[:3] for row in rows] != [["Older", "41", "171"], ["Newer", "47 (+6)", "211 (+40)"], ["Red, this run", "2 (-45)", "2 (-209)"]] or rows[0][3:] != ["", ""] or rows[1][3:] != ["29", ""]:
+        shown = []
+        for full in (None, True):
+            script.keep_numbers(red, 2, 2, (20, False), (127, full))
+            part = view(load_page().write(red).read_text(encoding="utf-8"), "red").partition("<h2>The tests from run to run</h2>")[2].partition("</section>")[0]
+            shown.append([[re.sub(r"<[^>]+>", " ", cell).split() for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)] for row in re.findall(r"<tr[^>]*>(.*?)</tr>", part, re.S)[1:]])
+        warned = script.passed(script.counts(red, script.read_log(script.log_of(red)), now))
+    if [line for line in warned if line.startswith("Time for all")] != ["Time for all planted faults: 127 of 30 minutes, 97 more"]:
+        return f"a time that was taken on a full computer gives no warning: {warned}"
+    rows = [[" ".join(cell) for cell in row] for row in shown[1]]
+    if [row[:3] for row in rows] != [["Older", "41", "171"], ["Newer", "47 (+6)", "211 (+40)"], ["Red, this run", "2 (-45)", "2 (-209)"]] or rows[0][3:] != ["", ""] or rows[1][3:] != ["29", ""] or not rows[2][3].startswith("20"):
         return f"the page does not show the numbers of this run next to those of the runs before, or shows a time that nobody measured: {rows}"
-    if "full only while they were tried" not in shown:
-        return "the page does not say that the time of the planted faults is also kept when the computer was full only while they were tried"
-    if len(list((ROOT / "runs").glob("*.numbers.json"))) < 6 or script.numbers_of(ROOT / "runs" / "2026-12-25-findings-become-runs.md").get("Planted faults") != 311:
-        return "the repo does not hold the numbers of the earlier runs"
+    if rows[2][4] != "127 the computer was full meanwhile" or "full" in rows[2][3]:
+        return f"the page does not say next to a time, and only there, that the computer was full meanwhile: {rows[2][3:]}"
+    if " ".join(shown[0][2][4]) != "127 nobody knows whether the computer was full":
+        return f"the page does not say that nobody knows whether the computer was full: {' '.join(shown[0][2][4])}"
+    for path in reports():
+        if at_step(path.read_text(encoding="utf-8")) == 11 and path.stem not in ("2026-12-24-status-printout", "2026-12-24-flowchart-and-decision-table") and not script.numbers_of(path).get("Planted faults"):  # nothing was planted before those two
+            return f"the repo does not hold the numbers of an earlier run: {path.stem}"
     for path in reports():
         report = path.read_text(encoding="utf-8")
         if new_rules(path.name, KINDS_RUN) and path.name != "TEMPLATE.md" and at_step(report) == 7:
@@ -1406,7 +1536,7 @@ HEALTH = """- **Promises with a check:** 7 of 9
 
 - @@OLDER@@
 
-## Checks to cut or merge
+## Checks that catch no break
 
 - None
 """
@@ -2794,9 +2924,9 @@ GROUPS = [
         ("Everything the checks cannot see is an open issue on the repo's GitHub page, in plain words, with who found it, the promise it belongs to and whether Charlie accepted it. Each issue has one of three labels: a fault that is not fixed, a check that is too weak, or something no script can see. The issue is closed with a word on what closed it. Nothing a checker finds is left only in a run report.", w3),
         ("A checker with a clean context reads the result at step 6, and once more after the last fix. When that second reading did not happen, the page says so.", w4),
         ("The page of a run has a part \"What is tested\" under the flowchart: three numbers (promises with a check, breaks caught, open gaps) and the table of promises and checks. It fills in at every stop, and Charlie judges it at step 7.", w5),
-        ("At step 7 Claude proposes checks to cut or merge: a check that proves no promise, catches no break, or catches only what another check catches. When a warning about the tests is passed, Claude also names a few promises to merge, to drop, or to fix because they are no longer valid, each with the reason. Nothing changes without Charlie's yes. At step 9 it makes the approved cuts and shows that as many breaks are caught as before.", w6),
+        ("When a warning about the tests is passed, Claude names a few promises at step 7 to merge, to drop, or to fix because they are no longer valid, each with the reason. Nothing changes there without Charlie's yes. He is not asked about test cases: each planted fault is tried only with the check of its own promise, and Claude fixes or takes out a check that catches no break by itself. As many breaks are caught afterwards as before.", w6),
         ("When a run is merged and faults are planned, Claude opens one run for them, drafts its promises and stops at step 3. It builds nothing there before Charlie's yes. A fault that is found later joins that run until its promises are approved.", w7),
-        ("The number of promises, the number of planted faults and the time that each takes to run are kept for every run by a script, and the page shows how they grew. A time that was taken while the computer was at its limit does not count.", w8),
+        ("The number of promises, the number of planted faults and the time that each takes to run are kept for every run by a script, and the page shows how they grew. Every time counts, and the page says when the computer was at its limit meanwhile.", w8),
     ]),
     ("The tests", [
         ("Charlie marks which promises must never break. All other promises are ordinary.", t1),
@@ -2834,16 +2964,24 @@ GROUPS = [
 ]
 
 
+CRASHED = "the check crashed"
+
+
+def reason_of(check, text):
+    """Why a check fails, or nothing. A crash is a reason too: one crashing check must not hide the results of the others."""
+    try:
+        return "PRINCIPLES.md is missing" if not text else check(text) if check else "this promise has no check yet"
+    except (Exception, SystemExit) as crash:
+        return f"{CRASHED}: {type(crash).__name__}: {crash}"
+
+
 def main():
     text = read("PRINCIPLES.md")
     total = failed = 0
     for title, checks in GROUPS:
         print(f"\n{title}")
         for number, (promise, check) in enumerate(checks, start=1):
-            try:
-                reason = "PRINCIPLES.md is missing" if not text else check(text) if check else "this promise has no check yet"
-            except (Exception, SystemExit) as crash:  # one crashing check must not hide the results of the others
-                reason = f"the check crashed: {type(crash).__name__}: {crash}"
+            reason = reason_of(check, text)
             total += 1
             failed += bool(reason)
             print(f"  {'FAIL' if reason else 'pass'}  {number}. {promise}")
