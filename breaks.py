@@ -27,8 +27,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).parent
 SKIP = shutil.ignore_patterns(".git", "pages", "__pycache__")
-P, C, T, G, S, N, L, M = "PRINCIPLES.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py", "TESTS.md", "run.py", "GUARDRAILS.md", "machine.py"
-TESTS, TESTED_BY_THEM = ["test.py", "tests/machine.py", "breaks.py"], ["PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "page.py", "run.py", "machine.py", "runs/TEMPLATE.md", "GUARDRAILS.md"]
+P, C, T, G, S, N, L, M, D = "PRINCIPLES.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py", "TESTS.md", "run.py", "GUARDRAILS.md", "machine.py", "duet.py"
+TESTS, TESTED_BY_THEM = ["test.py", "tests/machine.py", "breaks.py"], ["PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "page.py", "run.py", "machine.py", "duet.py", "runs/TEMPLATE.md", "GUARDRAILS.md"]
 MINE = "runs/2026-12-25-findings-become-runs.md"  # a report with the pictures of its run and the answer of the gate
 BACK = "runs/2026-12-24-flowchart-and-decision-table.md"  # a finished report of a run that went back to step 4
 R = "runs/2026-12-24-status-printout.md"  # a finished report to break
@@ -582,6 +582,50 @@ BREAKS = [
     ("m_side", "planted faults go on starting while other heavy work waits", swap("breaks.py", "not findings" + ".waits() and ", "")),
     ("m_side", "the look at the computer is not passed on", swap("breaks.py", "side_by_side(faults, attempt, " + "room)", "side_by_side(faults, attempt, lambda: True)")),
     ("m_side", "the planted faults look at the processor only", swap("breaks.py", "machine.full(machine" + ".measure(), allowed)", "machine.full(machine.measure()[:1], allowed)")),
+    ("d_message", "the rule on when the message is there is removed", swap(P, "only while it is Charlie's turn", "at every step")),
+    ("d_message", "CLAUDE.md does not say where the folder is set", swap(C, "core-loop.statusfolder", "a setting")),
+    ("d_message", "a run at step 7 has no message", swap(D, "now in (3, 7)", "now in (3,)")),
+    ("d_message", "a run at step 3 has no message", swap(D, "now in (3, 7)", "now in (7,)")),
+    ("d_message", "a message is written at every step that has a table of decisions", swap(D, "now in (3, 7)", "now")),
+    ("d_message", "the message stays after the answer", swap(D, "return path.unlink(missing_ok=True)", "return")),
+    ("d_message", "a message is written before all of it is there", swap(D, 'all(cell and not cell.startswith("<") for cell in row)', "row")),
+    ("d_message", "an aborted run that needs an answer has no message", swap(D, "    if page.aborted(report):\n        if page", "    if page.aborted(report):\n        return None\n        if page")),
+    ("d_message", "a run that Charlie paused has a message", swap(D, 'page.field(summary, "Needs Charlie").startswith("Nothing")', "False")),
+    ("d_message", "an aborted run looks like a paused one until Claude changes its summary", swap(N, "An answer: see why the run was aborted.", "Nothing until step 7.")),
+    ("d_message", "the message leaves out the advice", swap(D, "Claude recommends: {dot(advice)}", "Claude has an advice")),
+    ("d_message", "the message leaves out the reason", swap(D, "Why: {dot(why)}\\n", "")),
+    ("d_message", "the message leaves out the words to answer with", swap(D, "{answer}: {reply}", "{answer} a word")),
+    ("d_message", "the message has no link to the page", swap(D, "The page: {page.field(summary, 'Page')}", "")),
+    ("d_message", "the message is about another run than the page opens on", swap(D, "page.in_order(rows, source.stem)", "reversed(page.in_order(rows, source.stem))")),
+    ("d_message", "the message does not name the other run that waits", swap(D, "if waiting[1:] else", "if False else")),
+    ("d_message", "an old message is written again and looks new", swap(D, 'if text and path.read_text(encoding="utf-8") == text:', "if False:")),
+    ("d_message", "a step does not bring the message up to date", swap(N, "        tell(report)\n", "        pass\n")),
+    ("d_context", "the rule that the context is written at every step is removed", swap(P, "It is written again at every step and with every build of the page, and says when it was written.", "")),
+    ("d_context", "a build of the page does not write the context", swap(G, "notes[DUET] = run.tell(source)", 'notes[DUET] = ""')),
+    ("d_context", "the context does not say when it was written", swap(D, "Written {now}. ", "")),
+    ("d_context", "the context leaves out the promises", swap(D, 'out.append(f"- Promise {number}{f', 'len(f"- Promise {number}{f')),
+    ("d_context", "the context leaves out the old words of a promise", swap(D, 'if old.strip("- ") else', "if False else")),
+    ("d_context", "the context leaves out what is not covered", swap(D, " Not covered: {hole}", "")),
+    ("d_context", "the context leaves out what Charlie answered", swap(D, "for n in (3, 7, 8) if", "for n in () if")),
+    ("d_context", "the context leaves out the pictures", swap(D, "ways = [row for row in table if", "ways = [row for row in table if False and")),
+    ("d_context", "the context leaves out the warnings", swap(D, "{page.warnings_line(run, path, log)}", "")),
+    ("d_context", "the context leaves out the open issues of a run", swap(D, "*kinds] if kinds else []", "] if kinds else []")),
+    ("d_context", "a paused run is told at full length", swap(D, "or (asked is None and page.aborted(report))", "")),
+    ("d_context", "the context shows a path of this computer", swap(D, 'r"(?i)(?:', 'r"(?i)never(?:')),
+    ("d_context", "the context shows an e-mail address", swap(D, '"(an e-mail address)": r"', '"(an e-mail address)": r"never')),
+    ("d_context", "the context shows a key", swap(D, "HIDDEN | {", "HIDDEN or {")),
+    ("d_context", "the context shows test cases", swap(D, "Not covered: {hole}", "Not covered: {hole} {_cases}")),
+    ("d_context", "Claude Duet is not told to leave the answers to Charlie", swap(D, "You never answer for Charlie", "You may answer for Charlie")),
+    ("d_context", "a reader can see half of a file", swap(D, "                return os.replace(beside, path)", '                path.write_text(text, encoding="utf-8")\n                return os.replace(beside, path)')),
+    ("d_context", "a file that Dropbox holds open is not tried again", swap(D, "                if pause is None:\n                    raise", "                raise")),
+    ("d_context", "a file that could not be written leaves its half beside it", swap(D, "beside.unlink(missing_ok=True)", "pass")),
+    ("d_context", "a folder that cannot be written stops the step", both(swap(D, "        except OSError as fault:\n            faults", "        except ZeroDivisionError as fault:\n            faults"), swap(N, "    except (Exception, SystemExit) as fault:\n        return f\"The files", "    except ZeroDivisionError as fault:\n        return f\"The files"))),
+    ("d_context", "a fault in the script for Claude Duet stops the step", swap(N, "    except (Exception, SystemExit) as fault:\n        return f\"The files", "    except OSError as fault:\n        return f\"The files")),
+    ("d_context", "the page does not say that the files are old", swap(G, "if notes and notes.get(DUET) else", "if False else")),
+    ("d_context", "the page does not say since when the files are old", swap(D, "are old, since {since}. ", "are old. ")),
+    ("d_context", "nobody is told that no folder is set", swap(D, 'return "No folder is set for the files for Claude Duet."', 'return ""')),
+    ("d_context", "a run of the checks that waits for room writes the files", swap(N, 'elif row.get("turn") != COMPUTER:', "else:")),
+    ("d_context", "the queue is taken from a run that is not merged", swap(D, 'git(home, "show", "origin/main:QUEUE.md")', '(home / "QUEUE.md").read_text(encoding="utf-8") if (home / "QUEUE.md").exists() else ""')),
 ]
 
 

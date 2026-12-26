@@ -2997,9 +2997,9 @@ def d_context(text):
 def context_told(home, script):
     """What the context says of an open run, a paused one and a finished one, and what it leaves out."""
     home, _folder, mine, other, see = for_duet(home, script)
-    page, private = load_page(), ("C:\\Users\\somebody\\secret", "/home/somebody/secret", "somebody@example.org", "secret-code")
+    page, private = load_page(), ("C:\\Users\\somebody\\secret", "/home/somebody/secret", "somebody@example.org", "secret-code", "ghp_" + "a1" * 10)
     worked_on(script, mine, 240)
-    text = named_report("red", "Step 5. Build").replace("<waiting for Charlie's verdict at step 7; later, finished, or the step where the run stopped and why>", f"result-one {private[0]} and {private[1]}, {private[2]}\n\n```\n{private[3]}\n```", 1)
+    text = named_report("red", "Step 5. Build").replace("<waiting for Charlie's verdict at step 7; later, finished, or the step where the run stopped and why>", f"result-one {private[0]} and {private[1]}, {private[2]}, {private[4]}\n\n```\n{private[3]}\n```", 1)
     for old, new in ((r'"<the goal in Charlie.s own words>"', '"goal-one"'), (r"<Charlie's yes and his edits[^\n]*", 'He said: "yes-one"'), (r"<written at step 7 by `python page.py message`>", "[7 open](https://github.com/a/b/issues)")):
         text = re.sub(old, lambda _old, new=new: new, text)
     mine.write_text(text, encoding="utf-8")
@@ -3024,9 +3024,10 @@ def context_told(home, script):
     for words in ("ten steps", "only in the chat with Claude Code", "never answer for Charlie", "only when message.md is there"):
         if words not in head:
             return f"the context does not tell Claude Duet: {words}"
-    if "first-in-line" in context:
-        return "the made-up queue is there before it is merged"
     (home / "QUEUE.md").write_text("## The runs, in their order\n\n| Run | Goal, in Charlie's words | Waits for | Why it stands here |\n| --- | --- | --- | --- |\n| first-in-line | g | Nothing | reason-q |\n| second-in-line | g | Nothing | reason-q |\n", encoding="utf-8")
+    page.write(mine)
+    if "first-in-line" in see("context.md"):
+        return "the context holds a queue that is not merged"
     git_at(home, "add", "QUEUE.md")
     git_at(home, "commit", "-q", "-m", "queue")
     git_at(home, "update-ref", "refs/remotes/origin/main", "HEAD")
