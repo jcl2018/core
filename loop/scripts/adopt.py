@@ -22,7 +22,7 @@ LOOP = ["PRINCIPLES.md", "TESTS.md", "GUARDRAILS.md", "CLAUDE.md", "run.py", "pa
 VERSION = r"\d+\.\d+\.\d+(?:\.\d+)?"
 MARK, BRANCH = "<!-- core: the loop of this repo -->", "adopt-core"
 CODE = r"(?![\"']?[$<{]|(?:process\.env|import\.meta|os\.environ|env|config|settings|secrets)\.|[A-Za-z_][\w.]*[(\[])"  # a value that is only read by its name
-WORDS = r"(?![\"']?[A-Za-z]+(?:[-_,.](?:[A-Za-z]+|\d{1,4}))+(?:[\"']|[ \t]*(?:#.*)?$))"  # ordinary words and short numbers, such as change-me-please or release-2026-12-25
+WORDS = r"(?![\"']?[A-Za-z]+(?=[-_,.])(?:[-_,.](?:[A-Za-z]+|\d{1,2}))*(?:[-_.]20\d\d(?:[-_.]\d\d){0,2})?(?:[\"']|,?[ \t]*(?:#.*)?$))"  # ordinary words, numbers of one or two digits and a date at the end, such as change-me-please or release-2026-12-25
 NAME = r"[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)S?\d*(?:_[A-Z0-9_]*)?(?<!_FILE)(?<!_PATH)(?<!_DIR)(?<!_NAME)(?<!_ID)(?<!_URL)"
 KEYS = [r"\b(?:sk-(?=[\w-]*\d)[\w-]{20,}|glpat-[\w-]{20,}|npm_[A-Za-z0-9]{30,}|hf_[A-Za-z0-9]{30,}|(?:sk|rk)_(?:live|test)_\w{10,}|whsec_\w{16,}|re_[A-Za-z0-9]{8}_[A-Za-z0-9]{16,}|SG\.[\w-]{16,}\.[\w-]{16,}|[0-9a-f]{32}-us\d{1,2}\b|eyJ[\w-]{10,}\.eyJ[\w-]{10,}|gh[a-z]_\w{20,}|github_pat_\w{20,}|xox[a-z]-[\w-]{10,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,})", r"-----BEGIN [A-Z ]*PRIVATE KEY",
         r"hooks\.slack\.com/\w+/\w+/\w+", r"://[^\s/:@\"'`]*:(?![$<{*%]|pass(?:word)?@)[^\s/@\"'`]{3,}@",
@@ -31,9 +31,9 @@ KEYS = [r"\b(?:sk-(?=[\w-]*\d)[\w-]{20,}|glpat-[\w-]{20,}|npm_[A-Za-z0-9]{30,}|h
         r"(?i)authorization[\"']?\s*[:=,]\s*[\"']?(?:bearer|token|basic)\s+(?=\S*\d)[\w.~+/=-]{12,}",
         rf"^{NAME}={CODE}{WORDS}\S{{12,}}"]
 # without quotes a value is a name in a file of code, so these hold for every other file
-PLAIN = [rf"^[ \t]*(?:(?:-[ \t]+|[#;]+[ \t]*)?(?:(?:export|ENV)[ \t]+)?{NAME}=|ENV[ \t]+{NAME}[ \t]+){CODE}{WORDS}\S{{12,}}",
-         rf"(?i)^[ \t]*(?:-[ \t]+|[#;]+[ \t]*)?(?:export[ \t]+)?[\"']?[\w.-]*(?:(?:api|access|private|secret|auth)[_-]?key|token|secret|password|passwd)[\"']?[ \t]*[:=][ \t]*{CODE}{WORDS}(?=\S*\d)(?=\S*[a-z])[\w+/=~!@#%^&*-]{{12,}}[\"']?,?[ \t]*(?:#.*)?$",
-         rf"(?i)^[ \t]*(?:-[ \t]+|[#;]+[ \t]*)?(?:export[ \t]+)?[\"']?[\w.-]*passw(?:or)?d[\"']?[ \t]*[:=][ \t]*{CODE}{WORDS}(?=\S*\d)(?=\S*[a-z])[\w+=~!@#%^&*-]{{8,}}[ \t]*(?:#.*)?$"]
+PLAIN = [rf"^[ \t]*(?:(?:-[ \t]+|[#;/]+[ \t]*)?(?:(?:export|ENV)[ \t]+)?{NAME}=|ENV[ \t]+{NAME}[ \t]+){CODE}{WORDS}\S{{12,}}",
+         rf"(?i)^[ \t]*(?:-[ \t]+|[#;/]+[ \t]*)?(?:export[ \t]+)?[\"']?[\w.-]*(?:(?:api|access|private|secret|auth)[_-]?key|token|secret|password|passwd)[\"']?[ \t]*[:=][ \t]*{CODE}{WORDS}(?=\S*\d)(?=\S*[a-z])[\w+/=~!@#%^&*-]{{12,}}[\"']?,?[ \t]*(?:#.*)?$",
+         rf"(?i)^[ \t]*(?:-[ \t]+|[#;/]+[ \t]*)?(?:export[ \t]+)?[\"']?[\w.-]*(?:passw(?:or)?d|pwd)[\"']?[ \t]*[:=][ \t]*{CODE}{WORDS}(?=\S*\d)(?=\S*[a-z])[\w+=~!@#%^&*-]{{8,}},?[ \t]*(?:#.*)?$"]
 SOURCE = (".py", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".svelte", ".go", ".rs", ".rb", ".php", ".java", ".kt", ".swift", ".cs", ".c", ".h", ".cpp")
 
 
@@ -184,7 +184,7 @@ def added_lines(patch):
             name = line[4:].strip().strip('"').removeprefix("b/")
         elif line.startswith("+") and name:
             for text in {line[1:], line[1:].replace("\0", "")}:
-                files.setdefault(name, []).extend(one for one in re.split(r"[\0-\x08\x0e-\x1f\x7f\ufeff\ufffd]+", text.rstrip("\r")) if len(one) > 5)  # nothing private is shorter
+                files.setdefault(name, []).extend(one for one in re.split(r"[\0-\x08\r-\x1f\x7f\ufeff\ufffd]+", text) if len(one) > 5)  # nothing private is shorter
         elif not name and line.startswith(("new file ", "rename to ", "copy to ")):
             files.setdefault("a file name", []).append(head)
     return files

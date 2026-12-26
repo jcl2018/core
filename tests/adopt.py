@@ -622,7 +622,9 @@ def a_private(_text):
                      "set.sh": f"export X_API_KEY={long}\n", "indented.txt": f"    MAIL_TOKEN={long}\n", "settings.py": f'SECRET_KEY = "{long}"\n', "lower.ini": f"mail_password={long}\n", "app.yaml": f"mail:\n  api_token: {long}\n",
                      "gitlab.txt": f"use glpat-{long}ab\n", "npm.txt": f"//registry/:_authToken=npm_{FAKE}\n", "hf.txt": f"use hf_{FAKE}\n", "comment.env": f"# MAIL_TOKEN={long}\n",
                      "short.env": "DB_PASSWORD=" + "hunter22x\n", "short.yaml": "password: " + "Summer2026\n", "quoted.toml": "password = " + '"correcthorsebattery"\n',
-                     "mark.env": b"\xef\xbb\xbf" + f"MAIL_TOKEN={long}\r\n".encode(), "wide.txt": f"MAIL_TOKEN={long}\r\n".encode("utf-16"), "hidden.dat": f"{key}\n", "plus.txt": f"++ {key}\n", "raw.bin": b"\0\1name\0" + key.encode()},
+                     "mark.env": b"\xef\xbb\xbf" + f"MAIL_TOKEN={long}\r\n".encode(), "wide.txt": f"MAIL_TOKEN={long}\r\n".encode("utf-16"), "hidden.dat": f"{key}\n", "plus.txt": f"++ {key}\n", "raw.bin": b"\0\1name\0" + key.encode(),
+                     "groups.env": "API_KEY=" + "abcd-1234-efgh-5678\n", "groups.toml": "api_key = " + '"abcd-1234-efgh-5678"\n', "year.env": "MAIL_PASSWORD=" + "Winter-2026-Berlin\n",
+                     "comma.txt": "PASSWORD: " + "Summer2026,\n", "slashes.txt": "// password: " + "Summer2026\n", "pwd.yaml": "pwd: " + "Summer2026\n", "old.env": f"NAME=x\rMAIL_TOKEN={long}\rLAST=y\r"},
            "e-mail address": {"d.txt": f"write to {OWNER.upper()}\n"}}
     with world() as home:
         script, repo = adoption(home / "core"), home / "newsletter"
@@ -638,7 +640,7 @@ def a_private(_text):
             return "the lines get to main in a merge that carries Charlie's own e-mail address"
         git(repo, "config", "user.email", "1+owner@users.noreply.github.com")
         git(repo, "switch", "-q", "-c", "run/x", "adopt-core")
-        write(repo / "rules.yaml", 'password: at-least-12-characters\n"version_token": "release-2026-12-25",\ndb_password: "${DB_PASSWORD_2026}"\npassword: "/run/secrets/db_password"\n')
+        write(repo / "rules.yaml", 'password: at-least-12-characters\nmail_password: at-least-12-characters,\n"version_token": "release-2026-12-25",\ndb_password: "${DB_PASSWORD_2026}"\npassword: "/run/secrets/db_password"\n')
         write(repo / "spin.css", ".sk-fading-circle-container-large {}\n")
         (repo / "picture.png").write_bytes(b"\x89PNG\r\n\x1a\n" + random.Random(1).randbytes(300_000))
         write(repo / "fine.py", 'token = get_token("v2_of_the_name_of_it")\nlock = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"\nmail = "somebody@example.com"\n')
