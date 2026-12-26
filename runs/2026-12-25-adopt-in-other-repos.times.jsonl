@@ -30,3 +30,8 @@
 {"at": "2026-12-26T01:58:28-08:00", "step": "5", "left": 93, "runs": 4, "turn": "Claude"}
 {"at": "2026-12-26T03:26:23-08:00", "step": "6", "turn": "Claude", "left": 93, "runs": 4}
 {"at": "2026-12-26T03:33:57-08:00", "step": "7", "turn": "Charlie", "left": 22, "runs": 4}
+{"at": "2026-12-26T09:40:06-08:00", "step": "8", "turn": "Claude", "waits": "all checks", "full": ["Processor in use"], "since": "2026-12-26T09:14:11-08:00", "left": 158, "runs": 5}
+{"at": "2026-12-26T09:40:08-08:00", "step": "9", "turn": "Claude", "waits": "all checks", "full": ["Processor in use"], "since": "2026-12-26T09:14:11-08:00", "left": 22, "runs": 5}
+{"at": "2026-12-26T09:40:11-08:00", "step": "9", "left": 22, "runs": 5, "turn": "Claude"}
+{"at": "2026-12-26T09:40:28-08:00", "step": "10", "turn": "Claude", "left": 21, "runs": 5}
+{"at": "2026-12-26T09:40:38-08:00", "step": "10", "turn": "the computer", "waits": "all checks", "full": ["Processor in use"], "since": "2026-12-26T09:40:37-08:00", "left": 21, "runs": 5}
