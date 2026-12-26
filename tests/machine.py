@@ -42,7 +42,7 @@ def m_limits(_text):
         sys.platform = real
     run, rules = load_script("run.py"), read("GUARDRAILS.md")
     for name in machine.NAMES:
-        found = re.search(rf"(?m)^\| {name} \| (\d+) % \|[^|\n]*\|([^|\n]*)\|$", rules)
+        found = re.search(rf"(?m)^\| {name} \| (\d+) % \| Hard limit \|[^|\n]*\|([^|\n]*)\|$", rules)
         if not found or "waits" not in found.group(2) or name not in run.COUNTED or run.limits()[name] != int(found.group(1)):
             return f"the guardrails have no line that a script reads and that lets heavy work wait: {name}"
         if rails_reason(rules, run.COUNTED) or not rails_reason(rules.replace(f"| {name} | {found.group(1)} % | ", f"| {name} | {int(found.group(1)) + 1} % | ", 1), run.COUNTED):
@@ -111,7 +111,7 @@ def planted(machine):
     script, calls = load_script("breaks.py"), []
     levels, others = iter([(95, 50), (50, 95), FREE, FREE]), iter([[], [], ["the browser"], [], []])
     computer = SimpleNamespace(full=machine.full, measure=lambda: next(levels), NAMES=machine.NAMES)
-    stand_in = SimpleNamespace(GROUPS=[], open_findings=list, repo=lambda: "a/b", computer=lambda: computer, allowed=lambda: [90, 90], waits=lambda: next(others), room=lambda what: calls.append(f"room for {what}"))
+    stand_in = SimpleNamespace(GROUPS=[], open_findings=list, repo=lambda: "a/b", computer=lambda: computer, allowed=lambda: [90, 90], is_full=lambda: False, waits=lambda: next(others), room=lambda what: calls.append(f"room for {what}"))
 
     def try_all(faults, _names, _machine, room):
         calls.extend(["the faults" if faults is script.BREAKS else "other faults", [room() for _look in range(4)]])
@@ -135,7 +135,8 @@ def waiting_run(home, script):
     processor, memory = script.RESOURCES
     for name in (".git", "runs", "pages"):
         (home / name).mkdir()
-    (home / "GUARDRAILS.md").write_text(re.sub(rf"(?m)^(\| {memory} \|) \d+", r"\1 70", re.sub(rf"(?m)^(\| {processor} \|) \d+", r"\1 80", read("GUARDRAILS.md"))), encoding="utf-8")
+    rules = read("GUARDRAILS.md").replace("| 3 hours | Warning | Claude's", "| 3 hours | Hard limit | Claude's")  # a hard limit on the time shows what counts as work, and what a line about waiting does
+    (home / "GUARDRAILS.md").write_text(re.sub(rf"(?m)^(\| {memory} \|) \d+", r"\1 70", re.sub(rf"(?m)^(\| {processor} \|) \d+", r"\1 80", rules)), encoding="utf-8")
     mine, now = home / "runs" / "one.md", datetime.now().astimezone()
     mine.write_text(named_report("one", "Step 5. Build"), encoding="utf-8")
     script.ROOT, script.git = home, lambda *_words, **_more: "run/one"
@@ -189,13 +190,13 @@ def waiting_run(home, script):
     if seen[1:] != [(script.COMPUTER, "all checks, the browser", [processor, memory]), seen[0], ("Claude", *seen[0][1:]), 1] or script.waits():
         return f"while one of two jobs still waits, the log says that the work goes on, or not what waits: {seen[1:]}"
     hour = [ago(80), ago(70, turn=script.COMPUTER, waits="all checks", full=[processor]), ago(10)]
-    if round(60 * script.counts(mine, hour, now)[0][1]) != 20:
+    if round(60 * script.counts(mine, hour, now)[script.TIME]) != 20:
         return "an hour of waiting for the computer counts as work time"
     html = page.status_part(hour[:2], now)
     if any(words not in html for words in ("Waiting for the computer", "all checks", processor, page.clock_time(now - timedelta(minutes=70)))) or "data-eta" in html:
         return "the page does not show what waits for the computer, why and since when, or still names a time at which it is done"
     beside = hour[:2] + [ago(30, waits="all checks", full=[processor])]
-    if round(60 * script.counts(mine, beside, now)[0][1]) != 40 or "waits" in script.settled(mine, beside)[-1]:
+    if round(60 * script.worked(beside, now)) != 40 or "waits" in script.settled(mine, beside)[-1]:
         return "work beside a job that waits does not count until the next line, or that wait stays in the log after its program is gone"
     html = page.status_part(beside, now)
     if "Waiting for the computer" not in html or "not counted as work" in html:
@@ -208,7 +209,7 @@ def waiting_run(home, script):
     machine.hold(note, {"what": "all checks", "full": [processor], "since": now.isoformat(), "report": str(mine.resolve())}).close()
     os.utime(note, times=((now - timedelta(minutes=50)).timestamp(),) * 2)
     logged(*hour[:2])
-    if script.waits() or round(60 * script.counts(mine, script.settled(mine, rows()), now)[0][1]) != 60:
+    if script.waits() or round(60 * script.counts(mine, script.settled(mine, rows()), now)[script.TIME]) != 60:
         return "a wait that was killed goes on for good, or the work after it does not count"
     page.script = lambda name: {"run": script, "machine": SimpleNamespace(measure=lambda: (40.2, 35))}[name]
     page.__file__, page.folders, script.taken = str(home / "page.py"), lambda _root: {home.resolve(): "run/one"}, lambda _known: []
@@ -216,8 +217,13 @@ def waiting_run(home, script):
     html = view((home / "pages" / "live.html").read_text(encoding="utf-8"), "one")
     if "Waiting for the computer" in html or not html:
         return "the page still says that work waits, although its program was killed"
-    if re.findall(r'data-share="(\d+)"><b>(?:%s)</b><span>([\d.]+ %%)' % "|".join(script.RESOURCES), html) != [("50", "40 %"), ("50", "35 %")]:
+    if re.findall(r'data-share="(\d+)"><b>(?:%s)</b><span>([\d.]+) <i>of \d+ %%' % "|".join(script.RESOURCES), html) != [("50", "40.2"), ("50", "35")]:
         return "the page of a run does not show how much of the processor and of the memory is in use next to its limit"
+    before, page.script = rows(), lambda name: {"run": script, "machine": SimpleNamespace(measure=lambda: (100, 35))}[name]
+    said(page, str(mine))
+    html = view((home / "pages" / "live.html").read_text(encoding="utf-8"), "one")
+    if 'data-line="Processor in use" data-share="100"' not in html or 'gbar hit" data-line="Processor' in html or rows() != before or set(script.RESOURCES) & set(script.counts(mine, before, now)):
+        return "a full computer is shown as the end of the run, or counts among what can abort it"
     room(processor)
     if [row["turn"] for row in rows()] != ["Claude", script.COMPUTER, "Claude", script.COMPUTER, "Claude"] or abs(script.when(rows()[2]) - now + timedelta(minutes=50)) > timedelta(seconds=2) or list((home / "pages").glob("waits-*")):
         return "the end of a wait that was killed is not put in the log, or notes of waiting stay behind"
@@ -240,6 +246,22 @@ def waiting_run(home, script):
         return "on a computer that cannot be measured the work does not say so, or does not start"
     if "nothere.md" not in refused(script.main, ["room", "the browser", str(home / "runs" / "nothere.md")]):
         return "a report that does not exist is accepted in silence"
+    job, clock = {"waits": "all checks", "full": [processor], "since": ago(121)["at"]}, lambda: datetime.now().astimezone()
+
+    def quiet():
+        """Claude logged a line while the job waits, and then nothing happened for two hours."""
+        logged(ago(121), ago(120, **job))
+        for path in home.rglob("*"):
+            os.utime(path, times=((now - timedelta(minutes=120)).timestamp(),) * 2) if path.is_file() else None
+    room(processor, during=quiet)
+    if script.worked(rows(), clock()) > 0.1 or script.counts(mine, rows(), clock())[script.IDLE] < 119:
+        return f"when a job gets its room, the 120 quiet minutes before it become work: {script.worked(rows(), clock()):.2f} hours"
+    machine.hold(note, {"what": "all checks", "full": [processor], "since": now.isoformat(), "report": str(mine.resolve())}).close()
+    quiet()
+    os.utime(note, times=((now - timedelta(minutes=20)).timestamp(),) * 2)
+    script.main(["part", "1", "2", "x", str(mine)])
+    if not 0.3 < script.worked(rows(), clock()) < 0.45 or script.counts(mine, rows(), clock())[script.IDLE] < 99:
+        return f"when a job that waited was killed, the quiet minutes before its end become work: {script.worked(rows(), clock()):.2f} hours"
     logged(ago(10), ago(5, step="7", turn="Charlie"))
     room(memory)
     return None if len(rows()) == 2 else "while a run waits for Charlie, waiting for the computer is written as somebody else's turn"
@@ -319,7 +341,7 @@ def m_side(_text):
     with tempfile.TemporaryDirectory() as folder:
         script.ROOT = Path(folder)
         (script.ROOT / "a.txt").write_text("word", encoding="utf-8")
-        script.run = lambda copy: (copies.append(copy), (copy / "a.txt").read_text(encoding="utf-8"))[1]
+        script.run_one = lambda copy, _name: (copies.append(copy), (copy / "a.txt").read_text(encoding="utf-8"))[1]
         faults = [("one", "x", script.swap("a.txt", "word", "first")), ("one", "y", script.swap("a.txt", "gone", "x")), ("two", "z", script.swap("a.txt", "word", "third"))]
         told = script.try_all(faults, {"one", "two"}, machine, lambda: looks.append(1) or True)
         if (told[0], told[2]) != ("first", "third") or not isinstance(told[1], LookupError) or len(set(copies)) != 2 or (script.ROOT / "a.txt").read_text(encoding="utf-8") != "word":

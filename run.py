@@ -7,6 +7,7 @@
     python run.py try "Shipping, 3" runs/REPORT.md       a fix is made: does the check of that promise pass now?
     python run.py ask "the question" runs/REPORT.md      nothing can go on without Charlie's answer: abort the run
     python run.py go "Charlie's words" runs/REPORT.md    he answered: an aborted run goes on
+    python run.py wait OTHER-RUN "what" runs/REPORT.md   the run needs code of another run that is not settled; it goes on with step or part
     python run.py room "the browser" runs/REPORT.md      wait until the computer has room for heavy work
     python run.py find KIND "Shipping, 3" "Checker in RUN" "Title" words.md    a finding becomes an open issue
     python run.py close 7 "what closed it"               close the issue of a finding
@@ -15,7 +16,7 @@
 Every time comes from the computer's clock. The log lies next to the report, as
 runs/REPORT.times.jsonl, one line for each move. The estimate of the work that is
 left comes from the logs of finished runs, and it leaves out waiting for Charlie.
-The limits are the numbers in GUARDRAILS.md. The findings are the open issues of the
+The limits and the warnings are the lines in GUARDRAILS.md. The findings are the open issues of the
 repo on GitHub, read and written with gh.
 """
 import contextlib
@@ -37,8 +38,11 @@ STEPS = {"1": "Goal", "2": "Promises", "3": "Yes", "4": "Tests fail first", "5":
 CHARLIES = ("3", "7")  # the steps at which a run waits for his answer
 STRAIGHT = [step for step in STEPS if step != "8"]  # the way of a run that he calls right the first time
 OVER = ("finished", "stopped")
-COUNTED = TIME, TRIES, OPEN, ASKED = ("Work time in one run", "Tries on one failing check", "Runs open at once", "Decisions at one stop")
-COUNTED += (RESOURCES := ("Processor in use", "Memory in use"))  # these two let heavy work wait and abort nothing
+HARD, WARNS = "Hard limit", "Warning"  # the two kinds of lines in GUARDRAILS.md
+OF_TESTS = PROMISES, FAULTS, CHECKS, PLANTED = ("Promises", "Planted faults", "Time for all checks", "Time for all planted faults")
+COUNTED = TRIES, OPEN, ASKED, TIME, IDLE, *_tests = ("Tries on one failing check", "Runs open at once", "Decisions at one stop", "Work time in one run", "Standing still", *OF_TESTS)
+NOBODY = "nobody"  # whose turn it was while a run stood still
+COUNTED += (RESOURCES := ("Processor in use", "Memory in use"))  # these two let heavy work wait, and abort nothing whatever their kind
 COMPUTER = "the computer"  # whose turn it is while work waits for room
 KINDS = {"fault": ("What goes wrong", "A check in `test.py` fails on it first, and the fix then makes that check pass."),
          "weak check": ("What nobody would notice", "`breaks.py` plants a fault of this kind and `python test.py` catches it."),
@@ -63,8 +67,9 @@ def read_log(path):
 
 
 def append(report, rows):
-    with log_of(report).open("a", encoding="utf-8", newline="\n") as out:
-        out.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
+    if rows:
+        with log_of(report).open("a", encoding="utf-8", newline="\n") as out:
+            out.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
 
 
 def finished_logs(folder):
@@ -87,6 +92,53 @@ def minutes(log, turn, until=None):
         if row["step"] not in OVER and row["turn"] == turn:
             spent[row["step"]] = spent.get(row["step"], 0) + max(0, (end - when(row)).total_seconds() / 60)
     return spent
+
+
+def worked(log, until=None):
+    """The hours of Claude's work in a log."""
+    return sum(minutes(log, "Claude", until).values()) / 60
+
+
+def signs(report, log):
+    """When there was a sign of work since the last line of a log: that line, and each file in the folder of the run that changed later. The log itself is none, because the scripts write it when they look."""
+    found, own = [when(log[-1])], log_of(report).name
+    for folder, inside, files in os.walk(Path(report).resolve().parent.parent):
+        inside[:] = [name for name in inside if name not in (".git", "pages", "__pycache__")]  # git and the page of every run write there
+        for name in files:
+            with contextlib.suppress(OSError):  # it is gone again
+                found.append(datetime.fromtimestamp(os.stat(os.path.join(folder, name)).st_mtime).astimezone().replace(microsecond=0))
+                found.pop() if name == own or found[-1] <= found[0] else None
+    return sorted(found)
+
+
+def looked(report, log, now):
+    """The log with what a look at the folder adds: the end of a wait whose program is gone, since when a run at Claude's turn stands still, with no sign of work for more whole minutes than GUARDRAILS.md allows, and since when there is work again."""
+    over = settled(report, log)
+    if len(over) > len(log):  # first the quiet time before the end of the wait, then that end
+        return looked(report, quiet(report, log, when(over[-1])) + over[-1:], now)
+    return quiet(report, log, now)
+
+
+def quiet(report, log, now):
+    """The log with since when a run at Claude's turn stood still, and since when there was work again, as far as the files show it up to a moment."""
+    turn = log[-1].get("turn") if log else None
+    if turn not in ("Claude", NOBODY):
+        return log
+    seen, row = [sign for sign in signs(report, log) if sign <= max(now, when(log[-1]))], {"step": last_step(log), **{name: log[-1][name] for name in ("left", "runs", "waits", "full", "since") if name in log[-1]}}  # a job that waits for room meanwhile still waits
+    if turn == NOBODY:
+        return quiet(report, log + [{"at": seen[1].isoformat(timespec="seconds"), **row, "turn": "Claude"}], now) if len(seen) > 1 else log
+    if (now - seen[-1]).total_seconds() // 60 > limits()[IDLE]:
+        return log + [{"at": seen[-1].isoformat(timespec="seconds"), **row, "turn": NOBODY}]
+    return log
+
+
+def look(report, now):
+    """Read the log of the script's own run and write down at once what a look adds, because the next changed file hides when the folder was quiet."""
+    log = read_log(log_of(report))
+    more = looked(report, log, now)
+    with contextlib.suppress(OSError):  # a log that nobody can write now is still shown
+        append(report, more[len(log):])
+    return more
 
 
 def last_step(log):
@@ -145,13 +197,14 @@ def move(report, step, done=None, of=None, what=None, **more):
     report, now = Path(report), datetime.now().astimezone()
     if step not in (*OVER, "aborted") and step not in STEPS:
         sys.exit(f"refused: there is no step {step}")
+    if step == "aborted" and "limit" not in more:  # only abort() saves the work and asks for a reason and a solution
+        sys.exit("refused: nobody marks a run as aborted by hand. When nothing can go on without Charlie: python run.py ask")
     if of is not None and not 0 < done <= of:
         sys.exit(f"refused: part {done} of {of} is not a part")
     if not report.exists():
         sys.exit(f"refused: there is no report {report}")
     path = log_of(report)
-    before = read_log(path)
-    log = settled(report, before)
+    log = read_log(path)
     if not log and step != "1":
         sys.exit("refused: this run has no log, and only step 1 starts one")
     if log and (log[-1]["step"] == "stopped" or (step in (*OVER, "aborted") and log[-1]["step"] in OVER)):
@@ -161,6 +214,11 @@ def move(report, step, done=None, of=None, what=None, **more):
     text = report.read_text(encoding="utf-8")
     if not re.search(r"(?m)^- \*\*Now at:\*\* .*$", text):  # before anything is written: the log and the report move together or not at all
         sys.exit(f"refused: {report.name} has no line '- **Now at:** ...' in its summary, so the report would stay behind")
+    old, before = len(log), log[-1].get("turn") if log else None
+    try:
+        log = looked(report, log, now)  # the time without a sign of work is nobody's
+    except (LookupError, OSError) as fault:
+        sys.exit(f"refused: the limits of GUARDRAILS.md cannot be read: {fault}")
     row = {"at": now.isoformat(timespec="seconds"), "step": step}
     if step not in OVER:
         row["turn"] = "Charlie" if step in (*CHARLIES, "aborted") else "Claude"
@@ -173,13 +231,17 @@ def move(report, step, done=None, of=None, what=None, **more):
     estimate = left(log + [row], history, now)
     if estimate is not None and step not in OVER:
         row.update(left=round(estimate), runs=len(history))
-    reached = None  # the limits hold for Claude's work, also at the moment it goes to Charlie, and never while a run waits for him. They are read before the log is written.
-    if step in STEPS and row["turn"] != COMPUTER and ("Claude" in (row["turn"], log[-1].get("turn") if log else "") or log[-1].get("turn") == COMPUTER):
+    reached = None  # the hard limits hold for Claude's work, also at the moment it goes to Charlie, and never while a run waits for him. They are read before the log is written.
+    if step in STEPS and row["turn"] != COMPUTER and (row["turn"] == "Claude" or before in ("Claude", NOBODY, COMPUTER)):
         try:
-            reached = next(((line, f"{allowed:g} {UNITS[line]}") for line, count, allowed in counts(report, log + [row], now) if count >= allowed), None)
+            lines = rules()
+            for line, count in counts(report, log + [row], now).items():
+                number, unit, kind = lines[line]
+                if kind == HARD and count - (forgiven(log + [row]) if line == TIME else 0) >= number:
+                    reached = reached or (line, f"{line}, {round(count, 1):g} {unit}")
         except (LookupError, OSError) as fault:
             sys.exit(f"refused: the limits of GUARDRAILS.md cannot be read: {fault}")
-    append(report, log[len(before):] + [row])
+    append(report, log[old:] + [row])
     report.write_text(re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** {place(log + [row])}", text, count=1), encoding="utf-8", newline="\n")
     if reached:
         abort(report, *reached)
@@ -188,16 +250,17 @@ def move(report, step, done=None, of=None, what=None, **more):
 
 # ---- the limits ----------------------------------------------------------------
 
-UNITS = {TIME: "hours of work", TRIES: "tries on one failing check"}
+def rules():
+    """The lines of GUARDRAILS.md: the number, its unit and the kind of each."""
+    text = (ROOT / "GUARDRAILS.md").read_text(encoding="utf-8")
+    found = {line: re.search(rf"(?m)^\| {line} \| ([\d.]+) ([^|]*?) \| ({HARD}|{WARNS}) \|", text) for line in COUNTED}
+    if None in found.values():
+        raise LookupError("GUARDRAILS.md has no number with a kind for: " + ", ".join(line for line in found if not found[line]))
+    return {line: (float(one.group(1)), one.group(2), one.group(3)) for line, one in found.items()}
 
 
 def limits():
-    """The numbers of GUARDRAILS.md, by the name of their line."""
-    text = (ROOT / "GUARDRAILS.md").read_text(encoding="utf-8")
-    found = {line: re.search(rf"(?m)^\| {line} \| ([\d.]+) ", text) for line in COUNTED}
-    if None in found.values():
-        raise LookupError("GUARDRAILS.md has no number for: " + ", ".join(line for line in found if not found[line]))
-    return {line: float(number.group(1)) for line, number in found.items()}
+    return {line: number for line, (number, _unit, _kind) in rules().items()}
 
 
 def allowed():
@@ -242,7 +305,7 @@ def waiting(report):
 
 def settled(report, log):
     """The log of a run, with the end of a wait whose program is gone: the last moment it touched its note."""
-    if not log or "waits" not in log[-1] or waits(report):
+    if not log or log[-1].get("turn") not in ("Claude", COMPUTER, NOBODY) or "waits" not in log[-1] or waits(report):
         return log
     seen = [datetime.fromtimestamp(path.stat().st_mtime).astimezone() for path, words, _alive in notes() if words["report"] == str(Path(report).resolve())]
     kept = {key: log[-1][key] for key in ("step", "left", "runs") if key in log[-1]}
@@ -269,13 +332,11 @@ def room(what, report=None):
     def line():
         """Bring the log to what waits now: never in the turn of Charlie, or after the end of a run."""
         log = read_log(log_of(report)) if report else []
-        if log and log[-1].get("turn") in ("Claude", COMPUTER):
-            ended = settled(report, log)[len(log):]
-            if ended:
-                append(report, ended)
-                for path, words, alive in list(notes()):
-                    if not alive and words["report"] in ("", str(report)):
-                        path.unlink()
+        if log and log[-1].get("turn") in ("Claude", COMPUTER, NOBODY):
+            append(report, looked(report, log, datetime.now().astimezone())[len(log):])
+            for path, words, alive in list(notes()):  # the log has the end of their waits now
+                if not alive and words["report"] in ("", str(report)):
+                    path.unlink()
             if now := waiting(report):
                 move(report, log[-1]["step"], turn=COMPUTER, **now)
 
@@ -321,12 +382,64 @@ def tried(log):
     return max(failed.values(), default=0)
 
 
-def counts(report, log, now):
-    """How close a run is to the two limits that abort it: the line, the count, and what it is allowed after every time Charlie let it go on."""
-    numbers = limits()
-    again = lambda line: 1 + sum(bool(row.get("go")) and before.get("limit") == line for row, before in zip(log[1:], log))
-    return [(TIME, sum(minutes(log, "Claude", now).values()) / 60, numbers[TIME] * again(TIME)), (TRIES, tried(log), numbers[TRIES])]
+def forgiven(log):
+    """The hours of work a run had used when Charlie last let it go on after an abort for its time: they do not abort it again."""
+    again = [n for n, (row, before) in enumerate(zip(log[1:], log), start=2) if row.get("go") and before.get("limit") == TIME]
+    return worked(log[:again[-1]]) if again else 0
 
+
+def counts(report, log, now):
+    """What is counted of one run, by the line in GUARDRAILS.md and in its unit. A line that nobody measured is left out, and never guessed."""
+    log, kept = looked(report, log, now), numbers_of(report)
+    stood = [(end - when(row)).total_seconds() // 60 for row, end in zip(log, [when(row) for row in log[1:]] + [now]) if row.get("turn") == NOBODY]
+    if log and log[-1].get("turn") == "Claude":  # quiet, but not yet for as long as the list allows
+        stood.append((now - signs(report, log)[-1]).total_seconds() // 60)
+    return {TRIES: tried(log), TIME: worked(log, now), IDLE: max([0, *stood]), **{line: kept[line] for line in OF_TESTS if line in kept}}
+
+
+def passed(found):
+    """The warnings that are passed, in words: which number, and by how much."""
+    counted = [(line, round(found.get(line, 0), 1), number, unit) for line, (number, unit, kind) in rules().items() if kind == WARNS]
+    return [f"{line}: {count:g} of {number:g} {unit}, {count - number:g} more" for line, count, number, unit in counted if count > number]
+
+
+# ---- the numbers of the tests, kept for every run ---------------------------------
+
+def is_full():
+    """Whether the computer is at a limit of GUARDRAILS.md now, or None when it cannot be measured."""
+    with contextlib.suppress(OSError):
+        return bool(computer().full(computer().measure(), allowed()))
+    return None
+
+
+def was_full(report, since, until, looks):
+    """Whether the computer was at a limit between two moments: at one of the looks, or because work of the run waited for room meanwhile. None when a look could not tell."""
+    log = read_log(log_of(report))
+    ends = [when(row) for row in log[1:]] + [datetime.now().astimezone()]
+    if True in looks or any("full" in row and end > since and when(row) < until for row, end in zip(log, ends)):
+        return True
+    return None if None in looks else False
+
+
+def numbers_of(report):
+    """The numbers of the tests of one run, or nothing when no script has counted them or they cannot be read."""
+    with contextlib.suppress(OSError, ValueError):
+        kept = json.loads(Path(report).with_suffix(".numbers.json").read_text(encoding="utf-8"))
+        return {name: value for name, value in kept.items() if name == "at" or isinstance(value, dict if name == FULL else (int, float))} if isinstance(kept, dict) and "at" in kept else {}
+    return {}
+
+
+FULL = "full"  # in the file with the numbers: for each time whether the computer was full meanwhile, and null when nobody knows
+
+
+def keep_numbers(report, promises, faults, checks, planted):
+    """Keep how many promises and planted faults a run has, and how long each pass took, with a mark: (how long, whether the computer was full). It takes the place of an older pass."""
+    kept = {"at": datetime.now().astimezone().isoformat(timespec="seconds"), PROMISES: promises, FAULTS: faults,
+            CHECKS: round(checks[0], 1), PLANTED: round(planted[0], 1), FULL: {CHECKS: checks[1], PLANTED: planted[1]}}
+    Path(report).with_suffix(".numbers.json").write_text(json.dumps(kept) + "\n", encoding="utf-8", newline="\n")
+
+
+# ---- ending and going on -----------------------------------------------------------
 
 def abort(report, line, count):
     """End the work on one run: log it, ask Claude for the reason and one solution in the report, and save the work on the branch of the run."""
@@ -338,6 +451,9 @@ def abort(report, line, count):
     print(f"aborted: {count}. Write why and one solution in the summary of {report.name}. Every other run goes on.")
     if (home / ".git").exists():
         fault = "this folder is not on the branch of the run" if git(home, "branch", "--show-current") != f"run/{report.stem}" else ""
+        clash = git(home, "diff", "--name-only", "--diff-filter=U").replace("\n", ", ")
+        if clash or git(home, "rev-parse", "-q", "--verify", "MERGE_HEAD", check=False) == 0:  # a commit now would tell git that the clash is solved
+            fault = fault or "a merge was not finished, and its files lie in the folder as they were" + (f"; these clash: {clash}" if clash else "")
         if not fault:
             print("New files that are saved with it:", git(home, "ls-files", "--others", "--exclude-standard").replace("\n", ", ") or "none")
             fault = "git did not take the commit" if git(home, "add", "-A", check=False) or git(home, "commit", "-q", "-m", f"Save the work of an aborted run: {count}", check=False) else ""
@@ -360,6 +476,50 @@ def go(report, words):
     row = move(report, last_step(log), go=words)
     report.write_text(re.sub(told, lambda found: f"- **Aborted before:** {log[-1]['count']}. Why: {found.group(1)} Solution: {found.group(2)} Charlie: \"{words}\"", report.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
     return row
+
+
+def open_log(name):
+    """The folder of an open run and its log, or nothing when no folder is on its branch."""
+    return [(folder, read_log(folder / "runs" / f"{name}.times.jsonl")) for folder, branch in folders().items() if branch == f"run/{name}" and folder.exists()]
+
+
+def may_never_come(name):
+    """A sentence when the run whose code another one waits for was stopped or aborted, or nothing."""
+    ended = [log[-1]["step"] for _folder, log in open_log(name) if log and log[-1]["step"] in ("stopped", "aborted")]
+    return f"The run {name} was {ended[0]}: its code may never come." if ended else ""
+
+
+def code_settled(name):
+    """Whether other runs can build on the code of a run: it is merged, or its run is at step 6 or later with all code committed."""
+    if git(ROOT, "cat-file", "-e", f"origin/main:runs/{name}.md", check=False) == 0:
+        return True
+    for folder, log in open_log(name):
+        return bool(log) and last_step(log) in ("6", "7", "9", "10", "finished") and not git(folder, "status", "--porcelain", "--", ".", ":(exclude)runs", ":(exclude)TESTED.md")
+    return False
+
+
+def goes_on(other):
+    """What the page says of a run that waits for the code of another one: whether it can go on."""
+    with contextlib.suppress(SystemExit):  # the other run cannot be read, so nobody knows
+        return "That code is settled: this run can go on." if code_settled(other) else may_never_come(other) or "It goes on when that code is settled."
+    return "Nobody knows whether that code is settled: the log of that run cannot be read."
+
+
+def wait(other, what, report):
+    """Log that a run waits for the code of another run: only at Claude's turn, and only while that code is not settled."""
+    log = read_log(log_of(report))
+    if not log or log[-1].get("turn") in (None, "Charlie") or not what.strip():
+        sys.exit("refused: only a run at Claude's turn waits for other code, and it says what it needs")
+    if other != Path(report).stem and code_settled(other):
+        sys.exit(f"refused: the code of {other} is settled, so this run goes on. Nothing waits for a merge or a verdict.")
+    if other == Path(report).stem or f"run/{other}" not in folders().values():
+        sys.exit(f"refused: there is no other open run with the name {other}")
+    words = f"the code of {other}: {what}"
+    if lost := may_never_come(other):
+        print(lost)
+    if log[-1].get("waits") == words:  # it waits for this already, and the log keeps since when
+        return log[-1]
+    return move(report, last_step(log), turn="another run", waits=words, other=other)
 
 
 def passes(home, where):
@@ -566,6 +726,8 @@ def main(words):
         abort(words[2], "A question only Charlie can answer", words[1])
     elif len(words) == 3 and words[0] == "go":
         print(go(words[2], words[1]))
+    elif len(words) == 4 and words[0] == "wait":
+        print(wait(*words[1:]))
     elif len(words) == 3 and words[0] == "room":
         room(words[1], words[2])
     elif len(words) == 6 and words[0] == "find":
