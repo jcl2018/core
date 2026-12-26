@@ -115,9 +115,9 @@ def looked(report, log, now):
     """The log with what a look at the folder adds: the end of a wait whose program is gone, since when a run at Claude's turn stands still, with no sign of work for more whole minutes than GUARDRAILS.md allows, and since when there is work again."""
     log = settled(report, log)
     turn = log[-1].get("turn") if log else None
-    if turn not in ("Claude", NOBODY) or turn == "Claude" and "waits" in log[-1]:  # not while Claude's work waits for room
+    if turn not in ("Claude", NOBODY):
         return log
-    seen, row = signs(report, log), {"step": last_step(log), **{name: log[-1][name] for name in ("left", "runs") if name in log[-1]}}
+    seen, row = signs(report, log), {"step": last_step(log), **{name: log[-1][name] for name in ("left", "runs", "waits", "full", "since") if name in log[-1]}}  # a job that waits for room meanwhile still waits
     if turn == NOBODY:
         return looked(report, log + [{"at": seen[1].isoformat(timespec="seconds"), **row, "turn": "Claude"}], now) if len(seen) > 1 else log
     if (now - seen[-1]).total_seconds() // 60 > limits()[IDLE]:
@@ -126,7 +126,7 @@ def looked(report, log, now):
 
 
 def look(report, now):
-    """Read the log of a run and write down at once what a look adds, because the next changed file hides when the folder was quiet."""
+    """Read the log of the script's own run and write down at once what a look adds, because the next changed file hides when the folder was quiet."""
     log = read_log(log_of(report))
     more = looked(report, log, now)
     with contextlib.suppress(OSError):  # a log that nobody can write now is still shown
@@ -298,7 +298,7 @@ def waiting(report):
 
 def settled(report, log):
     """The log of a run, with the end of a wait whose program is gone: the last moment it touched its note."""
-    if not log or log[-1].get("turn") not in ("Claude", COMPUTER) or "waits" not in log[-1] or waits(report):
+    if not log or log[-1].get("turn") not in ("Claude", COMPUTER, NOBODY) or "waits" not in log[-1] or waits(report):
         return log
     seen = [datetime.fromtimestamp(path.stat().st_mtime).astimezone() for path, words, _alive in notes() if words["report"] == str(Path(report).resolve())]
     kept = {key: log[-1][key] for key in ("step", "left", "runs") if key in log[-1]}

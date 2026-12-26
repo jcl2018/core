@@ -669,7 +669,7 @@ def grown_part(run, folder, key):
         rows += f"<tr><td>{html.escape(title)}{', this run' if name == key else ''}</td>{cells}</tr>"
         before = found
     heads = "".join(f"<th>{line}<br>{unit if line.startswith('Time') else ''} (warning above {number:g})</th>" for line, (number, unit, _kind) in run.rules().items() if line in run.OF_TESTS)
-    note = '<p class="quiet">A time is empty when nobody measured it, or when the computer may have been full.</p>'
+    note = '<p class="quiet">A time is empty when nobody measured it, or when the computer may have been full before the pass, while the checks ran once, or after it. The planted faults fill the computer themselves, so their time is also kept when it was full only while they were tried.</p>'
     return f'<section>\n  <h2>The tests from run to run</h2>\n  <div class="scroll"><table class="tested"><thead><tr><th>Run</th>{heads}</tr></thead><tbody>{rows}</tbody></table></div>\n  {note}\n</section>' if rows else ""
 
 
@@ -1058,7 +1058,7 @@ def write(source, recount=lambda table, _home: table, used=None):
     for key, (path, report) in runs.items():
         try:  # each run is read apart, so a broken one is named and leaves the others alone
             clock, rails = datetime.now().astimezone(), ""
-            now, was, log = snapshot(report), kept.get(key, {}), run.look(path, clock)
+            now, was, log = snapshot(report), kept.get(key, {}), run.look(path, clock) if path.resolve() == source else run.looked(path, run.read_log(run.log_of(path)), clock)  # a script writes only into the log of its own run
             alarm = aborted_part(run, run_of(report)[1], log[-1] if log else {}) if aborted(report) else ""
             if log and not over(report):
                 found = run.counts(path, log, clock) | {run.OPEN: open_now, run.ASKED: max(0, len(decisions(run_of(report)[1])) - 1)} | dict(zip(run.RESOURCES, used or ()))

@@ -1371,6 +1371,8 @@ def w8(text):
     rows = [[re.sub(r"<[^>]+>", "", cell).strip() for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)] for row in re.findall(r"<tr[^>]*>(.*?)</tr>", shown, re.S)[1:]]
     if [row[:3] for row in rows] != [["Older", "41", "171"], ["Newer", "47 (+6)", "211 (+40)"], ["Red, this run", "2 (-45)", "2 (-209)"]] or rows[0][3:] != ["", ""] or rows[1][3:] != ["29", ""]:
         return f"the page does not show the numbers of this run next to those of the runs before, or shows a time that nobody measured: {rows}"
+    if "full only while they were tried" not in shown:
+        return "the page does not say that the time of the planted faults is also kept when the computer was full only while they were tried"
     if len(list((ROOT / "runs").glob("*.numbers.json"))) < 6 or script.numbers_of(ROOT / "runs" / "2026-12-25-findings-become-runs.md").get("Planted faults") != 311:
         return "the repo does not hold the numbers of the earlier runs"
     for path in reports():
@@ -2626,7 +2628,7 @@ def waits_told(home, script):
     mine, other = next((one / "runs").glob("*one.md")), next((two / "runs").glob("*two.md"))
     page = load_page()
     page.script = lambda _name: script
-    shown = lambda: re.sub(r"<[^>]+>", "", (html := page.write(other).read_text(encoding="utf-8")).split("</nav>")[0] + view(html, mine.stem))
+    shown = lambda built_from=mine: re.sub(r"<[^>]+>", "", (html := page.write(built_from).read_text(encoding="utf-8")).split("</nav>")[0] + view(html, mine.stem))
     ago = lambda minutes: datetime.now().astimezone() - timedelta(minutes=minutes)
     hours = lambda: script.counts(mine, script.read_log(script.log_of(mine)), datetime.now().astimezone())["Work time in one run"]
     waiting = ["wait", other.stem, "how a run ends", str(mine)]
@@ -2680,15 +2682,19 @@ def waits_told(home, script):
     if "can go on" not in shown():
         return "the page does not say that a run can go on when the run it waits for is merged"
     git_at(home, "update-ref", "refs/remotes/origin/main", before)
-    def silent(minutes):  # no file of the folder has changed since then
-        worked_on(script, mine, minutes)
+    def silent(minutes, **row):  # no file of the folder has changed since then
+        worked_on(script, mine, minutes, *[{"at": ago(minutes).isoformat(), **row}] * bool(row))
         for path in one.rglob("*"):
             os.utime(path, (ago(minutes).timestamp(),) * 2) if path.is_file() else None
         return ago(minutes)
     silent(30)
     if "stands still" in shown():
         return "a run counts as standing still before the minutes in the list are over"
-    quiet = silent(31.2)
+    quiet, before = silent(31.2), script.read_log(script.log_of(mine))
+    if "stands still" not in shown(other):
+        return "the page that is built from another run does not show that a run stands still"
+    if script.read_log(script.log_of(mine)) != before:
+        return "building the page from one run writes into the log of another run"
     told = shown()
     if "step 5 of 10, stands still" not in told or "Standing still: 31 of 30 minutes, 1 more" not in told or quiet.strftime("%H:%M") not in told or hours() > 0.01:
         return "a run without a sign of work for longer than the list allows is not shown as standing still, or that time counts as work"
@@ -2702,6 +2708,20 @@ def waits_told(home, script):
     if [row["turn"] for row in script.read_log(script.log_of(mine))] != ["Claude", "nobody", "Claude"]:
         return "the log does not say from when to when a run stood still, or says it more than once"
     (one / "work.txt").unlink()
+    job = {"waits": "all checks", "full": ["Processor in use"], "since": ago(121).isoformat()}
+    note = script.computer().hold(home / "pages" / "waits-made-up.json", {**job, "what": job["waits"], "report": str(mine.resolve())})
+    silent(120.2, **job)
+    told = shown()
+    if "stands still" not in told or "Waiting for the computer" not in told or "that time counts" in told or hours() > 0.01:
+        return f"a run at Claude's turn that shows no sign of work while a job waits for the computer does not stand still, or that time counts: {hours():.2f} hours"
+    script.main(["part", "1", "9", "x", str(mine)])
+    if hours() > 0.01 or "Standing still: 120 of 30 minutes, 90 more" not in shown() or "Waiting for the computer" not in shown():
+        return "the next logged line hides that a run stood still while a job waited for the computer, or that the job still waits"
+    silent(120.2, **job)
+    shown()
+    note.close()
+    if "Waiting for the computer" in shown():
+        return "a job that has its room is still told as waiting, because the run stood still meanwhile"
     silent(45.2)
     script.main(["part", "1", "9", "x", str(mine)])
     rows = script.read_log(script.log_of(mine))
