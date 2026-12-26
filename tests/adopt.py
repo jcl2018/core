@@ -47,8 +47,7 @@ def first_world(home):
     """Core with version 1.0.0 shipped, and two repos with a main of their own. Every check gets a copy of it."""
     shutil.copytree(ROOT, home / "core", ignore=shutil.ignore_patterns(".git", ".gstack", "pages", "__pycache__", "2026-*"))
     write(home / "core" / "CHANGELOG.md", "# Changelog\n\n## 1.0.0\n\nThe first version.\n")
-    rails = (home / "core" / "GUARDRAILS.md").read_text(encoding="utf-8")
-    write(home / "core" / "GUARDRAILS.md", re.sub(r"(?m)^(\| Runs open at once \| )\d+", r"\g<1>2", rails))  # a small limit keeps the check short
+    write(home / "core" / "GUARDRAILS.md", load(Path(__file__).resolve().parents[1] / "test.py").made_up_limits())  # a small limit keeps the check short
     machine = (home / "core" / "machine.py").read_text(encoding="utf-8")
     write(home / "core" / "machine.py", machine + "\n\ndef measure(_sleep=None):\n    return 50, 50\n")  # there is always room, and no look at this computer
     write(home / "newsletter" / "check.py", "import sys\nsys.exit('hello' not in open('letter.txt').read())\n")
@@ -313,6 +312,10 @@ def first_run(home, repo):
     findings = lambda *_words: setattr(script, "HOME", None) or script
     script.gh, script.repo = lambda path, *_more: asked.append(path) or raw, lambda: "owner/empty" if script.HOME == repo else "owner/core"
     breaker.load = findings
+    page, real = load(shared / "page.py"), load(shared / "page.py").script
+    page.script = lambda name: breaker if name == "breaks" else real(name)
+    if "no TESTED.md" not in refused(page.main, ["message", str(report)]):
+        return "in a repo without a table of what is tested the lines for step 7 get no plain word"
     if "faults.json" not in refused(breaker.main, str(folder)):
         return "a repo without a list of faults gets no plain word"
     write(folder / "tests" / "faults.json", json.dumps([{"what": "no greeting", "where": "The page, 1", "file": "pages/home.txt", "old": "hello", "new": "bye"}]))
@@ -322,13 +325,21 @@ def first_run(home, repo):
     table = (folder / "TESTED.md").read_text(encoding="utf-8") if (folder / "TESTED.md").exists() else ""
     if "1 of 1" not in table or "no greeting" not in table or "The page has no end" not in table or "repos/owner/core" in str(asked):
         return "the planted faults and the open issues of another repo are not written in that repo"
+    kept = script.numbers_of(report)
+    if kept.get("Planted faults") != 1 or "Time for all checks" not in kept or "Promises" in kept or [*home.glob("core*/runs/*.numbers.json")]:
+        return f"the numbers of the tests of another repo are not kept next to the report of its run, or are kept in core: {kept}"
     raw[0]["body"] = raw[0]["body"].replace("has no end", "has no start")  # what is open now, not what was open then
-    page, real = load(shared / "page.py"), load(shared / "page.py").script
-    page.script = lambda name: breaker if name == "breaks" else real(name)
     told = told_by(page.main, [str(report)])
     html = (home / "core" / "pages" / "live.html").read_text(encoding="utf-8")
     if "The page has no start" not in html or "1 planned" not in html or "no greeting" not in html:
         return "the page does not show the tests and the open faults of another repo"
+    if "1 <i>of 400 planted faults" not in html or "not counted in another repo" not in html or "First, this run" not in html:
+        return "the page does not show the numbers of the tests of another repo, or does not say which one is not counted there"
+    write(report, named_report("first", "Step 7. Real run"))
+    asked.clear()
+    told = told_by(page.main, ["message", str(report)])
+    if "[1 planned](https://github.com/owner/empty/issues" not in told or "Warnings passed" not in told or "repos/owner/core" in str(asked):
+        return "the lines for step 7 of a run in another repo do not hold the open issues of that repo"
     write(report, done_report("# Run report: Findings become runs", "# Run report: The first"))
     if "merged" not in merge(shared, folder) or git(folder, "rev-parse", "origin/main^{tree}") != git(folder, "rev-parse", "HEAD^{tree}"):
         return "the first run of a repo that was empty is not merged"
@@ -382,7 +393,30 @@ def a_work(_text):
         git(home / "newsletter", "push", "-q", "origin", "adopt-core:main")
         script = runner(home / "core-shipped")
         folder = script.main(["open", "letter", "The letter", str(home / "newsletter")]) or home / "newsletter-2"
-        return working(home, script, next((folder / "runs").glob("*letter.md")), folder)
+        report = next((folder / "runs").glob("*letter.md"))
+        return waiting(home, script, report) or working(home, script, report, folder)
+
+
+def waiting(home, script, report):
+    """A run in another repo waits for the code of another run of that repo."""
+    script.main(["open", "greeting", "The greeting", str(home / "newsletter")])
+    other = next(home.glob("newsletter-*/runs/*greeting.md"))
+    if reason := refused(script.main, ["wait", other.stem, "how a letter begins", str(report)]):
+        return f"a run in another repo cannot wait for a run of that repo: {reason[:80]}"
+    page = load(home / "core" / "page.py")
+    shown = lambda: told_by(page.main, [str(report)]) and (home / "core" / "pages" / "live.html").read_text(encoding="utf-8")
+    if "It goes on when that code is settled" not in shown():
+        return "the page does not say what a run in another repo waits for"
+    log = script.log_of(other)
+    write(log, log.read_text(encoding="utf-8").replace('"step": "1"', '"step": "6"'))
+    commit(other.parent.parent)
+    if "this run can go on" not in shown():
+        return "the page does not say that a run in another repo can go on"
+    if "is settled" not in refused(script.main, ["wait", other.stem, "how a letter ends", str(report)]):
+        return "a run in another repo waits for code of that repo that is settled"
+    script.main(["stop", str(other)])
+    script.main(["step", "1", str(report)])
+    return None
 
 
 def working(home, script, report, folder):
@@ -434,7 +468,7 @@ def a_safe(_text):
         for name in ("newsletter", "trading"):
             adoption(core).main(["repo", str(home / name)])
             git(home / name, "push", "-q", "origin", "adopt-core:main")
-        report = at_step(repo, "2026-12-26-letter", "5")
+        report = at_step(repo, "2026-01-02-letter", "5")
         write(home / "words.md", "The letter has no end.\n")
         find = lambda core, finder, *more, text="No end": refused(core.main, ["find", "fault", "All", finder, text, str(home / "words.md"), *more])
         here, there, sent = runner(core), runner(shared), []
@@ -442,16 +476,16 @@ def a_safe(_text):
             one.gh, one.repo = lambda path, *_more: sent.append(path) or {"number": 7}, lambda: "owner/x"
         if "core-shipped" not in find(there, "Claude in a chat") or "core-shipped" not in refused(there.main, ["close", "7", "solved"]):
             return "a finding from core-shipped without the path of a repo goes to core's public issues"
-        for finder, text in (("Checker in 2026-12-26-letter", "x"), ("Claude in the run 2026-12-26-Letter", "x"), ("Claude in letter", "x"), ("Claude in a chat", "seen in 2026-12-26-letter")):
+        for finder, text in (("Checker in 2026-01-02-letter", "x"), ("Claude in the run 2026-01-02-Letter", "x"), ("Claude in letter", "x"), ("Claude in a chat", "seen in 2026-01-02-letter")):
             if "newsletter" not in find(here, finder, text=text) or "newsletter" not in find(there, finder, str(home / "trading"), text=text) or sent:
                 return "a finding that names a run of one repo goes to another repo"
-        for finder in ("Checker in 2026-12-26-lettre", "Claude in a chat"):
+        for finder in ("Checker in 2026-01-02-lettre", "Claude in a chat"):
             if "no run" not in find(here, finder) or "no run" not in find(there, finder, str(repo)) or sent:
                 return "a finding that names a run nobody knows is sent"
-        write(core / "runs" / "2026-12-26-more.md", "# Run report: More of it\n")
+        write(core / "runs" / "2026-01-02-more.md", "# Run report: More of it\n")
         commit(core)
         git(core, "push", "-q", "origin", "main")
-        if find(there, "Checker in 2026-12-26-letter", str(repo)) or find(here, "Claude in the run More of it, second reading") or len(sent) != 2:
+        if find(there, "Checker in 2026-01-02-letter", str(repo)) or find(here, "Claude in the run More of it, second reading") or len(sent) != 2:
             return "a finding is refused although it goes to the repo of its run"
         if os.name == "nt":
             (home / "trading").rename(home / "Trading")
@@ -507,7 +541,7 @@ def a_own(_text):
         script, repo = adoption(home / "core"), home / "newsletter"
         script.main(["repo", str(repo)])
         git(repo, "switch", "-q", "-c", "run/x", "adopt-core")
-        write(repo / "runs" / "2026-12-26-x.md", (ROOT / "runs" / "TEMPLATE.md").read_text(encoding="utf-8").replace("<name of the run>", "X"))
+        write(repo / "runs" / "2026-01-02-x.md", (ROOT / "runs" / "TEMPLATE.md").read_text(encoding="utf-8").replace("<name of the run>", "X"))
         git(repo, "add", "-A")
         if refused(script.main, ["check", str(repo)]):
             return "a run report counts as a copy of the loop"
@@ -608,7 +642,7 @@ def a_version(_text):
 @apart
 def a_private(_text):
     """Test cases 13 to 16: nothing private goes to GitHub, and the number for it stands in the list of guardrails."""
-    rules, line, script = (ROOT / "GUARDRAILS.md").read_text(encoding="utf-8"), "| Private things going to GitHub | 0 things |", load(ROOT / "run.py")
+    rules, line, script = (ROOT / "GUARDRAILS.md").read_text(encoding="utf-8"), "| Private things going to GitHub | 0 things | Hard limit |", load(ROOT / "run.py")
     if rules.count(line) != 2 or not rails_reason(rules.replace(line, line.replace("0", "1"), 1), script.COUNTED):
         return "the list of guardrails has no line that lets 0 private things go to GitHub, or its number can change without Charlie's words"
     for name, words in (("CLAUDE.md", "right before every push"), ("PRINCIPLES.md", "Right before every push")):
@@ -705,7 +739,7 @@ def ways_out(home, key):
     script, merger, page = runner(core), load(core / "test.py"), load(core / "page.py")
     script.gh, script.repo, merger.ROOT = lambda path, *_more: sent.append(path) or {"number": 7}, lambda: "owner/core", core
     git(core, "config", "user.email", "1+owner@users.noreply.github.com")
-    report = at_step(core, "2026-12-26-blue", "9")
+    report = at_step(core, "2026-01-02-blue", "9")
     for title, words, what, where in ((f"The key {key}", "It has no end.", "something like a key", "the title"), ("No end", f"The key is {key} here.", "something like a key", "the words"),
                                       ("No end", f"Write to {OWNER}.", "the owner's own e-mail address", "the words"), ("No end", "It has no end.", "", "")):
         write(home / "words.md", words)
@@ -719,7 +753,7 @@ def ways_out(home, key):
     git(core, "switch", "-q", "-c", "other")
     write(core / "both.txt", "theirs\n")
     commit(core)
-    git(core, "switch", "-q", "run/2026-12-26-blue")
+    git(core, "switch", "-q", "run/2026-01-02-blue")
     write(core / "both.txt", "ours\n")
     commit(core)
     told = refused(script.main, ["step", "10", str(report)])
