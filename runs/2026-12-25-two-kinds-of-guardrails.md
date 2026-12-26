@@ -6,7 +6,7 @@
 - **Result:** Charlie approved the six promises, with 30 minutes for standing still. The build has started.
 - **Files and lines:** Counted at step 7.
 - **Needs Charlie:** Nothing until step 7.
-- **Now at:** Step 4. Tests fail first
+- **Now at:** Step 5. Build
 - **Ways back taken:** None
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Not read yet
@@ -124,6 +124,11 @@ Not drawn: 6, because it is a message in the chat. Its test case: 14, a report a
 - **Totals:** Not yet
 - **For accepting:** Not yet
 - **Against accepting:** Not yet
+- **Faults not fixed:** Not yet
+- **Weak checks:** Not yet
+- **Rests on Claude:** Not yet
+- **Warnings passed:** Not yet
+- **Short list:** Not yet
 
 ## Step 1. Goal
 
@@ -209,7 +214,7 @@ Not drawn: 6, because it is a message in the chat. Its test case: 14, a report a
 
 - **Who:** Charlie says what is wrong; Claude goes back to step 4 or step 2
 - **In short:** -
-- **What happened:** Waiting for step 7.
+- **What happened:** Waiting for step 7. No correction so far.
 - **Evidence:** None yet.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.

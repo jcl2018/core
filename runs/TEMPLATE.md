@@ -13,6 +13,7 @@ How to fill this in:
 - Name every question put to Charlie and quote his answer, so that a one-word answer can be traced to its question.
 - At step 2 draw each promise in the part "The promises of this run": one row for each promise, numbered like the table in step 2.
 - At step 6 fill in the part "What was delivered": the new test cases of each promise first, then one row for each promise of the run. Until then, leave its tables without rows and write "Not yet" in its three fields.
+- At step 7 run `python page.py message` on the report: it writes the four lines from "Faults not fixed" to "Warnings passed". Write the short list yourself. Until then these five say "Not yet".
 - After the verdict, complete steps 7, 8, 9 and 10: his verdict in his words, any correction, what was deleted, the pull request and the merge.
 - A step that did not happen says: Skipped because ..., and only Charlie can skip a step.
 - When the loop went back, a repeated step's section tells every pass in order: "Pass 1: ..." then "Pass 2: ...".
@@ -69,6 +70,11 @@ Promises: <the numbers of the promises that share it>
 - **Totals:** <how many promises pass, the breaks caught, the open gaps, and how much the tests grew>
 - **For accepting:** <Claude's reasons to call the build right>
 - **Against accepting:** <Claude's reasons not to, or None>
+- **Faults not fixed:** <written at step 7 by `python page.py message`>
+- **Weak checks:** <written at step 7 by `python page.py message`>
+- **Rests on Claude:** <written at step 7 by `python page.py message`>
+- **Warnings passed:** <written at step 7 by `python page.py message`>
+- **Short list:** <None when no warning about the tests is passed; else a few promises, split by "; ", such as: The tests, 7: merge with What is tested, 5, because ...; Shipping, 4: drop, because ...; or fix, because ...>
 
 ## Step 1. Goal
 

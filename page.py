@@ -1,7 +1,10 @@
 """Build the status page of the repo from the saved run reports.
 
     python page.py runs/2026-12-24-some-goal.md
+    python page.py message runs/2026-12-24-some-goal.md
 
+The second one prints the lines about the open issues and the warnings for the
+message at step 7, and writes them into the report and TESTED.md. The first one
 writes pages/live.html, the one page of the repo, whichever run it is given.
 The page holds a view of every run, with a switch between them, and opens on
 the run that waits for Charlie. A view shows the status of the run, the loop as
@@ -171,11 +174,17 @@ def delivered_lines(report, now):
     if now < 7:
         return []
     part = section(report, "What was delivered")
-    return [delivered_line(row) for row in delivered_rows(report)] + [field(part, name) for name in ("Totals", "For accepting", "Against accepting")]
+    return [delivered_line(row) for row in delivered_rows(report)] + [field(part, name) for name in ("Totals", "For accepting", "Against accepting")] + [short_list(part)] * bool(short_list(part))
 
 
 def delivered_line(row):
     return " | ".join(row[:4] + [" / ".join(case) for case in row[4]])
+
+
+def short_list(part):
+    """The promises Claude proposes to merge, to drop or to fix; empty when there is no such list, or not yet."""
+    words = field(part, "Short list")
+    return "" if words.startswith(("<", "None", "Not yet")) else words
 
 
 def rich(text):
@@ -205,6 +214,7 @@ def delivered_part(report, now, known=None):
     lead = (f'<p class="quiet">{count} new test {"case" if count == 1 else "cases"} for {len(rows)} {"promise" if len(rows) == 1 else "promises"}. '
             "Each list reads: the promise, its new test cases, what was built, what is not covered.</p>")
     ends = "".join(f"<li><b>{label}</b>{rich(field(part, label) or '-')}</li>" for label in ("Totals", "For accepting", "Against accepting"))
+    ends += f"<li><b>Short list: promises to merge, to drop or to fix</b>{rich(short_list(part))}</li>" if short_list(part) else ""
     return f'<section>\n  <h2>What was delivered</h2>\n  {lead}{flows}\n  <ul class="ends">{ends}</ul>\n</section>'
 
 
@@ -277,15 +287,29 @@ def linked(text, base):
     return re.sub(r"(?<![\w&])#(\d+)\b", rf'<a href="{base}/\1">#\1</a>', html.escape(text)) if base else html.escape(text)
 
 
+def open_kinds(tested):
+    """The three kinds of open issues as the page and the message at step 7 give them: each count with a link to exactly those issues."""
+    base = field(tested, "Issues")
+    link = lambda label: f"{base}?q={quote(f'is:issue is:open author:{base.split('/')[3]} {label}')}" if base else ""
+    planned, accepted = (re.findall(r"\d+", field(tested, "Faults not fixed")) + ["0", "0"])[:2]
+    weak = (re.findall(r"\d+", field(tested, "Weak checks")) + ["0"])[0]
+    return [("Faults not fixed", [(f"{planned} planned", link("label:fault -label:accepted")), (f"{accepted} accepted", link("label:fault label:accepted"))]),
+            ("Weak checks", [(f"{weak} open", link('label:"weak check"'))]),
+            ("Rests on Claude", [(f"{field(tested, 'Rests on Claude')} things no script can see", link('label:"rests on Claude"'))])]
+
+
+def kind_lines(tested):
+    """The same as lines for the message and the report."""
+    return [(name, ", ".join(f"[{words}]({link})" if link else words for words, link in counts)) for name, counts in open_kinds(tested)]
+
+
 def kinds_part(tested):
     """What the checks do not cover, by kind: the faults in full, the weak checks as one count and one standing line for what rests
     on Claude, each count with a link to exactly those issues. Also the exceptions the three kinds add to the verdict."""
     if not field(tested, "Rests on Claude"):
         return "", []
     base = field(tested, "Issues")
-    def count(words, label):
-        owner = base.split("/")[3] if base else ""
-        return f'<a href="{base}?q={quote(f"is:issue is:open author:{owner} {label}")}">{words}</a>' if base else words
+    counted = "".join(f"<li><b>{name}</b>" + ", ".join(f'<a href="{link}">{html.escape(words)}</a>' if link else html.escape(words) for words, link in counts) + "</li>" for name, counts in open_kinds(tested))
     listed = [item for item in bullets(tested, "Faults that are not fixed") if item != "None"]
     faults = [found.groups() for found in (re.match(r"(#\d+, .*?), (planned|accepted): (.*)$", item) for item in listed) if found]
     planned, accepted = ([(where, text) for where, state, text in faults if state == wanted] for wanted in ("planned", "accepted"))
@@ -305,9 +329,7 @@ def kinds_part(tested):
     rows = lambda some: "".join(f"<li><b>{linked(where, base)}</b> {linked(text, base)}</li>" for where, text in some)
     folded = ('<details class="accepted">' + f"<summary>Faults Charlie accepted: {len(accepted)}</summary><ul>{rows(accepted)}</ul></details>") if accepted else ""
     part = ("<h3>What the checks do not cover</h3>"
-            f'<ul class="facts"><li><b>Faults not fixed</b>{count(f"{len(planned)} planned", "label:fault -label:accepted")}, {count(f"{len(accepted)} accepted", "label:fault label:accepted")}</li>'
-            f"""<li><b>Weak checks</b>{count(f"{weak_now} open", 'label:"weak check"')}</li>"""
-            f"""<li><b>Rests on Claude</b>{count(f"{html.escape(field(tested, 'Rests on Claude'))} things no script can see", 'label:"rests on Claude"')}</li></ul>"""
+            f'<ul class="facts">{counted}</ul>'
             + (f'<ul class="exceptions">{rows(planned)}</ul>' if planned else "") + folded)
     return part, exceptions
 
@@ -461,7 +483,8 @@ def status_part(log, now):
     if ended:
         work, waited = sum(run.minutes(log, "Claude").values()), sum(run.minutes(log, "Charlie").values())
         facts += [("Stopped" if halted else "Finished", clock_time(run.when(last))), ("Took", lasted((run.when(last) - start).total_seconds() / 60))]
-        note = f"{lasted(work)} of Claude's work and {lasted(waited)} waiting for you."
+        rest = (run.when(last) - start).total_seconds() / 60 - work - waited  # the run waited for something else, or it stood still
+        note = f"{lasted(work)} of Claude's work and {lasted(waited)} waiting for you" + (f", and {lasted(rest)} waiting for something else or standing still." if rest >= 1 else ".")
         if known:
             before = sum(run.minutes(log[:log.index(known) + 1], "Claude").values())
             note = f"First estimate: {lasted(before + known['left'])} of work. It took {note}"
@@ -470,11 +493,11 @@ def status_part(log, now):
         runs = f"{last.get('runs')} finished {'run' if last.get('runs') == 1 else 'runs'}"
         if hit:
             facts.append(("Aborted", clock_time(run.when(last))))
-            note = "Its work is saved on its branch, and every other run goes on. This run goes on when you answer."
+            note = "Every other run goes on. This run goes on when you answer."
         elif last.get("left") is None:
             note = "No estimate yet: there is no finished run with a log of its times to base it on."
-        elif last["turn"] == "Charlie":
-            facts.append(("Expected", f"about {lasted(last['left'])} of work after your answer"))
+        elif last["turn"] != "Claude":  # it waits: for Charlie, for the code of another run or for the computer
+            facts.append(("Expected", f"about {lasted(last['left'])} of work after {'your answer' if last['turn'] == 'Charlie' else 'it goes on'}"))
             note = f"Based on {runs}, and on a build you call right the first time. Time waiting for you is not counted."
         else:
             due = run.when(last) + timedelta(minutes=last["left"])
@@ -596,21 +619,62 @@ def tone(mark, result):
 
 # ---- the guardrails ----------------------------------------------------------
 
-def rails_part(run, counts, open_now, asked):
-    """How close a run is to each limit."""
-    numbers, bars = run.limits(), ""
-    for name, count, allowed in counts + [(run.OPEN, open_now, numbers[run.OPEN]), (run.ASKED, asked, numbers[run.ASKED])]:
-        share = min(100, int(100 * count / allowed))
-        shown = [lasted(60 * number) if name == run.TIME else f"{number:,.0f}" for number in (count, allowed)]
-        kind = "hit" if share == 100 and name in (run.TIME, run.TRIES) else "near" if share >= 80 else "ok"
-        bars += f'<div class="gbar {kind}" data-share="{share}"><b>{name}</b><span>{shown[0]} <i>of {shown[1]}</i></span><div><u style="width:{share}%"></u></div></div>'
-    return f'<section>\n  <h2>The guardrails</h2>\n  <div class="gbox">{bars}</div>\n</section>'
+def rails_part(run, found):
+    """How close a run is to each line of the list: the hard limits, then the warnings. A line that nobody measured says so."""
+    shown = ""
+    for wanted, lead in ((run.HARD, "Hard limits. They stop the run, or refuse the next one."), (run.WARNS, "Warnings. The run goes on.")):
+        bars = ""
+        for name, (number, unit, kind) in run.rules().items():
+            if kind == wanted and name in found:
+                share = min(100, int(100 * found[name] / number))
+                look = "hit" if share == 100 and wanted == run.HARD and name not in (run.OPEN, run.ASKED) else "near" if share >= 80 else "ok"
+                bars += f'<div class="gbar {look}" data-line="{name}" data-share="{share}"><b>{name}</b><span>{round(found[name], 1):g} <i>of {number:g} {unit}</i></span><div><u style="width:{share}%"></u></div></div>'
+            elif kind == wanted:
+                bars += f'<div class="gbar"><b>{name}</b><span><i>not measured yet</i></span></div>'
+        shown += f'<p class="quiet">{lead}</p><div class="gbox">{bars}</div>'
+    return f'<section>\n  <h2>The guardrails</h2>\n  {shown}\n</section>'
+
+
+def warned_part(run, path, log, now, found):
+    """What a run waits for, whether it stands still, and the warnings it has passed. Also a few words of it for the switch between the runs."""
+    last, lines, words = log[-1], [], ""
+    since = lambda start: f"since {clock_time(start)}, {lasted((now - start).total_seconds() / 60)}"
+    if last.get("waits"):
+        words = "waits"
+        lines.append(f"<b>It waits for {html.escape(str(last['waits']))}</b> {since(run.when(last))}. This time does not count as work.")
+        with contextlib.suppress(SystemExit):  # the other run cannot be read, so nobody knows
+            if last.get("other") and run.settled(last["other"]):
+                lines.append("<b>That code is settled: this run can go on.</b>")
+    still = run.still_since(path, log, now)
+    if still:
+        words = "stands still"
+        lines.append(f"<b>It stands still.</b> There was no sign of work {since(still)}. This time does not count as work.")
+    lines += [f"<b>A warning is passed. The run goes on.</b>{html.escape(warning)}" for warning in run.passed(found)]
+    return ('<section class="gbox warned">' + "".join(f"<p>{line}</p>" for line in lines) + "</section>" if lines else ""), words
+
+
+def grown_part(run, folder, key):
+    """The numbers of the tests from run to run, up to this one. A time that nobody measured stays empty."""
+    kept = {path.name.removesuffix(".numbers.json"): run.numbers_of(path.with_name(path.name.replace(".numbers.json", ".md"))) for path in folder.glob("*.numbers.json")}
+    rows, before = "", {}
+    for name, found in sorted(((name, found) for name, found in kept.items() if found), key=lambda one: one[1]["at"]):
+        cells = ""
+        for line in run.OF_TESTS:
+            grew = f"{found[line] - before[line]:+g}" if line in found and line in before else ""
+            cells += f"<td>{found.get(line, '')}{f' <span class="quiet">({grew})</span>' if grew else ''}</td>"
+        title = re.sub(r"^\d{4}-\d\d-\d\d-", "", name).replace("-", " ").capitalize()
+        rows += f"<tr><td>{html.escape(title)}{', this run' if name == key else ''}</td>{cells}</tr>"
+        before = found
+    heads = "".join(f"<th>{line}<br>{unit if line.startswith('Time') else ''} (warning above {number:g})</th>" for line, (number, unit, _kind) in run.rules().items() if line in run.OF_TESTS)
+    note = '<p class="quiet">A time is empty when nobody measured it, or when the computer may have been full.</p>'
+    return f'<section>\n  <h2>The tests from run to run</h2>\n  <div class="scroll"><table class="tested"><thead><tr><th>Run</th>{heads}</tr></thead><tbody>{rows}</tbody></table></div>\n  {note}\n</section>' if rows else ""
 
 
 def aborted_part(run, summary, last):
     """What Charlie sees first of an aborted run: what was reached, why, one solution and the replies."""
     said = lambda name: html.escape(words) if (words := field(summary, name)) and not words.startswith("<") else "Claude has not written this yet."
-    more = f', "{run.limits()[last["limit"]]:g} more {run.UNITS[last["limit"]]}"' if last.get("limit") in run.UNITS else ', the answer'
+    number, unit, _kind = run.rules().get(last.get("limit"), (0, "", ""))
+    more = f', "{number:g} more {unit}"' if number else ", the answer"
     return (f'<section class="gbox stop"><h3>Aborted: {html.escape(str(last.get("count", "")))}</h3><p>Only this run is aborted. Its work is {"not saved: " + html.escape(field(summary, "Not saved")) if field(summary, "Not saved") else "saved on its branch"}, main is as it was, and every other run goes on.</p>'
             f'<p><b>Why</b>{said("Why it was aborted")}</p><p><b>Solution</b>{said("Solution")}</p><p><b>Your answer, when it suits you</b>"do it"{more} or "leave it"</p></section>')
 
@@ -620,12 +684,12 @@ def build(report, tested="", before=None):
     return page([("run", report, view(report, tested, before))], "run")
 
 
-def page(views, first, lost=()):
+def page(views, first, lost=(), notes=None):
     """The whole page: a switch with every run by name, the view of one run open and the others ready to be shown, and the reports that cannot be shown."""
     esc = html.escape
     def button(key, report):
         now = run_of(report)[3]
-        state_now = "aborted, waits for you" if aborted(report) else "waits for you" if waits(report) else "finished" if now == FINISHED else f"{'stopped at ' if stopped(report) else ''}step {now} of {len(STEPS)}"
+        state_now = "aborted, waits for you" if aborted(report) else "waits for you" if waits(report) else "finished" if now == FINISHED else f"{'stopped at ' if stopped(report) else ''}step {now} of {len(STEPS)}" + (f", {notes[key]}" if notes and notes.get(key) else "")
         return (f'<button type="button" data-to="{esc(key)}"{' aria-current="true"' if key == first else ""}{' class="waits"' if waits(report) else ""}>'
                 f"{esc(title_of(report))}<small>{state_now}</small></button>")
     still = "".join(button(key, report) for key, report, _view in views if not over(report))
@@ -805,6 +869,7 @@ b.spot { flex: none; display: inline-block; min-width: 20px; text-align: center;
 b.test { background: var(--done); border-color: var(--done); color: var(--card); } b.fault { border-color: var(--accent); color: var(--accent); } b.weak { border-color: var(--here); color: var(--here); }
 .gbox { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; } .gbar + .gbar { margin-top: 11px; } .gbar { display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 3px 8px; color: var(--done); }
 .gbar b { font-weight: 500; color: var(--ink); } .gbar span { font-weight: 600; font-variant-numeric: tabular-nums; } .gbar i { font-style: normal; font-weight: 400; color: var(--quiet); } .gbar div { grid-column: 1 / 3; min-width: 100%; height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; } .gbar u { display: block; height: 8px; background: currentColor; }
+.gbox.warned { border: 2px solid var(--here); } .gbox.warned p:first-child { margin-top: 0; } .gbox.warned b { color: var(--here); }
 .gbar.near { color: var(--here); } .gbar.hit { color: var(--accent); } .gbox.stop { border: 2px solid var(--accent); } .gbox.stop h3 { margin: 0; color: var(--accent); } .gbox p { margin: 8px 0 0; } .gbox p b { display: block; }
 .broken { max-width: 720px; margin: 16px auto 0; padding: 8px 20px 8px 36px; color: var(--accent); } a { color: var(--done); }
 .step { margin-top: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px 12px; min-width: 0; }
@@ -985,18 +1050,23 @@ def write(source, recount=lambda table, _home: table):
     kept = {}
     with contextlib.suppress(OSError, ValueError, AttributeError):  # without its memory the page marks everything as new
         kept = {key: was for key, was in json.loads(memory.read_text(encoding="utf-8")).get("runs", {}).items() if isinstance(was, dict)}
-    runs, run, views, remembered, lost = every_run(source, homes), script("run"), [], {}, []
+    runs, run, views, remembered, lost, notes = every_run(source, homes), script("run"), [], {}, [], {}
     open_now = len(run.taken(homes)) if (source.parent.parent / ".git").exists() else 1
     for key, (path, report) in runs.items():
         try:  # each run is read apart, so a broken one is named and leaves the others alone
             now, was, log = snapshot(report), kept.get(key, {}), run.read_log(run.log_of(path))
             alarm = aborted_part(run, run_of(report)[1], log[-1] if log else {}) if aborted(report) else ""
-            rails = "" if over(report) or not log else rails_part(run, run.counts(path, log, datetime.now().astimezone()), open_now, max(0, len(decisions(run_of(report)[1])) - 1))
+            clock, rails = datetime.now().astimezone(), ""
+            if log and not over(report):
+                found = run.counts(path, log, clock) | {run.OPEN: open_now, run.ASKED: max(0, len(decisions(run_of(report)[1])) - 1)}
+                rails, (warned, notes[key]) = rails_part(run, found), warned_part(run, path, log, clock, found)
+                alarm += warned
             # the same content built again keeps its marks; new content is compared with what the page showed last
             before = was.get("before") if was.get("now") == now else was.get("now")
             ended = over(report)
             tested = table_of(path.parent.parent, recount) if not ended or key == source.stem else ""
-            inner = view(report, tested, before or {"run": None}, status_part(log, datetime.now().astimezone()), alarm, rails)
+            rails += grown_part(run, path.parent, key) if not ended or key == source.stem else ""
+            inner = view(report, tested, before or {"run": None}, status_part(log, clock), alarm, rails)
         except (Exception, SystemExit) as fault:
             lost.append((key, broken(report) or (str(fault) if isinstance(fault, SystemExit) else f"something in it cannot be read, such as a wrong row in a table ({type(fault).__name__}: {fault})")))
             remembered.update({key: kept[key]} if key in kept else {})
@@ -1012,13 +1082,34 @@ def write(source, recount=lambda table, _home: table):
         sys.exit("refused: no report can be shown: " + "; ".join(f"{key}: {reason}" for key, reason in lost))
     views = sorted(sorted(views, key=lambda one: one[0], reverse=True), key=place)
     target = folder / "live.html"
-    target.write_text(page(views, views[0][0], lost), encoding="utf-8", newline="\n")
+    target.write_text(page(views, views[0][0], lost, notes), encoding="utf-8", newline="\n")
     memory.write_text(json.dumps({"runs": remembered}), encoding="utf-8")
     return target
 
 
+def message(source, recount):
+    """Print what the message at step 7 says of the open issues and of the warnings, and write the same lines into the report. The issues are counted again, also in TESTED.md."""
+    home, run, report = source.parent.parent, script("run"), source.read_text(encoding="utf-8")
+    table = recount((home / "TESTED.md").read_text(encoding="utf-8"), home)
+    log = run.read_log(run.log_of(source))
+    warned = run.passed(run.counts(source, log, datetime.now().astimezone()))
+    lines = kind_lines(table) + [("Warnings passed", "; ".join(warned) or "None")]
+    missing = [name for name, _words in lines if not re.search(rf"(?m)^- \*\*{name}:\*\* ", report)]
+    if run_of(report)[3] != 7 or missing:
+        sys.exit(f"refused: {source.name} is not at step 7" if not missing else f"refused: {source.name} has no line for: {', '.join(missing)}")
+    for name, words in lines:
+        report = re.sub(rf"(?m)^- \*\*{name}:\*\* .*$", lambda _old, line=f"- **{name}:** {words}": line, report, count=1)
+        print(f"- **{name}:** {words}")
+        if name == "Faults not fixed":  # each planned one in full; the accepted ones are folded on the page
+            print("".join(f"  - {item}\n" for item in bullets(table, "Faults that are not fixed") if ", accepted: " not in item), end="")
+    (home / "TESTED.md").write_text(table, encoding="utf-8", newline="\n")
+    source.write_text(report, encoding="utf-8", newline="\n")
+
+
 def main(words):
     sys.stdout.reconfigure(errors="replace") if hasattr(sys.stdout, "reconfigure") else None  # a sign the computer cannot print stops nothing
+    if words[0] == "message":
+        return message(Path(words[1]).resolve(), script("breaks").counter())
     source = Path(words[0]).resolve()
     recount = None
     if (Path(__file__).resolve().parent / ".git").exists() and source.parent.parent in folders(Path(__file__).resolve().parent):
@@ -1033,6 +1124,11 @@ def main(words):
     print(opening(report))
     others = also_waiting([text for key, (_path, text) in every_run(source, folders(source.parent.parent)).items() if key != source.stem])
     print("Also waiting for Charlie: " + (", ".join(others) or "no other run"))
+    told = section(report, "What was delivered")
+    if recount and run_of(report)[3] == 7 and field(told, "Weak checks").startswith("["):
+        other = [name for name, line in kind_lines(table_of(source.parent.parent, recount)) if field(told, name) != line]
+        if other:
+            sys.exit(f"the message at step 7 has other counts than the page: {', '.join(other)}. Run: python page.py message {words[0]}")
 
 
 if __name__ == "__main__":
