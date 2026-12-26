@@ -138,7 +138,7 @@ Promises: 7
 
 | Place | Icon | Name | Note | Look |
 | --- | --- | --- | --- | --- |
-| a1 | doc | A branch, merge | or a new issue | claude |
+| a1 | doc | Branch, merge | or a new issue | claude |
 | a2 | count | Private things | 0 allowed | claude |
 | a3 | store | GitHub | anyone can read | store |
 | b2 | stop | One or more | does not go out | bad |
