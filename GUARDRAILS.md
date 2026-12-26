@@ -4,7 +4,7 @@ Charlie keeps this list. Every line is a number that a script counts and one of 
 
 ## The list
 
-A hard limit stops the run or refuses the next one. A warning only warns: the run goes on, and the page and the message at step 7 say which number was passed and by how much.
+A hard limit stops the run or refuses the next one; the two for this computer only let the next heavy work wait. A warning only warns: the run goes on, and the page and the message at step 7 say which number was passed and by how much.
 
 | Line | Number | Kind | What a script counts | At the limit |
 | --- | --- | --- | --- | --- |
@@ -17,10 +17,16 @@ A hard limit stops the run or refuses the next one. A warning only warns: the ru
 | Planted faults | 400 faults | Warning | Faults in the list of `breaks.py` | The same short list |
 | Time for all checks | 30 seconds | Warning | One pass of `python test.py`, on a computer that is not full | The same short list |
 | Time for all planted faults | 30 minutes | Warning | One pass of `python breaks.py`, on a computer that is not full | The same short list |
+| Processor in use | 90 % | Hard limit | The processor of this computer over one second, for all programs together | Heavy work waits, no run is aborted |
+| Memory in use | 90 % | Hard limit | The memory of this computer, for all programs together | Heavy work waits, no run is aborted |
 
 ## What an abort is
 
 A run is aborted when it reaches a hard limit, or when nothing can go on without an answer of Charlie. Its time never aborts it. Only that run is aborted, and every other run goes on. The script saves its work: it is saved on its branch, nothing is pushed and main stays as it is. When the work cannot be saved, for example in the middle of a merge, the script leaves the folder as it is, and the page says that it is not saved and why. The place of the run is free for another run. The page and the message say what happened and why, and give one solution that Claude recommends. The run goes on when Charlie answers, with `python run.py go "his words"`: the limit it reached then allows as much again, in that run only.
+
+## Room on this computer
+
+The last two lines are about the computer and not about one run. Heavy work asks for room before it starts: a run of all checks, the planted faults, a browser and a new builder. At a limit it waits, and it starts by itself when both have been under their limits for ten seconds. No run is aborted for it, and the wait does not count as work time. The planted faults are tried side by side: another one starts only while there is room and no other heavy work waits, and one is always going.
 
 ## The changes
 
@@ -42,3 +48,5 @@ A run is aborted when it reaches a hard limit, or when nothing can go on without
 | 2026-12-25 | Time for all planted faults | 30 minutes | Warning | "Yes, let's do that." |
 | 2026-12-25 | Work time in one run | 3 hours | Warning | "Like this building run limit, building time limit, idle hour. Should be a warning." and, with the promises of this run, "yes, approve the six promises and 30 minutes" |
 | 2026-12-25 | Standing still | 30 minutes | Warning | "Like this building run limit, building time limit, idle hour. Should be a warning." and, for the number, "yes, approve the six promises and 30 minutes" |
+| 2026-12-25 | Processor in use | 90 % | Hard limit | "90% and90%", and "Yes" to waiting. The kind is what Claude chose; Charlie decides on it at step 7 |
+| 2026-12-25 | Memory in use | 90 % | Hard limit | "90% and90%", and "Yes" to waiting. The kind is what Claude chose; Charlie decides on it at step 7 |

@@ -483,20 +483,28 @@ def status_part(log, now):
     if ended:
         work, waited = sum(run.minutes(log, "Claude").values()), sum(run.minutes(log, "Charlie").values())
         facts += [("Stopped" if halted else "Finished", clock_time(run.when(last))), ("Took", lasted((run.when(last) - start).total_seconds() / 60))]
-        rest = (run.when(last) - start).total_seconds() / 60 - work - waited  # the run waited for something else, or it stood still
-        note = f"{lasted(work)} of Claude's work and {lasted(waited)} waiting for you" + (f", and {lasted(rest)} waiting for something else or standing still." if rest >= 1 else ".")
+        room = sum(run.minutes(log, run.COMPUTER).values())
+        rest = (run.when(last) - start).total_seconds() / 60 - work - waited - room  # the run waited for the code of another one, or it stood still
+        more = [f"{lasted(room)} waiting for the computer"] * (room >= 1) + [f"{lasted(rest)} waiting for another run or standing still"] * (rest >= 1)
+        note = f"{lasted(work)} of Claude's work and {lasted(waited)} waiting for you{''.join(f', and {one}' for one in more)}."
         if known:
             before = sum(run.minutes(log[:log.index(known) + 1], "Claude").values())
             note = f"First estimate: {lasted(before + known['left'])} of work. It took {note}"
     else:
         facts.append(("Running for", f'<span class="running">{lasted((now - start).total_seconds() / 60)}</span>'))
         runs = f"{last.get('runs')} finished {'run' if last.get('runs') == 1 else 'runs'}"
-        if hit:
+        if last.get("waits"):  # for the computer or for the code of another run, and the line says since when
+            since, other = datetime.fromisoformat(last.get("since", last["at"])), last.get("other")
+            facts.append((f"Waiting for {html.escape(last['turn'] if other else run.COMPUTER)}", f"{html.escape(last['waits'])}, since {clock_time(since)}, {lasted((now - since).total_seconds() / 60)}." + (f" At its limit: {html.escape(', '.join(last['full']))}" if last.get("full") else "")))
+            note = f"{html.escape(run.goes_on(other)) if other else 'It goes on by itself when there is room.'} " + ("Claude works on something else meanwhile, and that time counts." if last["turn"] == "Claude" else "This time is not counted as work.")
+            if last.get("left") is not None and last["turn"] != "Claude":
+                facts.append(("Expected", f"about {lasted(last['left'])} of work after it goes on"))
+        elif hit:
             facts.append(("Aborted", clock_time(run.when(last))))
             note = "Every other run goes on. This run goes on when you answer."
         elif last.get("left") is None:
             note = "No estimate yet: there is no finished run with a log of its times to base it on."
-        elif last["turn"] != "Claude":  # it waits: for Charlie, for the code of another run or for the computer
+        elif last["turn"] != "Claude":  # it waits for Charlie, or it stands still
             facts.append(("Expected", f"about {lasted(last['left'])} of work after {'your answer' if last['turn'] == 'Charlie' else 'it goes on'}"))
             note = f"Based on {runs}, and on a build you call right the first time. Time waiting for you is not counted."
         else:
@@ -622,35 +630,28 @@ def tone(mark, result):
 def rails_part(run, found):
     """How close a run is to each line of the list: the hard limits, then the warnings. A line that nobody measured says so."""
     shown = ""
-    for wanted, lead in ((run.HARD, "Hard limits. They stop the run, or refuse the next one."), (run.WARNS, "Warnings. The run goes on.")):
+    for wanted, lead in ((run.HARD, "Hard limits. They stop the run, refuse the next one, or let heavy work wait."), (run.WARNS, "Warnings. The run goes on.")):
         bars = ""
         for name, (number, unit, kind) in run.rules().items():
             if kind == wanted and name in found:
                 share = min(100, int(100 * found[name] / number))
-                look = "hit" if share == 100 and wanted == run.HARD and name not in (run.OPEN, run.ASKED) else "near" if share >= 80 else "ok"
+                look = "hit" if share == 100 and wanted == run.HARD and name not in (run.OPEN, run.ASKED, *run.RESOURCES) else "near" if share >= 80 else "ok"
                 bars += f'<div class="gbar {look}" data-line="{name}" data-share="{share}"><b>{name}</b><span>{round(found[name], 1):g} <i>of {number:g} {unit}</i></span><div><u style="width:{share}%"></u></div></div>'
             elif kind == wanted:
                 bars += f'<div class="gbar"><b>{name}</b><span><i>not measured yet</i></span></div>'
         shown += f'<p class="quiet">{lead}</p><div class="gbox">{bars}</div>'
+    if run.RESOURCES[0] in found:
+        shown += f'<p class="quiet">The processor and the memory of the computer were measured at {clock_time(datetime.now().astimezone())}, for all programs together. At a limit heavy work waits.</p>'
     return f'<section>\n  <h2>The guardrails</h2>\n  {shown}\n</section>'
 
 
 def warned_part(run, log, now, found):
-    """What a run waits for, whether it stands still, and the warnings it has passed. Also a few words of it for the switch between the runs."""
-    last, lines, words = log[-1], [], ""
+    """Whether a run stands still, and the warnings it has passed. Also a few words for the switch between the runs, where a run that waits is named too."""
+    last, lines = log[-1], []
     still = last.get("turn") == run.NOBODY
-    since = lambda start: f"since {clock_time(start)}, {lasted((now - start).total_seconds() / 60)}"
-    if last.get("waits") and not still:
-        words = "waits"
-        lines.append(f"<b>It waits for {html.escape(str(last['waits']))}</b> {since(run.when(last))}. This time does not count as work.")
-        with contextlib.suppress(SystemExit):  # the other run cannot be read, so nobody knows
-            if last.get("other") and run.settled(last["other"]):
-                lines.append("<b>That code is settled: this run can go on.</b>")
-            elif last.get("other") and run.may_never_come(last["other"]):
-                lines.append(f"<b>{html.escape(run.may_never_come(last['other']))}</b>")
+    words = "stands still" if still else "waits" if last.get("waits") and last["turn"] != "Claude" else ""
     if still:
-        words = "stands still"
-        lines.append(f"<b>It stands still.</b> There was no sign of work {since(run.when(last))}. This time does not count as work.")
+        lines.append(f"<b>It stands still.</b> There was no sign of work since {clock_time(run.when(last))}, {lasted((now - run.when(last)).total_seconds() / 60)}. This time does not count as work.")
     lines += [f"<b>A warning is passed. The run goes on.</b>{html.escape(warning)}" for warning in run.passed(found)]
     return ('<section class="gbox warned">' + "".join(f"<p>{line}</p>" for line in lines) + "</section>" if lines else ""), words
 
@@ -1042,7 +1043,7 @@ def table_of(home, recount):
         return text
 
 
-def write(source, recount=lambda table, _home: table):
+def write(source, recount=lambda table, _home: table, used=None):
     """Build the one page of the repo from every run report, and remember what it showed of each run, to compare with at the next update."""
     source = Path(source).resolve()
     homes = folders(source.parent.parent)
@@ -1060,7 +1061,7 @@ def write(source, recount=lambda table, _home: table):
             now, was, log = snapshot(report), kept.get(key, {}), run.look(path, clock)
             alarm = aborted_part(run, run_of(report)[1], log[-1] if log else {}) if aborted(report) else ""
             if log and not over(report):
-                found = run.counts(path, log, clock) | {run.OPEN: open_now, run.ASKED: max(0, len(decisions(run_of(report)[1])) - 1)}
+                found = run.counts(path, log, clock) | {run.OPEN: open_now, run.ASKED: max(0, len(decisions(run_of(report)[1])) - 1)} | dict(zip(run.RESOURCES, used or ()))
                 rails, (warned, notes[key]) = rails_part(run, found), warned_part(run, log, clock, found)
                 alarm += warned
             # the same content built again keeps its marks; new content is compared with what the page showed last
@@ -1117,13 +1118,17 @@ def main(words):
     if words[0] == "message":
         return message(Path(words[1]).resolve(), script("breaks").counter())
     source = Path(words[0]).resolve()
-    recount = None
+    more = {}
     if (Path(__file__).resolve().parent / ".git").exists() and source.parent.parent in folders(Path(__file__).resolve().parent):
         try:
-            recount = script("breaks").counter()
+            more["recount"] = script("breaks").counter()
         except (Exception, SystemExit) as fault:
             print(f"The page shows an older count of the open issues: {fault}")
-    print(write(source, recount) if recount else write(source))
+        try:
+            more["used"] = script("machine").measure()
+        except OSError as fault:
+            print(f"The page does not show how much of the computer is in use: {fault}")
+    print(write(source, **more))
     report = source.read_text(encoding="utf-8", errors="replace")
     if broken(report):
         sys.exit(f"{source.name} cannot be shown: {broken(report)}. The page shows the other runs.")
@@ -1133,7 +1138,7 @@ def main(words):
     told = section(report, "What was delivered")
     if run_of(report)[3] == 7 and field(told, "Weak checks").startswith("["):
         run = script("run")
-        lines = (kind_lines(table_of(source.parent.parent, recount)) if recount else []) + [("Warnings passed", warnings_line(run, source, run.read_log(run.log_of(source))))]
+        lines = (kind_lines(table_of(source.parent.parent, more["recount"])) if "recount" in more else []) + [("Warnings passed", warnings_line(run, source, run.read_log(run.log_of(source))))]
         other = [name for name, line in lines if field(told, name) != line]
         if other:
             sys.exit(f"the message at step 7 has other counts than the page: {', '.join(other)}. Run: python page.py message {words[0]}")

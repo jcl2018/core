@@ -18,14 +18,15 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).parent
 SKIP = shutil.ignore_patterns(".git", "pages", "__pycache__")
-P, C, T, G, S, N, L = "PRINCIPLES.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py", "TESTS.md", "run.py", "GUARDRAILS.md"
-TESTS, TESTED_BY_THEM = ["test.py", "breaks.py"], ["PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "page.py", "run.py", "runs/TEMPLATE.md", "GUARDRAILS.md"]
+P, C, T, G, S, N, L, M = "PRINCIPLES.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py", "TESTS.md", "run.py", "GUARDRAILS.md", "machine.py"
+TESTS, TESTED_BY_THEM = ["test.py", "tests/machine.py", "breaks.py"], ["PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "page.py", "run.py", "machine.py", "runs/TEMPLATE.md", "GUARDRAILS.md"]
 MINE = "runs/2026-12-25-findings-become-runs.md"  # a report with the pictures of its run and the answer of the gate
 BACK = "runs/2026-12-24-flowchart-and-decision-table.md"  # a finished report of a run that went back to step 4
 R = "runs/2026-12-24-status-printout.md"  # a finished report to break
@@ -391,7 +392,7 @@ BREAKS = [
     ("g1", "a question that nothing can go on without does not abort the run", swap(N, 'abort(words[2], "A question only Charlie can answer", words[1])', "print(move(words[2], step_of(words[2])))")),
     ("g1", "an aborted run goes on without an answer", swap(N, 'if log and log[-1]["step"] == "aborted" and step != "stopped" and not more.get("go"):', "if False:")),
     ("g1", "CLAUDE.md does not name the command for a question that blocks a run", swap(C, "python run.py ask", "python run.py wait")),
-    ("g2", "a limit shows only after Charlie has answered", swap(N, '(row["turn"] == "Claude" or before in ("Claude", NOBODY))', 'row["turn"] == "Claude"')),
+    ("g2", "a limit shows only after Charlie has answered", swap(N, '(row["turn"] == "Claude" or before in ("Claude", NOBODY, COMPUTER))', 'row["turn"] == "Claude"')),
     ("g2", "nobody says that the work of an aborted run is not saved", swap(N, 'note(f"\\n- **Not saved:** {fault}")', "pass")),
     ("g1", "a run goes on although its report brings no solution", swap(N, "if not re.search(told, report", "if False and re.search(told, report")),
     ("n_broken", "a stray file in the folder of a merged run counts as an open run", swap(N, "(merged or log[-1]", "(False or log[-1]")),
@@ -434,8 +435,15 @@ BREAKS = [
     ("g1", "a warning does not say by how much it was passed", swap(N, ", {count - number:g} more", "")),
     ("g1", "a warning is given before it is passed", swap(N, "for line, count, number, unit in counted if count > number]", "for line, count, number, unit in counted]")),
     ("g1", "the rule that a warning stops nothing is removed", swap(P, "A warning that is passed stops nothing", "A warning ends the run")),
-    ("w8", "a time counts although nobody knows whether the computer was full", swap(N, "if was_full(since) is False:", "if not was_full(since):")),
-    ("w8", "a time taken on a full computer counts", swap(N, "if was_full(since) is False:", "if was_full(since) is not None:")),
+    ("w8", "a time counts although nobody knows whether the computer was full", swap(N, "if was_full(report, since, looks) is False:", "if not was_full(report, since, looks):")),
+    ("w8", "a time taken on a full computer counts", swap(N, "if was_full(report, since, looks) is False:", "if was_full(report, since, looks) is not None:")),
+    ("w8", "nobody looks at the computer before the pass", swap("breaks.py", "looks = [look" + "()]", "looks = []")),
+    ("w8", "nobody looks at the computer while the checks run", swap("breaks.py", "            looks.append(look" + "())", "            pass")),
+    ("w8", "nobody looks at the computer after the pass", swap("breaks.py", "    looks.append(findings.is" + "_full())", "    pass")),
+    ("w8", "the planted faults throw their own time away", swap("breaks.py", "    looks.append(findings.is" + "_full())", "    looks.append(True)")),
+    ("w8", "a time counts although work of the run waited for room", swap(N, 'any("full" in row and end > since', 'any(False and end > since')),
+    ("w8", "a wait that was over before the pass throws its time away", swap(N, "and end > since for", "for")),
+    ("w8", "a computer that cannot be measured counts as free", swap(N, "    return None if None in looks else False", "    return False")),
     ("w8", "the script that plants the faults keeps no numbers", swap("breaks.py", 'if branch.starts' + 'with("run/"):', "if False:")),
     ("w8", "a run looks as if it stands still while its faults are planted", swap("breaks.py", '(ROOT / "TESTED.md").' + "touch()", "pass")),
     ("w8", "the page does not show the numbers from run to run", swap(G, "rails += grown_part(run, path.parent, key)", 'rails += ""')),
@@ -460,28 +468,88 @@ BREAKS = [
     ("t7", "a report at step 7 has no line on the weak checks", both(AT_7, sub(THIS, r"^- \*\*Weak checks:\*\*[^\n]*\n", ""))),
     ("t7", "CLAUDE.md does not name the command for the message", swap(C, "python page.py message", "python page.py")),
     ("g3", "the time a run waits for other code counts as work", swap(N, 'turn="another run"', 'turn="Claude"')),
-    ("g3", "the page does not say what a run waits for", swap(G, 'if last.get("waits") and not still:', "if False:")),
-    ("g3", "the page does not say that a run can go on", swap(G, 'if last.get("other") and run.settled', "if False and run.settled")),
+    ("g3", "the page does not say what a run waits for", swap(G, "if last.get(\"waits\"):  # for the computer or", "if last.get(\"full\"):  # for the computer or")),
+    ("g3", "the page does not say that a run can go on", swap(N, "if code_settled(other) else may", "if False else may")),
     ("g3", "code that is not committed counts as settled", swap(N, ' and not git(folder, "status", "--porcelain", "--", ".", ":(exclude)runs", ":(exclude)TESTED.md")', "")),
     ("g3", "a file that the scripts write makes settled code unsettled", swap(N, ', ":(exclude)TESTED.md"', "")),
     ("g3", "the same wait logged again forgets since when", swap(N, 'if log[-1].get("waits") == words:', "if False:")),
-    ("g3", "the page does not say that the code of a stopped run may never come", swap(G, 'elif last.get("other") and run.may_never_come', "elif False and run.may_never_come")),
+    ("g3", "the page does not say that the code of a stopped run may never come", swap(N, "else may_never_come(other) or", "else")),
     ("g3", "a run starts to wait for a stopped run without a word", swap(N, "        print(lost)", "        pass")),
     ("g3", "code that is being corrected counts as settled", swap(N, 'in ("6", "7", "9", "10", "finished")', 'in ("6", "7", "8", "9", "10", "finished")')),
     ("g3", "the code of a merged run does not count as settled", swap(N, 'if git(ROOT, "cat-file", "-e", f"origin/main:runs/{name}.md", check=False) == 0:', "if False:")),
-    ("g3", "a run waits for a merge or a verdict", swap(N, "if other != Path(report).stem and settled(other):", "if False:")),
+    ("g3", "a run waits for a merge or a verdict", swap(N, "if other != Path(report).stem and code_settled(other):", "if False:")),
     ("g3", "a run that waits for Charlie is logged as waiting for other code", swap(N, 'log[-1].get("turn") in (None, "Charlie")', "False")),
     ("g3", "a run waits for a run that does not exist", swap(N, """if other == Path(report).stem or f"run/{other}" not in folders().values():""", "if False:")),
     ("g3", "the page does not say that a run stands still", swap(G, 'still = last.get("turn") == run.NOBODY', "still = None")),
     ("g3", "the switch between the runs does not name a run that stands still", swap(G, "if notes and notes.get(key)", "if False")),
     ("g3", "the log forgets that a run stood still", swap(N, "log = looked(report, log, now)  # the time", "pass  # the time")),
-    ("g3", "the time a run stands still counts as work", swap(N, '"turn": NOBODY, "waits"', '"turn": "Claude", "waits"')),
+    ("g3", "the time a run stands still counts as work", swap(N, 'timespec="seconds"), **row, "turn": NOBODY}', 'timespec="seconds"), **row, "turn": "Claude"}')),
     ("g3", "a changed file is no sign of work", swap(N, "for name in files:\n            with contextlib", "for name in []:\n            with contextlib")),
-    ("g3", "a run that waits for Charlie stands still", swap(N, 'if turn not in ("Claude", NOBODY):', "if not turn:")),
-    ("g3", "one changed file turns the time a run stood still into work", swap(N, "write_rows(report, more[len(log):])", "pass")),
+    ("g3", "a run that waits for Charlie stands still", swap(N, 'if turn not in ("Claude", NOBODY) or turn', "if not turn or turn")),
+    ("g3", "one changed file turns the time a run stood still into work", swap(N, "append(report, more[len(log):])", "pass")),
     ("g3", "the log does not say when work began again", swap(N, "if len(seen) > 1 else log", "if False else log")),
     ("g3", "the rule on what a run may wait for is removed", swap(P, "never for the merge or the verdict of another run", "or for its merge")),
+    ("g3", "a wait for other code looks unlike a wait for the computer", swap(G, 'f"Waiting for {html.escape(last[', 'f"Standing by for {html.escape(last[')),
+    ("m_told", "a full computer is shown as the end of the run", swap(G, "run.ASKED, *run.RESOURCES) else", "run.ASKED) else")),
+    ("m_limits", "Charlie's kind for the processor is changed", swap(L, "| Processor in use | 90 % | Hard limit | The", "| Processor in use | 90 % | Warning | The")),
     ("g3", "CLAUDE.md does not name the command for a run that waits", swap(C, "python run.py wait", "python run.py pause")),
+    ("m_limits", "the idle time of the processor is counted twice", swap(M, "(system + programs)", "(idle + system + programs)")),
+    ("m_limits", "the computer is measured for a tenth of a second", swap(M, "    sleep(1)\n", "    sleep(0.1)\n")),
+    ("m_limits", "the memory is a share and no percentage", swap(M, "100 * (1 - memory[2] / memory[1])", "1 - memory[2] / memory[1]")),
+    ("m_limits", "another system is measured by a guess", swap(M, '        raise OSError("machine.py cannot measure this computer: it only knows Windows")', "        return 1")),
+    ("m_limits", "the line for the memory is taken off", sub(L, r"^\| Memory in use \| 90 % \| Hard limit \| The[^\n]*\n", "")),
+    ("m_limits", "Claude raises the limit on the processor", swap(L, "| Processor in use | 90 % | Hard limit | The", "| Processor in use | 95 % | Hard limit | The")),
+    ("m_limits", "a full computer aborts the run", swap(L, "Heavy work waits, no run is aborted", "The run is aborted", every=True)),
+    ("m_waits", "work starts at the limit", swap(M, "now >= limit", "now > limit")),
+    ("m_waits", "only the processor counts", swap(M, "zip(NAMES, used, limits) if now", "zip(NAMES[:1], used, limits) if now")),
+    ("m_waits", "the limits are typed in the code", swap(M, "zip(NAMES, used, limits)", "zip(NAMES, used, (90, 90))")),
+    ("m_waits", "work waits although there is room", swap(M, "if not reached and not told", "if False")),
+    ("m_waits", "work starts at the first free second", swap(M, "CALM = 10", "CALM = 0")),
+    ("m_waits", "a full second does not start the ten seconds again", swap(M, "calm = None if reached else look if calm is None else calm", "calm = calm or (None if reached else look)")),
+    ("m_waits", "work gives up after half an hour", swap(M, "        look = clock()\n", "        look = clock()\n        if look - began > 1800:\n            raise TimeoutError\n")),
+    ("m_waits", "a run of all checks does not ask for room", swap("test.py", '        ask_for' + '_room("all checks")\n', "        pass\n")),
+    ("m_waits", "the checks on a copy wait too", swap("test.py", "    if len(sys.argv) == 1:" + "  # not", "    if True:  # not")),
+    ("m_waits", "the planted faults do not ask for room", swap("breaks.py", '    findings.room("the ' + 'planted faults")\n', "")),
+    ("m_waits", "there is no command for the browser and a new builder", swap(N, "        room(words[1], words[2])\n", "        pass\n")),
+    ("m_waits", "CLAUDE.md does not name the command for the browser", swap(C, 'python run.py room "the browser"', "python run.py")),
+    ("m_told", "the rule on room on this computer is removed", sub(P, r"^- \*\*Room on this computer\.\*\*[^\n]*\n", "")),
+    ("m_waits", "the merge waits where nobody sees it", swap("test.py", 'str(Path(root) / "test.py"), ' + 'str(root)]', 'str(Path(root) / "test.py")]')),
+    ("m_waits", "the merge does not say that it waits", swap("test.py", '    elif sys.argv[1:] == ["merge"]:' + "  # it", "    elif False:  # it")),
+    ("m_told", "waiting for the computer counts as work", swap(N, "turn=COMPUTER, **now", 'turn="Claude", **now')),
+    ("m_told", "when one of two jobs has its room, the log says that nothing waits", swap(N, "or waits(report):\n        return log", "or False:\n        return log")),
+    ("m_told", "a part that is logged during a wait ends the wait in the log", swap(N, 'if row.get("turn") == "Claude":', 'if row.get("turn") == "Claude" and not of:')),
+    ("m_told", "while a job waits, the tries and parts of Claude reach no limit", swap(N, 'if step in STEPS and row["turn"] != COMPUTER and (', 'if step in STEPS and "waits" not in row and (')),
+    ("m_told", "the work of Claude beside a job that waits does not count", swap(N, 'sum(minutes(log, "Claude", until).values())', 'sum(minutes([row if "waits" not in row else {**row, "turn": COMPUTER} for row in log], "Claude", until).values())')),
+    ("m_told", "the page says that work beside a job that waits does not count", swap(G, '"Claude works on something else meanwhile, and that time counts." if last["turn"] == "Claude"', '"" if False')),
+    ("m_told", "a wait that was killed goes on for good on the page", swap(N, "    log = settled(report, log)\n    turn", "    turn")),
+    ("m_told", "the work after a wait that was killed does not count", swap(N, "at\": max([when(log[-1]), *seen])", "at\": datetime.now().astimezone()")),
+    ("m_told", "a note whose program is gone still counts as a wait", swap(M, "msvcrt.LK_UNLCK, 1)\n        return False", "msvcrt.LK_UNLCK, 1)\n        return True")),
+    ("m_told", "a line about waiting aborts a run that is over its limit", swap(N, 'if step in STEPS and row["turn"] != COMPUTER and (', "if step in STEPS and (")),
+    ("m_told", "a report that does not exist is accepted in silence", swap(N, "    if report and not Path(report).exists():", "    if False:")),
+    ("m_told", "the log does not say why work waits", sub(N, r", full=\[name for name in RESOURCES[^\n]*others\)\], since", ", since")),
+    ("m_told", "after the waiting the work is not counted", swap(N, "                note.close()\n                line()\n", "                note.close()\n")),
+    ("m_told", "waiting is logged while it is Charlie's turn", swap(N, 'if log and log[-1].get("turn") in ("Claude", COMPUTER, NOBODY):', "if log:")),
+    ("m_told", "a computer that cannot be measured stops the work", swap(N, '        print(f"{what}: starts without a look at the computer: {fault}")', "        raise")),
+    ("m_told", "a broken log stops the work", swap(N, "except (SystemExit, OSError, ValueError) as fault:\n        print(f\"{what}: that", "except (OSError, ValueError) as fault:\n        print(f\"{what}: that")),
+    ("m_told", "a log that takes no lines lets the work start at the limit", swap(N, "except (SystemExit, OSError, ValueError) as fault:\n        print(f\"{what}: that", "except (SystemExit, ValueError) as fault:\n        print(f\"{what}: that")),
+    ("m_told", "the page does not show what waits", swap(G, 'if last.get("waits"):', "if False:")),
+    ("m_told", "a finished run hides how long it waited for the computer", swap(G, "* (room >= 1)", "* 0")),
+    ("m_told", "the page has no bars for the computer", swap(G, "zip(run.RESOURCES, used or ())", "zip(run.RESOURCES, ())")),
+    ("m_told", "the page is built without a look at the computer", swap(G, 'more["used"] = ', "_unused = ")),
+    ("m_side", "the faults are tried one after the other", swap(M, "len(going) >= workers or not another()", "True")),
+    ("m_side", "another fault starts without a look at the computer", swap(M, "or not another()", "")),
+    ("m_side", "faults queue up without a new look", swap(M, "len(going) >= workers or ", "")),
+    ("m_side", "nothing is tried while there is no room", swap(M, "while going and (", "while (")),
+    ("m_side", "a computer that cannot be measured counts as free", swap(M, "            return False", "            return True")),
+    ("m_side", "the answers stand in another order", swap(M, "    return [one.result() for one in started]", "    return [one.result() for one in started[::-1]]")),
+    ("m_side", "a failed try goes on", swap(M, "                for one in done:\n                    one.result()\n", "")),
+    ("m_side", "the faults have the same priority as Charlie's programs", swap(M, "THIS, LOWER)", "THIS, 0x20)")),
+    ("m_side", "the lower priority stays afterwards", swap(M, "THIS, before)", "THIS, LOWER)")),
+    ("m_side", "a fault that no longer fits stops the others", swap("breaks.py", "            return " + "stale\n", "            raise\n")),
+    ("m_side", "a fault for a check that is gone is found out too late", swap("breaks.py", "        if name not " + "in names:", "        if False:")),
+    ("m_side", "planted faults go on starting while other heavy work waits", swap("breaks.py", "not findings" + ".waits() and ", "")),
+    ("m_side", "the look at the computer is not passed on", swap("breaks.py", "side_by_side(faults, attempt, " + "room)", "side_by_side(faults, attempt, lambda: True)")),
+    ("m_side", "the planted faults look at the processor only", swap("breaks.py", "machine.full(machine" + ".measure(), allowed)", "machine.full(machine.measure()[:1], allowed)")),
 ]
 
 
@@ -499,6 +567,43 @@ def run(root):
         elif line.strip() and not line.startswith(" ") and "promises pass" not in line:
             group = line.strip()
     return results
+
+
+EVERY = 5  # seconds between two looks at the computer while the checks run once
+
+
+def watched(work, look):
+    """What the work gives, the seconds it took, and whether the computer was full at each look: before it and while it ran."""
+    def timed():
+        began = time.monotonic()
+        return work(), time.monotonic() - began
+    looks = [look()]
+    with ThreadPoolExecutor(1) as pool:
+        job = pool.submit(timed)
+        while not wait([job], timeout=EVERY).done:
+            looks.append(look())
+    return *job.result(), looks
+
+
+def attempt(fault):
+    """Plant one fault in a fresh copy and run the test command on it. A fault that no longer fits is an answer too."""
+    (ROOT / "TESTED.md").touch()  # a sign of work: without one the run would count as standing still
+    with tempfile.TemporaryDirectory() as folder:
+        copy = Path(folder) / "copy"
+        shutil.copytree(ROOT, copy, ignore=SKIP)
+        try:
+            fault[2](copy)
+        except LookupError as stale:
+            return stale
+        return run(copy)
+
+
+def try_all(faults, names, machine, room):
+    """The answers for all faults in their order, tried side by side while there is room."""
+    for name, _what, _edit in faults:
+        if name not in names:
+            sys.exit(f"a break is aimed at a check that no longer exists: {name}. Aim it at the check that took over.")
+    return machine.side_by_side(faults, attempt, room)
 
 
 def cuts(caught):
@@ -690,22 +795,18 @@ def main():
 
     failed_by = {name: set() for name in key}   # check -> the breaks that made it fail
     hit, missed = {name: [] for name in key}, {name: [] for name in key}
-    since, began = datetime.now().astimezone(), time.monotonic()
-    sound = run(ROOT)  # a check that fails before any break is made cannot be credited with catching one
-    seconds, began = time.monotonic() - began, time.monotonic()
-    for index, (name, what, edit) in enumerate(BREAKS):
-        (ROOT / "TESTED.md").touch()  # a sign of work: without one the run would count as standing still
-        if name not in key:
-            sys.exit(f"a break is aimed at a check that no longer exists: {name}. Aim it at the check that took over.")
-        with tempfile.TemporaryDirectory() as folder:
-            copy = Path(folder) / "copy"
-            shutil.copytree(ROOT, copy, ignore=SKIP)
-            try:
-                edit(copy)
-            except LookupError as stale:
-                missed[name].append(f"{what} ({stale})")
-                continue
-            results = run(copy)
+    findings.room("the planted faults")
+    machine, allowed = findings.computer(), findings.allowed()
+    since = datetime.now().astimezone()
+    sound, seconds, looks = watched(lambda: run(ROOT), findings.is_full)  # a check that fails before any break is made cannot be credited with catching one
+    began = time.monotonic()
+    answers = try_all(BREAKS, key, machine, lambda: not findings.waits() and not machine.full(machine.measure(), allowed))
+    minutes = (time.monotonic() - began) / 60
+    looks.append(findings.is_full())  # not while the faults are tried: they fill the computer themselves
+    for index, ((name, what, _edit), results) in enumerate(zip(BREAKS, answers)):
+        if isinstance(results, LookupError):
+            missed[name].append(f"{what} ({results})")
+            continue
         for other, where in key.items():
             if sound.get(where) and results.get(where) is False:
                 failed_by[other].add(index)
@@ -713,7 +814,7 @@ def main():
 
     branch = git("rev-parse", "--abbrev-ref", "HEAD")[1]
     if branch.startswith("run/"):
-        findings.keep_numbers(ROOT / "runs" / f"{branch.removeprefix('run/')}.md", len(promises), len(BREAKS), seconds, (time.monotonic() - began) / 60, since)
+        findings.keep_numbers(ROOT / "runs" / f"{branch.removeprefix('run/')}.md", len(promises), len(BREAKS), seconds, minutes, since, looks)
     none, covered = cuts(failed_by)
     told = {name: promise for _title, _number, promise, name in promises}
     proposals = [f'Catches no break: the check for "{told[name]}"' for name in none]
