@@ -35,3 +35,5 @@
 {"at": "2026-12-26T09:40:11-08:00", "step": "9", "left": 22, "runs": 5, "turn": "Claude"}
 {"at": "2026-12-26T09:40:28-08:00", "step": "10", "turn": "Claude", "left": 21, "runs": 5}
 {"at": "2026-12-26T09:40:38-08:00", "step": "10", "turn": "the computer", "waits": "all checks", "full": ["Processor in use"], "since": "2026-12-26T09:40:37-08:00", "left": 21, "runs": 5}
+{"at": "2026-12-26T09:47:36-08:00", "step": "10", "left": 21, "runs": 5, "turn": "Claude"}
+{"at": "2026-12-26T09:50:08-08:00", "step": "10", "turn": "the computer", "waits": "the planted faults", "full": ["Processor in use"], "since": "2026-12-26T09:50:07-08:00", "left": 18, "runs": 5}

@@ -49,8 +49,9 @@ The last two lines are about the computer and not about one run. Heavy work asks
 | 2026-12-25 | Time for all planted faults | 30 minutes | Warning | "Yes, let's do that." |
 | 2026-12-25 | Work time in one run | 3 hours | Warning | "Like this building run limit, building time limit, idle hour. Should be a warning." and, with the promises of this run, "yes, approve the six promises and 30 minutes" |
 | 2026-12-25 | Standing still | 30 minutes | Warning | "Like this building run limit, building time limit, idle hour. Should be a warning." and, for the number, "yes, approve the six promises and 30 minutes" |
-| 2026-12-25 | Private things going to GitHub | 0 things | Hard limit | "For 4, I'm thinking it's more like a guardrail". For the kind, at step 7: "Yes" |
+| 2026-12-25 | Private things going to GitHub | 0 things | Hard limit | "For 4, I'm thinking it's more like a guardrail". The kind was chosen by Claude |
 | 2026-12-25 | Processor in use | 90 % | Hard limit | "90% and90%", and "Yes" to waiting. The kind was chosen by Claude |
 | 2026-12-25 | Memory in use | 90 % | Hard limit | "90% and90%", and "Yes" to waiting. The kind was chosen by Claude |
 | 2026-12-26 | Processor in use | 90 % | Hard limit | "right, yes to all", to keeping the kind |
 | 2026-12-26 | Memory in use | 90 % | Hard limit | "right, yes to all", to keeping the kind |
+| 2026-12-26 | Private things going to GitHub | 0 things | Hard limit | "Yes", to keeping the kind |
