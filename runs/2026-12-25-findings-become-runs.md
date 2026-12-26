@@ -3,8 +3,8 @@
 ## Summary
 
 - **Goal:** "This is a bug. Make sure that whenever you find something that needs to be, like I cannot stop on this part, plan it as another run."
-- **Result:** Charlie called the build right with "Yes". 50 of 50 promises pass and 310 of 311 planted faults are caught. While shipping, Claude found three faults in how a run is aborted, and Charlie found that the picture of the loop leaves out the way of a finding. They are planned for other runs. Claude ships it with `/gstack-ship`.
-- **Files and lines:** 13 files, about 2090 lines added and 730 removed since the branch left main, 132 of them the deleted `GAPS.md`; each file is listed at step 5.
+- **Result:** Charlie called the build right with "Yes". 50 of 50 promises pass and 310 of 311 planted faults are caught. While shipping, Claude found three faults in how a run is aborted, and Charlie found two: a run can stand still unnoticed, and the picture of the loop leaves out the way of a finding. They are planned for other runs. Claude ships it with `/gstack-ship`.
+- **Files and lines:** 13 files, about 2090 lines added and 730 removed since the branch left main, 130 of them the deleted `GAPS.md`; the files are listed at step 5.
 - **Needs Charlie:** Nothing. Unchecked: whether Claude sorts a finding rightly, whether the solution after an abort is a good one, and whether a picture tells the truth about its promise; these rest on Claude.
 - **Now at:** Step 10. Ship
 - **Aborted before:** 3 hours of work. Why: A command of the checker opened a permission dialog and stood still for 114 minutes, until Charlie clicked. The log counted that as work. The real work was about 1 hour and 40 minutes, so this was a false alarm. Solution: Let the run go on. Claude fixes the faults that the checker found in the promises, each with a check that fails first, and uses no commands that open the dialog. Charlie: "do it"
