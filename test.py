@@ -1782,6 +1782,17 @@ def n_log(text):
     return None
 
 
+def other_repos():
+    """The checks on other repos, from tests/adopt.py next to this file."""
+    spec = importlib.util.spec_from_file_location("adopt_checks", Path(__file__).with_name("tests") / "adopt.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.ROOT = ROOT
+    return module.begin, module.a_adopt, module.a_drive, module.a_page, module.a_own, module.a_version, module.a_tools
+
+
+begin_others, a_adopt, a_drive, a_page, a_own, a_version, a_tools = other_repos()
+
 GROUPS = [
     ("The principles file", [
         ("One file holds principle 1 and nothing else.", p1),
@@ -1842,10 +1853,19 @@ GROUPS = [
         ("The page opens each run with its status: when it started, how long it has been running, a progress bar over the ten steps that also moves inside a step, and when it is expected to be done. The estimate says what it is based on, leaves out the time spent waiting for Charlie, and says so when it has passed or when there is nothing to base it on.", n_status),
         ("Every run keeps a log of its times, written by a script from the computer's clock: when each step and each part of a step began and ended, whose turn it was, and every estimate. When the run is finished, the page shows the first estimate next to the time it took.", n_log),
     ]),
+    ("Other repos", [
+        ("A repo on this computer adopts core with one sentence of Charlie's in this session, on a branch of its own, and its first run can open right after his yes. Adopting never removes a line that was there, and doing it twice changes nothing.", a_adopt),
+        ("One session drives the runs of every repo with the one loop that lives in core: the ten steps, Charlie's two stops, the guardrails, the findings and the planted faults are the same everywhere. The guardrails are one list, and the limit on open runs counts all repos together.", a_drive),
+        ("There is one page for all repos. It keeps its link whichever repo Claude works in, it shows the open and the past runs of every repo that adopted core, and each run carries the name of its repo.", a_page),
+        ("A repo that adopted core holds only what is its own: a few lines in `CLAUDE.md`, its promises and tests, its run reports and the product. The rules, the scripts, the report form and the guardrails live in core and are never copied. The page is built and not committed, findings are issues on the GitHub page of the repo they are about, and a key or Charlie's own e-mail address in a commit is refused.", a_own),
+        ("Every other repo works with the last shipped version of core, never with one that is being built. All of them move to a new version together, as soon as nothing is being built in another repo, and nothing in those repos has to be changed for it. A run that only waits for Charlie's yes does not hold a new version back. The page shows the version that all repos use, and a newer one that waits with the run it waits for. Each shipped change to the loop gets a version number, a tag and a short note, and each run report names the version of core and of gstack it was done with.", a_version),
+        ("Core has one list of the tools it needs, with the oldest version that works and the version it was tested with: gstack, Claude Code, Python and GitHub's command line tool. A missing or too old tool is named with the command that fixes it, before a run opens or a file is written. A newer tool than the tested one does not stop a run, and the page says so.", a_tools),
+    ]),
 ]
 
 
 def main():
+    begin_others()
     text = read("PRINCIPLES.md")
     total = failed = 0
     for title, checks in GROUPS:
@@ -1905,8 +1925,11 @@ def merge():
     reason = blocked(ROOT)
     if reason:
         sys.exit(f"refused: {reason}")
+    version = load_script("run.py").adoption().due(git)  # a changed loop needs a new version number
     merged = git("commit-tree", f"{head}^{{tree}}", "-p", base, "-p", head, "-m", f"Merge {branch} into main")
-    git("push", "origin", f"{merged}:refs/heads/main")
+    git("push", "--atomic", "origin", f"{merged}:refs/heads/main", *([f"{merged}:refs/tags/{version}"] if version else []))
+    if version:
+        git("tag", version, merged)
     if git("merge-base", "--is-ancestor", "main", merged, check=False) == 0:  # the local main holds nothing that the merge lacks
         git("branch", "-f", "main", merged, check=False)  # git refuses this when another folder has main open; that folder then stays as it is
     print(f"merged {head[:7]} into main as {merged[:7]}; every check passed on it")

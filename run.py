@@ -10,6 +10,8 @@ Every time comes from the computer's clock. The log lies next to the report, as
 runs/REPORT.times.jsonl, one line for each move. The estimate of the work that is
 left comes from the logs of finished runs, and it leaves out waiting for Charlie.
 """
+import functools
+import importlib.util
 import itertools
 import json
 import re
@@ -25,6 +27,15 @@ STEPS = {"1": "Goal", "2": "Promises", "3": "Yes", "4": "Tests fail first", "5":
 CHARLIES = ("3", "7")  # the steps at which a run waits for his answer
 STRAIGHT = [step for step in STEPS if step != "8"]  # the way of a run that he calls right the first time
 OVER = ("finished", "stopped")
+
+
+@functools.cache
+def adoption():
+    """The script that knows the versions of core and of the tools."""
+    spec = importlib.util.spec_from_file_location("adopt", Path(__file__).parent / "loop" / "scripts" / "adopt.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 # ---- the log ---------------------------------------------------------------
@@ -129,7 +140,8 @@ def move(report, step, done=None, of=None, what=None, wait=False):
     with path.open("a", encoding="utf-8", newline="\n") as out:
         out.write(json.dumps(row, ensure_ascii=False) + "\n")
     text = report.read_text(encoding="utf-8")
-    report.write_text(re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** {place(log + [row])}", text, count=1), encoding="utf-8", newline="\n")
+    text = re.sub(r"(?m)^- \*\*Made with:\*\* .*\n", "", text)
+    report.write_text(re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** {place(log + [row])}\n- **Made with:** {adoption().made_with()}", text, count=1), encoding="utf-8", newline="\n")
     return row
 
 
@@ -166,6 +178,7 @@ def halted(folder, branch):
 
 def open_run(short, name):
     """Start a run from the newest main: a branch and a folder of its own, its report and its log."""
+    adoption().need_tools()
     git(ROOT, "fetch", "-q", "origin", "main")
     known = folders()
     first = next(iter(known))
@@ -215,4 +228,6 @@ def main(words):
 
 
 if __name__ == "__main__":
+    adoption().settle()  # a new version of core reaches the other repos as soon as nothing is being built in them
     main(sys.argv[1:])
+    adoption().settle()

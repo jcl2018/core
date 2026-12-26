@@ -1,0 +1,12 @@
+{"at": "2026-12-25T12:55:27-08:00", "step": "1", "turn": "Claude", "left": 82, "runs": 2}
+{"at": "2026-12-25T12:59:58-08:00", "step": "2", "turn": "Claude", "left": 81, "runs": 2}
+{"at": "2026-12-25T12:59:58-08:00", "step": "3", "turn": "Charlie", "left": 79, "runs": 2}
+{"at": "2026-12-25T13:04:37-08:00", "step": "2", "turn": "Claude", "left": 81, "runs": 2}
+{"at": "2026-12-25T13:04:38-08:00", "step": "3", "turn": "Charlie", "left": 79, "runs": 2}
+{"at": "2026-12-25T13:07:42-08:00", "step": "2", "turn": "Claude", "left": 81, "runs": 2}
+{"at": "2026-12-25T13:07:43-08:00", "step": "3", "turn": "Charlie", "left": 79, "runs": 2}
+{"at": "2026-12-25T16:36:57-08:00", "step": "4", "turn": "Claude", "left": 79, "runs": 2}
+{"at": "2026-12-25T16:43:47-08:00", "step": "5", "turn": "Claude", "left": 75, "runs": 2}
+{"at": "2026-12-25T16:43:48-08:00", "step": "5", "turn": "Claude", "done": 1, "of": 4, "what": "the failing checks", "left": 71, "runs": 2}
+{"at": "2026-12-25T16:57:14-08:00", "step": "5", "turn": "Claude", "done": 2, "of": 4, "what": "adopting a repo, the tools, the versions and the check for private words", "left": 71, "runs": 2}
+{"at": "2026-12-25T17:07:47-08:00", "step": "5", "turn": "Claude", "done": 3, "of": 4, "what": "part A tried with planted faults", "left": 65, "runs": 2}

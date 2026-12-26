@@ -20,8 +20,9 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).parent
 SKIP = shutil.ignore_patterns(".git", "pages", "__pycache__")
-P, C, T, G, S, N = "PRINCIPLES.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py", "TESTS.md", "run.py"
-TESTS, TESTED_BY_THEM = ["test.py", "breaks.py"], ["PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "page.py", "run.py", "runs/TEMPLATE.md"]
+P, C, T, G, S, N, A = "PRINCIPLES.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py", "TESTS.md", "run.py", "loop/scripts/adopt.py"
+MORE = "tests/adopt.py"  # the checks that are not in test.py
+TESTS, TESTED_BY_THEM = ["test.py", "breaks.py", MORE], ["PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "page.py", "run.py", "runs/TEMPLATE.md", A, "loop/tools.md"]
 BACK = "runs/2026-12-24-flowchart-and-decision-table.md"  # a finished report of a run that went back to step 4
 R = "runs/2026-12-24-status-printout.md"  # a finished report to break
 NEW = "runs/2026-12-25-one-live-page-and-automatic-shipping.md"  # a finished report that says what was delivered
@@ -327,6 +328,40 @@ BREAKS = [
     ("n_log", "a run without a log can be moved on", swap(N, 'if not log and step != "1":', "if False:")),
     ("n_status", "the view of a run shows the times of another run", swap(G, "run.read_log(run.log_of(path))", "run.read_log(run.log_of(source))")),
     ("n_apart", "a new run starts from an old commit", swap(N, 'f"run/{title}", str(folder), "origin/main")', 'f"run/{title}", str(folder), "main")')),
+    ("a_adopt", "adopting a repo loses what its CLAUDE.md held", swap(A, "new = old + (", "new = (")),
+    ("a_adopt", "adopting a second time adds the lines again", swap(A, "done = [start for start in text if MARK.encode() in text[start]]", "done = []")),
+    ("a_adopt", "the lines are written on main", swap(A, 'BRANCH = "<!-- core: the loop of this repo -->", "adopt-core"', 'BRANCH = "<!-- core: the loop of this repo -->", "main"')),
+    ("a_adopt", "a branch of somebody else is used", swap(A, "if not done and branch:", "if False:")),
+    ("a_adopt", "a CLAUDE.md that is in no commit yet is passed over", swap(A, 'if not row and (repo / "CLAUDE.md").exists():', "if False:")),
+    ("a_adopt", "core can adopt itself", swap(A, 'sys.exit("refused: this is core itself")', "pass")),
+    ("a_adopt", "CLAUDE.md no longer names the command that adopts a repo", swap(C, "python loop/scripts/adopt.py repo", "the script")),
+    ("a_own", "the check no longer looks for keys", swap(A, "if any(re.search(key, text, re.M) for key in KEYS):", "if False:")),
+    ("a_own", "a password in a settings file is no longer seen", swap(A, "^[A-Z0-9_]*(?:KEY", "^nothing(?:KEY")),
+    ("a_own", "only what is staged is looked at", sub(A, r"^    looked \+= [^\n]*\n", "")),
+    ("a_own", "the owner's own address may stand in a file", swap(A, "if any(address in text.lower() for address in mine):", "if False:")),
+    ("a_own", "the owner's own address may be the author of a commit", swap(A, "if any(address in people.lower() for address in mine):", "if False:")),
+    ("a_own", "a repo adopts core with a commit under the owner's own address", swap(A, 'if any(address in f"{author} {committer}".lower() for address in own_addresses(repo)):', "if False:")),
+    ("a_own", "only an exact copy of the loop is seen", swap(A, "len(words & kept) * 2 > len(words)", "len(words & kept) == len(words)")),
+    ("a_own", "a run report counts as a copy of its form", swap(A, "not is_core and not report and", "not is_core and")),
+    ("a_version", "a changed loop ships without a new number", swap(A, "if not note or numbers(number) <= numbers(last):", "if False:")),
+    ("a_version", "a new version ships without a note", swap(A, "if not note or numbers", "if numbers")),
+    ("a_version", "the merge no longer asks for a version", swap("test.py", 'version = load_script("run.py").adoption().due(git)', 'version = ""')),
+    ("a_version", "the tag stays on this computer", swap("test.py", 'f"{merged}:refs/tags/{version}"', 'f"{merged}:refs/heads/main"')),
+    ("a_version", "a tag on a branch that is not merged counts as shipped", swap(A, '"tag", "--merged", "origin/main"', '"tag"')),
+    ("a_version", "a new version does not wait for a build in another repo", swap(A, "new != now and not building()", "new != now")),
+    ("a_version", "a run that waits for Charlie's yes holds a new version back", swap(A, 'if step in ("4",', 'if step in ("3", "4",')),
+    ("a_version", "a command of the loop no longer brings the other repos along", swap(N, "    adoption().settle()", "    pass", every=True)),
+    ("a_version", "the other repos use the folder core is built in", swap(A, 'return first.with_name(f"{first.name}-shipped")', "return first")),
+    ("a_version", "the page does not show the version that waits", swap(G, "versions = adoption().notes() if", "versions = [] if")),
+    ("a_version", "a run report no longer gets the versions it is done with", swap(N, "\\n- **Made with:** {adoption().made_with()}", "")),
+    ("a_tools", "a tool that is too old goes on", swap(A, 'if not version or numbers(version) < numbers(tool["Oldest that works"])', "if not version")),
+    ("a_tools", "a missing tool goes on", swap(A, "if not version or numbers(version) <", "if version and numbers(version) <")),
+    ("a_tools", "a run opens without a look at the tools", swap(N, "    adoption().need_tools()\n", "")),
+    ("a_tools", "a repo adopts core without a look at the tools", swap(A, "    need_tools()\n    path = ", "    path = ")),
+    ("a_tools", "the command that fixes a tool is not named", swap(A, ". This fixes it: {tool['When too old' if version else 'When missing']}", "")),
+    ("a_tools", "a newer tool stops the work", swap(A, 'if not version or numbers(version) < numbers(tool["Oldest that works"])', 'if numbers(version or "0") != numbers(tool["Tested with"])')),
+    ("a_tools", "the page does not say that a tool is newer than the tested one", swap(A, 'if version and numbers(version) > numbers(tool["Tested with"])]', "if False]")),
+    ("a_tools", "the list of tools loses a tool", sub("loop/tools.md", r"^\| Python [^\n]*\n", "")),
 ]
 
 
@@ -557,7 +592,7 @@ def main():
         older.append("Unknown: git holds no last finished run to compare the checks with")
     else:
         new_tests = (ROOT / "test.py").read_text(encoding="utf-8")
-        altered, _removed = changed(old_tests, new_tests)
+        altered, _removed = changed(old_tests + (at_last_run(MORE) or ""), new_tests + (ROOT / MORE).read_text(encoding="utf-8"))
         shared, gone = others(old_tests, new_tests)
         was = {name: text for text, name in promises_in(old_tests)}
         caught_before = {}

@@ -675,6 +675,7 @@ li.new, tr.new td { background: var(--here-wash); } li.new { border-radius: 3px;
   .box { flex: none; }
   .box + .box::before { content: "↓"; left: 50%; top: -27px; }
 }
+.versions { max-width: 1040px; margin: 0 auto; padding: 12px 20px 0; color: var(--quiet); }
 nav { max-width: 1040px; margin: 0 auto; padding: 16px 20px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
 nav button { font: 600 14px/1.3 var(--body); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; min-height: 44px; text-align: left; cursor: pointer; }
 nav button small { display: block; font: 500 11px var(--display); color: var(--quiet); }
@@ -814,6 +815,10 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);"""
 SHELL = SHELL.replace("@@SCRIPT@@", SCRIPT)
 
 
+def adoption():
+    return script("run").adoption()
+
+
 def folders(root):
     """The folders of the repo, each with the branch it is on, the first folder first. Outside a git repo it is the one folder."""
     if not (root / ".git").exists():
@@ -865,7 +870,9 @@ def write(source):
         return (0 if waits(report) else 2 if over(report) else 1, key != source.stem)
     views = sorted(sorted(views, key=lambda one: one[0], reverse=True), key=place)
     target = folder / "live.html"
-    target.write_text(page(views, views[0][0]), encoding="utf-8", newline="\n")
+    versions = adoption().notes() if (source.parent.parent / ".git").exists() else []
+    top = "".join(f'<p class="versions">{html.escape(line)}</p>\n' for line in versions)
+    target.write_text(page(views, views[0][0]).replace("<body>\n", f"<body>\n{top}", 1), encoding="utf-8", newline="\n")
     memory.write_text(json.dumps({"runs": remembered}), encoding="utf-8")
     return target
 
