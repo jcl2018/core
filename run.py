@@ -245,6 +245,8 @@ def move(report, step, done=None, of=None, what=None, **more):
     report.write_text(re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** {place(log + [row])}", text, count=1), encoding="utf-8", newline="\n")
     if reached:
         abort(report, *reached)
+    elif row.get("turn") != COMPUTER:  # a wait for room, such as that of the checks, is no step
+        tell(report)
     return row
 
 
@@ -269,11 +271,24 @@ def allowed():
     return [numbers[name] for name in RESOURCES]
 
 
-def computer():
-    spec = importlib.util.spec_from_file_location("machine", Path(__file__).with_name("machine.py"))
+def load(name):
+    """A script that lies next to this one."""
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def computer():
+    return load("machine")
+
+
+def tell(report):
+    """Bring the two files for Claude Duet up to date, and say in words what is wrong with them. It never stops a step."""
+    try:
+        return load("duet").tell(report)
+    except (Exception, SystemExit) as fault:
+        return f"The files for Claude Duet are old: the script that writes them failed ({type(fault).__name__})."
 
 
 def shared():
@@ -446,6 +461,7 @@ def abort(report, line, count):
     report = Path(report)
     move(report, "aborted", limit=line, count=count)
     note = lambda words: report.write_text(re.sub(r"(?m)^- \*\*Now at:\*\* .*$", lambda found: found.group(0) + words, report.read_text(encoding="utf-8"), count=1), encoding="utf-8", newline="\n")
+    report.write_text(re.sub(r"(?m)^- \*\*Needs Charlie:\*\* .*$", "- **Needs Charlie:** An answer: see why the run was aborted.", report.read_text(encoding="utf-8"), count=1), encoding="utf-8", newline="\n")
     note(f"\n- **Why it was aborted:** <why, after {count}, the work is not done>\n- **Solution:** <the one solution that Claude recommends>")
     home = report.resolve().parent.parent
     print(f"aborted: {count}. Write why and one solution in the summary of {report.name}. Every other run goes on.")

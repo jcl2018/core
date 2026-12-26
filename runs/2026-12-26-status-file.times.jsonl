@@ -2,3 +2,6 @@
 {"at": "2026-12-26T10:28:46-08:00", "step": "2", "turn": "Claude", "left": 158, "runs": 5}
 {"at": "2026-12-26T10:28:47-08:00", "step": "3", "turn": "Charlie", "left": 158, "runs": 5}
 {"at": "2026-12-26T10:28:47-08:00", "step": "4", "turn": "Claude", "left": 158, "runs": 5}
+{"at": "2026-12-26T10:35:22-08:00", "step": "4", "turn": "Claude", "done": 1, "of": 1, "what": "two checks, both fail first", "left": 153, "runs": 5}
+{"at": "2026-12-26T10:35:22-08:00", "step": "5", "turn": "Claude", "left": 153, "runs": 5}
+{"at": "2026-12-26T10:36:06-08:00", "step": "5", "turn": "Claude", "done": 1, "of": 3, "what": "the script and its two calls", "left": 145, "runs": 5}

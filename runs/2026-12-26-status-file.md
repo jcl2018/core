@@ -6,7 +6,7 @@
 - **Result:** Charlie approved the two promises. The build has started.
 - **Files and lines:** None yet.
 - **Needs Charlie:** Nothing until step 7.
-- **Now at:** Step 4. Tests fail first
+- **Now at:** Step 5. Build
 - **Ways back taken:** None
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Not read yet

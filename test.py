@@ -3012,7 +3012,7 @@ def context_told(home, script):
     page.write(mine)
     context = see("context.md")
     for words in ("goal-one", "result-one", "Now at step 5 of 10", "red-promise-one-as-approved", "red-when-one", "red-must-one", "never-one", "old-one", "picture-one", "box-one (note-one) leads to box-two (note-two): word-one", "red-built-one", "hole-one",
-                  "for-one", "against-one", "what-one", "advice-one", "why-one", '"reply-one"', "yes-one", "Weak checks: [7 open](https://github.com/a/b/issues)", "Work time in one run: 4 of 3 hours", "red-fact-4-a", "7. Real run", "odd"):
+                  "for-one", "against-one", "what-one", "advice-one", "why-one", '"reply-one"', "yes-one", "- Weak checks: [7 open](https://github.com/a/b/issues)", "Work time in one run: 4 of 3 hours", "red-fact-4-a", "7. Real run", "odd"):
         if words not in context:
             return f"the context does not hold: {words}"
     for name, words in (("Two", "paused"), ("Green", "finished")):
@@ -3020,7 +3020,7 @@ def context_told(home, script):
             return f"a run that is {words} does not have one line in the context"
     if "red-case-one" in context or [words for words in private if words in context]:
         return "the context holds test cases, or something that belongs to this computer only"
-    head = context.split("\n## ")[0]
+    head = context.split("\n## Run: ")[0]
     for words in ("ten steps", "only in the chat with Claude Code", "never answer for Charlie", "only when message.md is there"):
         if words not in head:
             return f"the context does not tell Claude Duet: {words}"
