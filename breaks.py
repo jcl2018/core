@@ -3,8 +3,9 @@
     python breaks.py
     python breaks.py PATH      the planted faults of another repo, from its tests/faults.json
 
-Copies the repo, makes one break, runs `python test.py` on the copy and records
-whether the check of the promise the break is aimed at failed. Then writes
+Runs every check once on the repo as it is. Then it copies the repo, makes one
+break, runs only the check of the promise the break is aimed at on the copy and
+records whether that check failed. Then writes
 TESTED.md: every promise with its check, the last result on the real files, the
 breaks caught and missed, and the open gaps, which are the open issues of the
 repo on GitHub. It also keeps the numbers of the tests of this run, next to its
@@ -112,7 +113,8 @@ MARK = sub(S, MARKS_HERE, r"\1- The file says who owns the promises, the tests a
 
 # ---- the breaks: the check each is aimed at, what is broken, and the edit ---
 
-AT_7 = sub(THIS, r"^- \*\*Now at:\*\* [^\n]*", "- **Now at:** Step 7. Real run (made up)")  # the words at its end are there so that this always changes something
+AT_7 = both(sub(THIS, r"^- \*\*Now at:\*\* [^\n]*", "- **Now at:** Step 7. Real run (made up)"),  # the words at its end are there so that this always changes something
+            sub(THIS.replace(".md", ".numbers.json"), '"at": "[^"]*"', '"at": "9999-12-31T00:00:00+00:00"'))  # and the folder belongs to that run
 
 BREAKS = [
     ("p1", "the top heading no longer names the first principle", swap(P, "# The first principle: the loop", "# The loop")),
@@ -212,7 +214,7 @@ BREAKS = [
     ("w5", "the three numbers are removed from the rules", swap(S, "three numbers", "some numbers")),
     ("w6", "the proof that as many breaks are caught after a cut is removed", swap(S, "as many breaks are caught as before", "the tests still pass")),
     ("w6", "the template's clean-up has no place for the breaks caught", swap(T, "- **Breaks caught:**", "- **Tests:**")),
-    ("w6", "the script no longer finds a check that catches no break", swap("breaks.py", "if not " + "hits)", "if False)")),
+    ("w6", "the script no longer finds a check that catches no break", swap("breaks.py", "if not hit" + ".get(name)]", "if False]")),
     ("t1", "a line that is no promise is marked as must never break", sub(S, MARKS_HERE, r"\1- The newsletter is never late.\n")),
     ("t1", "CLAUDE.md no longer tells a session to read the tests principle", swap(C, "TESTS.md", "the tests file", every=True)),
     ("t1", "the tests principle is deleted", drop(S)),
@@ -245,7 +247,7 @@ BREAKS = [
     ("t7", "the page drops a fault it cannot read without a word", swap(G, "if len(faults) != " + "len(listed):", "if False:")),
     ("t7", "the rule that weak checks are never listed row by row is removed", swap(S, "never listed row by row", "seldom listed")),
     ("t7", "the standing line is no longer named in the status printout", swap(P, '"Rests on Claude"', '"Other"', every=True)),
-    ("t7", "the rules give every cut of a check a row of its own again", swap(P, "The cuts and merges of checks share one row. ", "")),
+    ("t7", "the rules give every cut of a check a row of its own again", swap(P, "The promises on the short list share one row. ", "")),
     ("t7", "the table no longer lists the faults that are not fixed", swap("TESTED.md", "## Faults that are not fixed", "## Faults")),
     ("t7", "the page no longer shows a planned fault in full", swap(G, "if " + 'planned else "") + folded', 'if False else "") + folded')),
     ("t7", "the page shows an accepted fault open instead of folded", swap(G, '<details class="' + 'accepted">', '<div class="accepted">')),
@@ -463,7 +465,7 @@ BREAKS = [
     ("a_drive", "a run in another repo is merged without its tests", swap("test.py", "if done.returncode == 0:", "if other or done.returncode == 0:")),
     ("a_private", "a run is merged with a key in it", swap("test.py", 'return "\\n".join(found) or None', "return None")),
     ("a_private", "an abort commits a key", swap(N, '"; ".join(adoption().problems(home))', '""')),
-    ("a_drive", "a missed fault of another repo is not named", sub("breaks.py", r"^        if fault and passed:$", "        if False:")),
+    ("a_drive", "a missed fault of another repo is not named", swap("breaks.py", '        sys.exit("missed: ' + '" +', '        print("missed: " +')),
     ("a_page", "the page leaves out the other repos", swap(G, "    core = folders(helper.CORE)\n    others = [] if", "    core = folders(helper.CORE)\n    others = [] if True or")),
     ("a_page", "a run on the page has no name of its repo", swap(G, "{esc(repo_of(key, core))}", "")),
     ("a_page", "the view of a run does not name its repo", swap(G, "<h2>Run in {", "<h2>Run {")),
@@ -481,7 +483,7 @@ BREAKS = [
     ("a_version", "the version a run was built with is written over", swap(N, 'if made and any(old["step"]', 'if False and any(old["step"]')),
     ("a_adopt", "a folder called pages is left out when a repo plants its faults", swap("breaks.py", '*(["pages"] if Path(folder).resolve() == ROOT.resolve() else [])', '"pages"')),
     ("a_adopt", "a repo without a list of faults gets a traceback", sub("breaks.py", r"^    except \(OSError, ValueError, LookupError, TypeError, AssertionError\):$", "    except ZeroDivisionError:")),
-    ("a_adopt", "the open faults of another repo are not written in its table", swap("breaks.py", "for row in rows] + tail\n", "for row in rows]\n")),
+    ("a_adopt", "the open faults of another repo are not written in its table", swap("breaks.py", "for line in idle or [" + "\"None\"]] + tail\n", "for line in idle or [\"None\"]]\n")),
     ("a_adopt", "the page shows an old count of the open faults of another repo", swap(G, "of_each_repo(more.get(\"recount\") or (lambda table, _home: table))", "more.get(\"recount\") or (lambda table, _home: table)")),
     ("a_adopt", "the lines of core get to main without Charlie's yes", swap(A, r'if not re.match(r"\W*(yes|right)\b", words, re.I):', "if False:")),
     ("a_adopt", "a repo without a remote gets git's own words", swap(A, 'if "origin" not in git(repo, "remote").split():', "if False:")),
@@ -503,6 +505,13 @@ BREAKS = [
     ("a_drive", "any word between < and > in a report counts as a placeholder", swap("test.py", 'form.read_text(encoding="utf-8")) if one in report)', "report))")),
     ("a_drive", "a finding that names a run nobody knows is sent", swap(N, "    if not names(mine):", "    if False:")),
     ("a_adopt", "the numbers of the tests of another repo are not kept", swap("breaks.py", "    if report.exists():  # its " + "promises", "    if False:  # its promises")),
+    ("a_adopt", "the times of another repo have no mark for a full computer", swap("breaks.py", "answers = [later.append(findings" + ".is_full()) or", "answers = [later.append(False) or")),
+    ("a_adopt", "nobody looks at the computer after the planted faults of another repo", swap("breaks.py", "ended = (time.monotonic() - start) / 60, datetime.now().astimezone()\n    later.append(findings.is_full())\n    hit, missed, _crashed", "ended = (time.monotonic() - start) / 60, datetime.now().astimezone()\n    hit, missed, _crashed")),
+    ("a_adopt", "a run in another repo looks as if it stands still while its faults are planted", swap("breaks.py", "report.touch() if " + "report.exists() else None", "None")),
+    ("a_drive", "a planted fault of another repo is tried with all its tests", swap("breaks.py", "fails(own" + "[where], edit)", "fails(command, edit)")),
+    ("a_drive", "a check of another repo that does not run counts as one that caught a fault", swap("breaks.py", "in own.items() if sound" + "[check]]", "in own.items()]")),
+    ("a_drive", "the table of another repo does not name the checks that catch no break", swap("breaks.py", "for where in fine if where " + "not in hit]", "for where in fine if False]")),
+    ("w6", "what adopt.py writes into another repo asks Charlie about test cases", swap("loop/scripts/adopt.py", "Its planted faults are a list in", "Charlie gets a list of checks to cut or merge. Its planted faults are a list in")),
     ("a_adopt", "the page does not say what is not counted in another repo", swap(G, "if repo and name == run.PROMISES else", "if False else")),
     ("a_adopt", "the lines for step 7 of another repo hold the issues of core", swap(G, 'else script("breaks").counter(repo))', 'else script("breaks").counter())')),
     ("a_adopt", "without a table of what is tested the lines for step 7 end in a traceback", swap(G, 'if not (home / "TESTED.md").exists():', "if False:")),
@@ -562,14 +571,23 @@ BREAKS = [
     ("g1", "a warning does not say by how much it was passed", swap(N, ", {count - number:g} more", "")),
     ("g1", "a warning is given before it is passed", swap(N, "for line, count, number, unit in counted if count > number]", "for line, count, number, unit in counted]")),
     ("g1", "the rule that a warning stops nothing is removed", swap(P, "A warning that is passed stops nothing", "A warning ends the run")),
-    ("w8", "a time counts although nobody knows whether the computer was full", swap(N, "if was_full(report, since, looks) is False:", "if not was_full(report, since, looks):")),
-    ("w8", "a time taken on a full computer counts", swap(N, "if was_full(report, since, looks) is False:", "if was_full(report, since, looks) is not None:")),
+    ("w8", "the page does not say that nobody knows whether the computer was full", swap(G, ', None: "nobody knows whether the computer was full"}', "}")),
+    ("w8", "a time on a full computer is thrown away", swap(N, "kept = {" + '"at": datetime', 'kept = {"at": datetime.now().astimezone().isoformat(timespec="seconds"), PROMISES: promises, FAULTS: faults} if checks[1] or planted[1] else {"at": datetime')),
+    ("w8", "a time on a full computer has no mark", swap(N, ", FULL: {CHECKS: checks[1], PLANTED: planted[1]}}", "}")),
+    ("w8", "the two times share one mark", swap(N, "PLANTED: planted[1]}}", "PLANTED: checks[1]}}")),
+    ("w8", "the page does not say that the computer was full", swap(G, 'True: "the computer was full meanwhile", ', "")),
+    ("w8", "a time on a full computer gives no warning", swap(N, "for line in OF_TESTS if line in kept}}", "for line in OF_TESTS if line in kept and not kept.get(FULL, {}).get(line)}}")),
+    ("w8", "a time of an older pass stays", swap(N, "    Path(report).with_suffix(\".numbers.json\").write_text(json.dumps(kept)", "    kept.update({line: max(kept[line], numbers_of(report).get(line, 0)) for line in (CHECKS, PLANTED)})\n    Path(report).with_suffix(\".numbers.json\").write_text(json.dumps(kept)")),
+    ("w8", "the guardrails say again that a time on a full computer does not count", swap(L, "One pass of `python breaks.py`, also on a full computer; the page says so", "One pass of `python breaks.py`, on a computer that is not full")),
+    ("w8", "nobody looks at the computer while the faults are tried", swap("breaks.py", "        return not findings" + ".waits() and not later[-1]\n", "        return not findings" + ".waits() and not later.pop()\n")),
     ("w8", "nobody looks at the computer before the pass", swap("breaks.py", "looks = [look" + "()]", "looks = []")),
     ("w8", "nobody looks at the computer while the checks run", swap("breaks.py", "            looks.append(look" + "())", "            pass")),
-    ("w8", "nobody looks at the computer after the pass", swap("breaks.py", "    looks.append(findings.is" + "_full())", "    pass")),
-    ("w8", "the planted faults throw their own time away", swap("breaks.py", "    looks.append(findings.is" + "_full())", "    looks.append(True)")),
+    ("w8", "nobody looks at the computer after the pass", swap("breaks.py", "    later.append(findings.is" + "_full())", "    pass")),
+    ("w8", "every time of the planted faults says that the computer was full", swap("breaks.py", "    later.append(findings.is" + "_full())", "    later.append(True)")),
     ("w8", "a time counts although work of the run waited for room", swap(N, 'any("full" in row and end > since', 'any(False and end > since')),
-    ("w8", "a wait that was over before the pass throws its time away", swap(N, "and end > since for", "for")),
+    ("w8", "a wait that was over before the pass marks its time", swap(N, "and end > since and", "and")),
+    ("w8", "a look that could not tell counts as room", swap("breaks.py", "        later.append(" + "None)", "        later.append(False)")),
+    ("w8", "a wait that began after the checks marks their time", swap(N, " and when(row) < until for", " for")),
     ("w8", "a computer that cannot be measured counts as free", swap(N, "    return None if None in looks else False", "    return False")),
     ("w8", "the script that plants the faults keeps no numbers", swap("breaks.py", 'if branch.starts' + 'with("run/"):', "if False:")),
     ("w8", "a run looks as if it stands still while its faults are planted", swap("breaks.py", '(ROOT / "TESTED.md").' + "touch()", "pass")),
@@ -578,12 +596,25 @@ BREAKS = [
     ("w8", "the page does not say how much the numbers grew", swap(G, "if line in found and line in before else", "if False else")),
     ("w8", "a broken file with numbers takes a run off the page", swap(N, "with contextlib.suppress(OSError, ValueError):\n        kept", "with contextlib.suppress(OSError):\n        kept")),
     ("w8", "the numbers of an earlier run are gone", drop("runs/2026-12-24-self-verification.numbers.json")),
-    ("w8", "a report at step 7 has other numbers than the scripts count", both(AT_7, put(THIS.replace(".md", ".numbers.json"), '{"at": "2026-12-25T21:00:00-08:00", "Promises": 1, "Planted faults": 1}'))),
-    ("w8", "the rule that a time on a full computer does not count is removed", swap(S, "while the computer was at its limit does not count", "at any moment counts")),
-    ("w6", "with too many promises a report at step 7 brings no short list", both(AT_7, sub(THIS, r"^- \*\*Short list:\*\* [^\n]*", "- **Short list:** None at all"), put(THIS.replace(".md", ".numbers.json"), '{"at": "2026-12-25T21:00:00-08:00", "Promises": 61, "Planted faults": 1}'))),
+    ("w8", "a report at step 7 has other numbers than the scripts count", both(AT_7, put(THIS.replace(".md", ".numbers.json"), '{"at": "9999-12-31T00:00:00+00:00", "Promises": 1, "Planted faults": 1}'))),
+    ("w8", "the rule that every time counts is removed", swap(S, "Every time counts, also for the warning", "A time counts when the computer was not full")),
+    ("w6", "with too many promises a report at step 7 brings no short list", both(AT_7, sub(THIS, r"^- \*\*Short list:\*\* [^\n]*", "- **Short list:** None at all"), put(THIS.replace(".md", ".numbers.json"), '{"at": "9999-12-31T00:00:00+00:00", "Promises": 61, "Planted faults": 1}'))),
     ("w6", "a promise is gone and the report does not show it to Charlie", both(AT_7, swap("TESTED.md", "## Older checks changed in this run\n\n", '## Older checks changed in this run\n\n- An older promise was reworded or removed in test.py: "a promise of before"\n'))),
     ("w6", "the page does not show the short list", swap(G, '{rich(short_list(part))}</li>" if short_list(part) else ""', '{rich(short_list(part))}</li>" if False else ""')),
-    ("w6", "the rule that nothing changes without Charlie's yes is removed", swap(S, "Nothing changes without Charlie's yes", "Claude makes the changes")),
+    ("w6", "the rule that nothing changes without Charlie's yes is removed", swap(S, "Nothing changes there without Charlie's yes", "Claude makes the changes")),
+    ("w6", "every check is tried on every copy again", swap("breaks.py", "        return run_one(copy, " + "fault[0])", "        run(copy)\n        return run_one(copy, " + "fault[0])")),
+    ("w6", "a check that did not run counts as caught", swap("breaks.py", 'f" ({answer})" if ' + "isinstance(answer, LookupError) else", '"" if isinstance(answer, LookupError) else')),
+    ("w6", "a check that gave no answer counts as one that passed, and nobody says so", swap("breaks.py", "        ran = " + "None\n", "        ran, reason = name, None\n")),
+    ("w6", "a check that crashed counts as caught without a word", swap("breaks.py", 'if not why and str(answer).starts' + 'with("the check crashed: "):', "if False:")),
+    ("w6", "a fault that no check noticed counts as caught", swap("breaks.py", "(hit if answer and " + "not why else missed)", "(hit if not why else missed)")),
+    ("w6", "a word in the environment cuts a normal test run down to one check", swap("test.py", "    for title, checks in " + "GROUPS:\n        print(", '    only = os.environ.get("ONLY")\n    for title, checks in [(title, [one for one in rows if only in (None, one[1].__name__)]) for title, rows in GROUPS]:\n        print(')),
+    ("w6", "a second word after the test command cuts it down to one check", swap("test.py", "    for title, checks in " + "GROUPS:\n        print(", "    only = sys.argv[2:]\n    for title, checks in [(title, [one for one in rows if not only or one[1].__name__ in only]) for title, rows in GROUPS]:\n        print(")),
+    ("w6", "the rules ask Charlie about test cases again", swap(P, "Three kinds of thing go on the list of cuts: ", "Four kinds of thing go on the list of cuts: a test that proves no promise any more, catches no break or repeats another test; ")),
+    ("w6", "the template asks Charlie about test cases again", swap(T, "or None: code or a file that no promise needs;", "or None: a test that proves no promise any more; code or a file that no promise needs;")),
+    ("w6", "the page calls a check that catches no break a proposal to Charlie", swap(G, 'exceptions += bullets(tested, "Checks that ' + 'catch no break")', 'exceptions += [f"Proposed cut or merge: {item}" for item in bullets(tested, "Checks that catch no break")]')),
+    ("w6", "the page does not show a check that catches no break", swap(G, '    exceptions += bullets(tested, "Checks that ' + 'catch no break")\n', "")),
+    ("w6", "a report asks Charlie to cut a test case", sub(THIS, r"(?s)(## Summary\n.*?)(\n## )", r'\1\n| # | Decision | Claude recommends | Why | Reply |\n| --- | --- | --- | --- | --- |\n| 1 | Cut the test case on the time? | Cut | It is slow | "cut" |\n\2')),
+    ("w6", "the rule that a planted fault is tried only with its own check is removed", swap(S, "each planted fault is tried only with the check of its own promise", "each planted fault is tried with every check")),
     ("t7", "the message at step 7 has the counts of an older moment", swap(G, "table = recount((home", "table = (lambda table, _home: table)((home")),
     ("t7", "the lines of the message have no links", swap(G, 'f"[{words}]({link})" if link else words', "words")),
     ("t7", "the message does not show a planned fault in full", swap(G, 'if name == "Faults not fixed":', "if False:")),
@@ -617,7 +648,7 @@ BREAKS = [
     ("g3", "a run that stands still hides the job that waits for the computer", swap(N, '("left", "runs", "waits", "full", "since")', '("left", "runs")')),
     ("g3", "a run that stood still waits for the computer for good", swap(N, 'not in ("Claude", COMPUTER, NOBODY) or "waits"', 'not in ("Claude", COMPUTER) or "waits"')),
     ("g3", "building the page writes into the logs of the other runs", swap(G, "if path.resolve() == source else", "if True else")),
-    ("w8", "the page hides that a full computer during the planted faults empties no time", swap(G, "so their time is also kept when it was full only while they were tried", "so nobody looks then")),
+    ("m_side", "all checks are tried on the copies instead of the one", swap("breaks.py", "        return run_one(copy, " + "fault[0])", "        return run(copy)")),
     ("g3", "one changed file turns the time a run stood still into work", swap(N, "append(report, more[len(log):])", "pass")),
     ("g3", "the log does not say when work began again", swap(N, "if len(seen) > 1 else log", "if False else log")),
     ("g3", "the rule on what a run may wait for is removed", swap(P, "never for the merge or the verdict of another run", "or for its merge")),
@@ -703,6 +734,43 @@ def run(root):
     return results
 
 
+ONE = """import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("test", sys.argv[2])
+test = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(test)
+check = next(check for _title, rows in test.GROUPS for _promise, check in rows if check and check.__name__ == sys.argv[3])
+reason = test.reason_of(check, test.read("PRINCIPLES.md"))
+print("\\n" + json.dumps([check.__name__, reason and str(reason)]))"""
+
+
+def run_one(root, name):
+    """Run one check of the test command on one folder: why it fails, or nothing when it passes. A LookupError when the check gave no answer.
+
+    A program of its own does that. The test command itself has no way to run less than every check."""
+    done = subprocess.run([sys.executable, "-B", "-c", ONE, str(root), str(ROOT / "test.py"), name], capture_output=True, text=True,
+                          encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    try:
+        ran, reason = json.loads((done.stdout.splitlines() or [""])[-1])
+    except (ValueError, TypeError):
+        ran = None
+    if ran != name:
+        return LookupError(f"its check did not run: {((done.stderr or '').strip().splitlines() or ['it ended without a word'])[-1].split(':')[0]}")
+    return reason
+
+
+def judged(faults, sound, answers):
+    """From check -> the faults it caught, and those it missed; then the faults that were caught only because the check crashed.
+
+    Only a check that ran and that passes on the unbroken repo can catch a fault."""
+    hit, missed, crashed = {}, {}, []
+    for (name, what, _edit), answer in zip(faults, answers):
+        why = f" ({answer})" if isinstance(answer, LookupError) else " (its check fails before anything is broken)" if name not in sound else ""
+        (hit if answer and not why else missed).setdefault(name, []).append(what + why)
+        if not why and str(answer).startswith("the check crashed: "):
+            crashed.append(f"{what}: {answer.split(': ')[1]}")
+    return hit, missed, crashed
+
+
 EVERY = 5  # seconds between two looks at the computer while the checks run once
 
 
@@ -720,7 +788,7 @@ def watched(work, look):
 
 
 def attempt(fault):
-    """Plant one fault in a fresh copy and run the test command on it. A fault that no longer fits is an answer too."""
+    """Plant one fault in a fresh copy and run the check of its own promise on it. A fault that no longer fits is an answer too."""
     (ROOT / "TESTED.md").touch()  # a sign of work: without one the run would count as standing still
     with tempfile.TemporaryDirectory() as folder:
         copy = Path(folder) / "copy"
@@ -729,7 +797,7 @@ def attempt(fault):
             fault[2](copy)
         except LookupError as stale:
             return stale
-        return run(copy)
+        return run_one(copy, fault[0])
 
 
 def try_all(faults, names, machine, room):
@@ -738,18 +806,6 @@ def try_all(faults, names, machine, room):
         if name not in names:
             sys.exit(f"a break is aimed at a check that no longer exists: {name}. Aim it at the check that took over.")
     return machine.side_by_side(faults, attempt, room)
-
-
-def cuts(caught):
-    """From check -> the breaks it caught: the checks that catch no break, and those that catch only what another catches."""
-    none = sorted(name for name, hits in caught.items() if not hits)
-    covered = []
-    for name, hits in sorted(caught.items()):
-        for other, more in sorted(caught.items()):
-            if hits and other != name and hits <= more and (hits != more or other < name):
-                covered.append((name, other))
-                break
-    return none, covered
 
 
 def tree(node):
@@ -923,58 +979,63 @@ def load(name, home=ROOT):
 
 
 def of_another_repo(home):
-    """Plant the faults that another repo lists, one at a time in a copy of it, and run the tests of that repo. A fault its tests miss is named, and TESTED.md in that repo gets the result."""
+    """Plant the faults that another repo lists, one at a time in a copy of it, and run the check of the promise each one breaks: the command it names, or all tests of that repo. A fault that is missed is named, and TESTED.md in that repo gets the result."""
     findings, home = load("run"), Path(home).resolve()
     helper = findings.adoption()
     findings.HOME = helper.repo_for_run(home) or sys.exit(f"refused: {home} is no other repo. For core give no path.")
-    command, missed = helper.test_command(home), []
+    command = helper.test_command(home)
     try:
         faults = json.loads((home / "tests" / "faults.json").read_text(encoding="utf-8"))
-        assert faults and all(isinstance(fault[name], str) for fault in faults for name in ("what", "file", "old", "new"))
+        assert faults and all(isinstance(fault[name], str) for fault in faults for name in ("what", "file", "old", "new", *{"where", "check"} & set(fault)))
     except (OSError, ValueError, LookupError, TypeError, AssertionError):
-        sys.exit(f"refused: {home.name} has no list of planted faults that can be read. Write tests/faults.json: a list with what, file, old and new for each fault, and where, such as \"The page, 1\", for the promise it breaks.")
+        sys.exit(f"refused: {home.name} has no list of planted faults that can be read. Write tests/faults.json: a list with what, file, old and new for each fault, where, such as \"The page, 1\", for the promise it breaks, and check, the command that runs only the check of that promise.")
     found, repo = findings.open_findings(), findings.repo()  # first of all, as for core
     report = home / "runs" / f"{findings.git(home, 'branch', '--show-current').removeprefix('run/')}.md"
     findings.room("the planted faults", report if report.exists() else "")
-    since = datetime.now().astimezone()
-    for fault in [None, *faults]:
+    planted = [(fault.get("where", "All"), fault["what"], swap(fault["file"], fault["old"], fault["new"])) for fault in faults]
+    own = {**{where: command for where, _what, _edit in planted}, **{fault.get("where", "All"): fault["check"] for fault in faults if "check" in fault}}
+
+    def fails(check, edit=lambda _copy: None):
+        """Whether a command fails on a copy of the repo, with a fault in it or without one. A fault that no longer fits is an answer too."""
+        report.touch() if report.exists() else None  # a sign of work, as for core
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             copy = Path(folder) / "copy"
             shutil.copytree(home, copy, ignore=SKIP)
-            if fault:
-                try:
-                    swap(fault["file"], fault["old"], fault["new"])(copy)
-                except LookupError as stale:
-                    missed.append(fault)
-                    fault["what"] += f" ({stale})"
-                    continue
-            passes = lambda: subprocess.run(command, cwd=copy, shell=True, capture_output=True).returncode == 0
-            if fault:
-                passed = passes()
-            else:
-                passed, seconds, looks = watched(passes, findings.is_full)
-                began = time.monotonic()
-        if not fault and not passed:
-            sys.exit(f"refused: the tests of {home.name} fail before a fault is planted")
-        if fault and passed:
-            missed.append(fault)
+            try:
+                edit(copy)
+            except LookupError as stale:
+                return stale
+            return subprocess.run(check, cwd=copy, shell=True, capture_output=True).returncode != 0
+    began, later = datetime.now().astimezone(), []
+    broken, seconds, looks = watched(lambda: fails(command), findings.is_full)
+    if broken:
+        sys.exit(f"refused: the tests of {home.name} fail before a fault is planted")
+    between, start = datetime.now().astimezone(), time.monotonic()
+    sound = {check: check == command or not fails(check) for check in own.values()}
+    fine = [where for where, check in own.items() if sound[check]]
+    answers = [later.append(findings.is_full()) or fails(own[where], edit) for where, _what, edit in planted]
+    minutes, ended = (time.monotonic() - start) / 60, datetime.now().astimezone()
+    later.append(findings.is_full())
+    hit, missed, _crashed = judged(planted, fine, answers)
     if report.exists():  # its promises are in its own tests, so nobody counts them
-        findings.keep_numbers(report, None, len(faults), seconds, (time.monotonic() - began) / 60, since, [*looks, findings.is_full()])
+        findings.keep_numbers(report, None, len(faults), (seconds, findings.was_full(report, began, between, looks)), (minutes, findings.was_full(report, between, ended, later)))
     rows = []
-    for where in dict.fromkeys(fault.get("where", "All") for fault in faults):
+    for where, check in own.items():
         group, _, number = where.rpartition(", ")
-        mine = [fault for fault in faults if fault.get("where", "All") == where]
-        hit, not_hit = ([fault["what"] for fault in mine if (fault in missed) == wrong] for wrong in (False, True))
-        rows.append([group or where, number if group else "1", f"Promise {where} of {findings.HOME.name}", "its tests", "pass", f"{len(hit)} of {len(mine)}", "; ".join(hit) or "Never shown to fail", "; ".join(not_hit) or "None",
+        caught, lost = hit.get(where, []), missed.get(where, [])
+        rows.append([group or where, number if group else "1", f"Promise {where} of {findings.HOME.name}", "all its tests" if check == command else check, "pass" if where in fine else "fail", f"{len(caught)} of {len(caught) + len(lost)}", "; ".join(caught) or "Never shown to fail", "; ".join(lost) or "None",
                      ", ".join(f"#{one['number']}" for one in found if one["where"] == where) or "None"])
+    idle = [f"The check for {where} catches no break: Claude fixes it or takes it out" for where in fine if where not in hit]
     head, tail = finding_lines(found, repo, at_last_run("TESTED.md", home), set())
-    out = ["# What is tested", "", "Written by `python breaks.py PATH` of core. Do not edit it by hand.", "", f"- **Promises with a check:** {len(rows)} with a planted fault", f"- **Breaks caught:** {len(faults) - len(missed)} of {len(faults)}",
+    caught, lost = sum(map(len, hit.values())), [what for some in missed.values() for what in some]
+    out = ["# What is tested", "", "Written by `python breaks.py PATH` of core. Do not edit it by hand.", "", f"- **Promises with a check:** {len(rows)} with a planted fault", f"- **Breaks caught:** {caught} of {len(faults)}",
            *head, "- **Tests grew:** not counted", "- **What they test grew:** not counted", "", "| " + " | ".join(HEADER) + " |", "| " + " | ".join("---" for _ in HEADER) + " |"]
-    out += ["| " + " | ".join(cell.replace("|", "/") for cell in row) + " |" for row in rows] + tail
+    out += ["| " + " | ".join(cell.replace("|", "/") for cell in row) + " |" for row in rows]
+    out += ["", "## Checks that catch no break", ""] + [f"- {line}" for line in idle or ["None"]] + tail
     (home / "TESTED.md").write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
-    print(f"Breaks caught in {home.name}: {len(faults) - len(missed)} of {len(faults)}.")
-    if missed:
-        sys.exit("missed: " + "; ".join(fault["what"] for fault in missed))
+    print(f"Breaks caught in {home.name}: {caught} of {len(faults)}.")
+    if lost:
+        sys.exit("missed: " + "; ".join(lost))
 
 
 def main(other=None):
@@ -987,33 +1048,29 @@ def main(other=None):
                 for title, group in checks.GROUPS for number, (promise, check) in enumerate(group, start=1)]
     key = {name: (title, number) for title, number, _promise, name in promises if name}
 
-    failed_by = {name: set() for name in key}   # check -> the breaks that made it fail
-    hit, missed = {name: [] for name in key}, {name: [] for name in key}
     findings.room("the planted faults")
     machine, allowed = findings.computer(), findings.allowed()
-    since = datetime.now().astimezone()
+    began, later = datetime.now().astimezone(), []
+
+    def room():
+        """Whether another fault may start. Each look at the computer is kept, also one that could not tell."""
+        later.append(None)
+        later[-1] = bool(machine.full(machine.measure(), allowed))
+        return not findings.waits() and not later[-1]
     sound, seconds, looks = watched(lambda: run(ROOT), findings.is_full)  # a check that fails before any break is made cannot be credited with catching one
-    began = time.monotonic()
-    answers = try_all(BREAKS, key, machine, lambda: not findings.waits() and not machine.full(machine.measure(), allowed))
-    minutes = (time.monotonic() - began) / 60
-    looks.append(findings.is_full())  # not while the faults are tried: they fill the computer themselves
-    for index, ((name, what, _edit), results) in enumerate(zip(BREAKS, answers)):
-        if isinstance(results, LookupError):
-            missed[name].append(f"{what} ({results})")
-            continue
-        for other, where in key.items():
-            if sound.get(where) and results.get(where) is False:
-                failed_by[other].add(index)
-        (hit if index in failed_by[name] else missed)[name].append(what)
+    between, start = datetime.now().astimezone(), time.monotonic()
+    answers = try_all(BREAKS, key, machine, room)
+    minutes, ended = (time.monotonic() - start) / 60, datetime.now().astimezone()
+    later.append(findings.is_full())
+    fine = [name for name, where in key.items() if sound.get(where)]
+    hit, missed, crashed = judged(BREAKS, fine, answers)
 
     branch = git("rev-parse", "--abbrev-ref", "HEAD")[1]
     if branch.startswith("run/"):
-        findings.keep_numbers(ROOT / "runs" / f"{branch.removeprefix('run/')}.md", len(promises), len(BREAKS), seconds, minutes, since, looks)
-    none, covered = cuts(failed_by)
+        report = ROOT / "runs" / f"{branch.removeprefix('run/')}.md"
+        findings.keep_numbers(report, len(promises), len(BREAKS), (seconds, findings.was_full(report, began, between, looks)), (minutes, findings.was_full(report, between, ended, later)))
     told = {name: promise for _title, _number, promise, name in promises}
-    proposals = [f'Catches no break: the check for "{told[name]}"' for name in none]
-    proposals += [f'Catches only what another check catches: the check for "{told[name]}" fails only when the check for "{told[other]}" fails too'
-                  for name, other in covered]
+    idle = [f'The check for "{told[name]}" catches no break: Claude fixes it or takes it out' for name in fine if not hit.get(name)]
 
     # what changed since the last finished run: the older checks, what they rely on, the older breaks and the marked list
     old_tests, old_table, old_breaks, old_rules = (at_last_run(name) for name in ("test.py", "TESTED.md", "breaks.py", S))
@@ -1039,7 +1096,7 @@ def main(other=None):
             if len(cells) == len(HEADER) and cells[3] in key:
                 caught_before[cells[3]] = cells[6].split("; ")
         for name in altered:
-            older.append(f'An older check changed, the one for "{told[name]}", and {still_catches(caught_before.get(name), hit[name])}')
+            older.append(f'An older check changed, the one for "{told[name]}", and {still_catches(caught_before.get(name), hit.get(name, []))}')
         older += [f'An older promise was reworded or removed in test.py: "{was[name]}"' for name in gone]
         if shared:
             older.append(f"Code that older checks share changed: {', '.join(shared)}")
@@ -1093,13 +1150,14 @@ def main(other=None):
             must.append(f"{promise}: " + (f"not covered ({', '.join(short)})" if short else "covered"))
         out += ["", "## Must never break", ""] + [f"- {line}" for line in must or ["None"]]
         out += ["", "## Older checks changed in this run", ""] + [f"- {line}" for line in older or ["None"]]
-        out += ["", "## Checks to cut or merge", ""] + [f"- {line}" for line in proposals or ["None"]]
+        out += ["", "## Checks that catch no break", ""] + [f"- {line}" for line in idle or ["None"]]
+        out += ["", "## Caught because the check crashed", ""] + [f"- {line}" for line in crashed or ["None"]]
         out += tail
         (ROOT / "TESTED.md").write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
     print(f"Promises with a check: {sum(1 for row in rows if row[4] != 'no check')} of {len(rows)}. "
-          f"Breaks caught: {caught} of {tried}. Open gaps: {len(found)}.")
+          f"Breaks caught: {caught} of {tried}, {len(crashed)} of them because the check crashed. Open gaps: {len(found)}.")
     for name in key:
-        for what in missed[name]:
+        for what in missed.get(name, []):
             print(f"  missed by {name}: {what}")
 
 

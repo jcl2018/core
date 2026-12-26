@@ -275,7 +275,7 @@ This repo is worked on by the loop of core, which lives in `{place}` on the owne
 
 - This repo holds only what is its own: its promises and tests, its run reports in `runs/`, and the product. The rules, the scripts, the report form and the guardrails stay in core and are never copied here.
 - Before every commit and right before every push, `python loop/scripts/adopt.py check` in that folder, with the path of this repo, must find nothing: no key, no e-mail address of the owner, no copy of the loop.
-- The command that runs the tests of this repo stands in this file, in a line `gstack:verify: COMMAND` inside an HTML comment. Its planted faults are a list in `tests/faults.json`.
+- The command that runs the tests of this repo stands in this file, in a line `gstack:verify: COMMAND` inside an HTML comment. Its planted faults are a list in `tests/faults.json`, each with the command that runs only the check of its promise.
 """
 
 

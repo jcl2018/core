@@ -173,18 +173,19 @@ def merge(script, folder):
 
 # ---- the checks, one for each promise -------------------------------------------
 
-CHECKS = ["a_adopt", "a_first", "a_drive", "a_work", "a_safe", "a_page", "a_own", "a_version", "a_private"]
+CHECKS = {"a_adopt": ["a_first"], "a_drive": ["a_work", "a_safe"], "a_page": [], "a_own": [], "a_version": [], "a_private": []}  # each with its other parts
+BEGUN = []
 
 
-@functools.cache
 def begin():
     """Git is slow, so the checks run next to each other, each in a process of its own, and next to the older checks."""
-    return start("all", ROOT)
+    BEGUN.append(start("all", ROOT))
 
 
 @functools.cache
-def results():
-    return json.loads(begin().communicate()[0])
+def results(*names):
+    """What the checks say: all of them when they have begun, or else only the ones that are asked for, as for one planted fault."""
+    return json.loads((BEGUN[0] if BEGUN else start("all", ROOT, *names)).communicate()[0])
 
 
 def start(*words):
@@ -192,7 +193,7 @@ def start(*words):
 
 
 def apart(check):
-    return functools.wraps(check)(lambda text: check(text) if __name__ == "__main__" else results()[check.__name__])
+    return functools.wraps(check)(lambda text: check(text) if __name__ == "__main__" else results(*([] if BEGUN else [check.__name__]))[check.__name__])
 
 
 @apart
@@ -319,6 +320,8 @@ def first_run(home, repo):
     if "faults.json" not in refused(breaker.main, str(folder)):
         return "a repo without a list of faults gets no plain word"
     write(folder / "tests" / "faults.json", json.dumps([{"what": "no greeting", "where": "The page, 1", "file": "pages/home.txt", "old": "hello", "new": "bye"}]))
+    os.utime(report, (1, 1))
+    looks, breaker.EVERY, script.is_full = [], 999, lambda: looks.append(1) or len(looks) == 2  # the computer is full only when the planted fault is tried
     reason = refused(breaker.main, str(folder))
     if reason:
         return f"a repo with a folder called pages cannot plant its faults: {reason[:100]}"
@@ -328,6 +331,10 @@ def first_run(home, repo):
     kept = script.numbers_of(report)
     if kept.get("Planted faults") != 1 or "Time for all checks" not in kept or "Promises" in kept or [*home.glob("core*/runs/*.numbers.json")]:
         return f"the numbers of the tests of another repo are not kept next to the report of its run, or are kept in core: {kept}"
+    if kept.get("full") != {"Time for all checks": False, "Time for all planted faults": True} or len(looks) != 3:  # before the pass, before the fault and after it
+        return f"the times of another repo do not say when the computer was full: {kept.get('full')}"
+    if report.stat().st_mtime < 1000:
+        return "a run in another repo looks as if it stands still while its faults are planted"
     raw[0]["body"] = raw[0]["body"].replace("has no end", "has no start")  # what is open now, not what was open then
     told = told_by(page.main, [str(report)])
     html = (home / "core" / "pages" / "live.html").read_text(encoding="utf-8")
@@ -441,6 +448,13 @@ def working(home, script, report, folder):
     write(folder / "tests" / "faults.json", json.dumps(faults))
     if "a longer greeting" not in refused(breaker.main, str(folder)) or "bye" in (folder / "letter.txt").read_text(encoding="utf-8"):
         return "a planted fault that the tests of another repo miss is not named, or it stays in the repo"
+    own = [("the check of its promise", "python -c \"open('letter.txt').read().index('hello')\""), ("a check that sees nothing", "python -c pass"), ("a check that is not there", "python no-such-check.py")]
+    write(folder / "tests" / "faults.json", json.dumps([{**faults[0], "what": what, "where": f"The letter, {number}", "check": check} for number, (what, check) in enumerate(own, start=1)]))
+    told, table = refused(breaker.main, str(folder)), (folder / "TESTED.md").read_text(encoding="utf-8")
+    if "sees nothing" not in told or "is not there" not in told or "the check of its promise" in told:
+        return f"a planted fault of another repo is tried with other checks than the one of its promise, or a check that does not run counts: {told[:150]}"
+    if "letter, 2 catches no break" not in table.lower() or "letter, 1 catches no break" in table.lower():
+        return "the table of another repo does not name the checks that catch no break, as work for Claude"
     def merges(wanted):
         told = merge(shared, folder)
         return (f"refused: {wanted}" in told if wanted else "refused" not in told) and (git(folder, "rev-parse", "origin/main^{tree}") == git(folder, "rev-parse", "HEAD^{tree}")) != bool(wanted)
@@ -800,10 +814,10 @@ if __name__ == "__main__":
     ROOT = Path(sys.argv[2])
     if sys.argv[1] == "all":
         with world(first_world) as made:
-            asked = {name: start(name, ROOT, made) for name in CHECKS}
+            asked = {name: start(name, ROOT, made) for check in sys.argv[3:] or CHECKS for name in (check, *CHECKS[check])}
             told = {name: one.communicate() for name, one in asked.items()}
         told = {name: json.loads(out) if out else "the check crashed: " + (fault.strip().splitlines() or ["no word"])[-1] for name, (out, fault) in told.items()}
-        print(json.dumps({**told, "a_adopt": told["a_adopt"] or told["a_first"], "a_drive": told["a_drive"] or told["a_work"] or told["a_safe"]}))
+        print(json.dumps({check: next((told[name] for name in (check, *CHECKS[check]) if told[name]), None) for check in CHECKS if check in told}))
     else:
         name, MADE, sys.argv = sys.argv[1], sys.argv[3], ["test.py", str(ROOT)]
         tests = load(Path(__file__).resolve().parents[1] / "test.py")
