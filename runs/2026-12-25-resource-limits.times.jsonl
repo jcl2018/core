@@ -23,3 +23,4 @@
 {"at": "2026-12-25T22:27:53-08:00", "step": "6", "left": 23, "runs": 3, "turn": "Claude"}
 {"at": "2026-12-25T22:28:51-08:00", "step": "7", "turn": "Charlie", "left": 23, "runs": 3}
 {"at": "2026-12-25T22:28:51-08:00", "step": "aborted", "turn": "Charlie", "limit": "Work time in one run", "count": "3 hours of work", "left": 23, "runs": 3}
+{"at": "2026-12-25T22:29:29-08:00", "step": "7", "turn": "Charlie", "go": "Like this building run limit, building time limit, idle hour. Should be a warning.", "left": 23, "runs": 3}

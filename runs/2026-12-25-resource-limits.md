@@ -6,9 +6,8 @@
 - **Result:** Heavy work waits when the processor or the memory of this computer is 90 percent full, and goes on by itself. It is built, read three times and tried on this computer. It waits for Charlie's verdict.
 - **Files and lines:** New: `machine.py` (137 lines) and `tests/machine.py` (353). Changed most: `run.py`, `breaks.py`, `page.py` and `test.py`.
 - **Needs Charlie:** The 1 decision below. Unchecked: whether Claude asks for room before a browser or a new builder rests on Claude.
-- **Now at:** Step 7. Real run, aborted
-- **Why it was aborted:** <why, after 3 hours of work, the work is not done>
-- **Solution:** <the one solution that Claude recommends>
+- **Now at:** Step 7. Real run
+- **Aborted before:** 3 hours of work. Why: The work was done: the limit was reached while the run moved to Charlie's stop. From 21:04 to 22:19 the log counts 75 minutes as work, but most of that time the computer tried the planted faults and Claude worked on other runs (issue #134 is about the same kind of miscount). Solution: Go on. Only Charlie's verdict, the clean-up and the shipping are left. Charlie: "Like this building run limit, building time limit, idle hour. Should be a warning."
 - **Ways back taken:** None
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Read again after the last fix
