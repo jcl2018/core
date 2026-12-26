@@ -3,10 +3,10 @@
 ## Summary
 
 - **Goal:** "I want to add a guardrail so that regarding the number of test cases and testing time, because you want to do a tracking, right? [...] Second thing is I want to put the guardrail like 2 levels. One is like cannot do, like it will fail. [...] but other things should be like a warning."
-- **Result:** Six promises are built. Time and the tests only warn now, a run that stands still says so, and the planted faults take 16 minutes and not 2 hours. All 56 promises pass. Charlie's verdict is next.
+- **Result:** Six promises are built. Time and the tests only warn now, a run that stands still says so, and the planted faults take 16 minutes and not 2 hours. All 56 promises pass. Charlie said it is right.
 - **Files and lines:** 21 files, 1656 lines added and 268 taken out. Changed most: `test.py` (718 lines touched), `breaks.py` (292), `run.py` (222) and `page.py` (172). New: a small file with the numbers of each run.
-- **Needs Charlie:** The verdict, the kind of two lines, and the short list. All three are in the table below.
-- **Now at:** Step 7. Real run
+- **Needs Charlie:** Nothing now. The decisions below are answered.
+- **Now at:** Step 9. Clean-up
 - **Ways back taken:** a new want of Charlie at step 6: back to 2 (once)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Read again after the last fix
@@ -233,19 +233,19 @@ Not drawn: 6, because it is a message in the chat. Its test case: 14, a report a
 ## Step 7. Real run
 
 - **Who:** Charlie reads the status printout and the real output, and gives the verdict
-- **In short:** -
-- **What happened:** Waiting for Charlie's verdict on the page and the message in the chat.
+- **In short:** Charlie: "right, yes to all"
+- **What happened:** Charlie read the message with what was delivered, asked where promises 4 and 6 are to be seen, and then answered "right, yes to all" to four points: the build is right; the lines for the processor and the memory stay hard limits; the six proposals of the short list become one small run of its own; and the fault #146, found after the page was finished, joins the planned run that fixes open issues.
 - **Evidence:** The page, and the message in the chat.
-- **What changed:** Nothing.
+- **What changed:** `GUARDRAILS.md`: the two lines for this computer carry his words on their kind.
 - **Problems and fixes:** None.
 - **Still open:** One fault found while Charlie reads: a check that fails when it runs alone would make every planted fault look caught (#146, planned). The numbers of this run hold: each of the 56 checks was run alone on the unbroken repo, and all pass.
 
 ## Step 8. Correction
 
 - **Who:** Charlie says what is wrong; Claude goes back to step 4 or step 2
-- **In short:** -
-- **What happened:** Waiting for step 7. No correction so far.
-- **Evidence:** None yet.
+- **In short:** No correction
+- **What happened:** No correction was needed: Charlie called the build right.
+- **Evidence:** Step 7.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
@@ -253,20 +253,20 @@ Not drawn: 6, because it is a message in the chat. Its test case: 14, a report a
 ## Step 9. Clean-up
 
 - **Who:** Charlie approves the cuts at step 7; Claude deletes what he approved, brings this report up to date and commits the run on its branch
-- **In short:** -
-- **What happened:** Waiting for step 7.
-- **Evidence:** None yet.
-- **What changed:** Nothing.
+- **In short:** nothing is cut here; the run is committed on its branch
+- **What happened:** Nothing is deleted in this run. The six proposals of the short list change promises, so they go into a run of their own, where Charlie sees the old and the new words of each before anything changes. No code changed after the full pass of planted faults, so its results still hold.
+- **Evidence:** `TESTED.md`. `git log` on the branch `run/2026-12-25-two-kinds-of-guardrails`.
+- **What changed:** This report and the words in `GUARDRAILS.md`.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
-- **Proposed deletions:** None yet.
-- **Breaks caught:** None yet.
+- **Proposed deletions:** None here. The six proposals wait for their own run.
+- **Breaks caught:** 470 of 471. The one that is missed is the weak check #16.
 
 ## Step 10. Ship
 
 - **Who:** Claude, after Charlie's "right" at step 7
 - **In short:** -
-- **What happened:** Waiting for step 9.
+- **What happened:** Waiting for the pull request. So far: Charlie's verdict is in this report.
 - **Evidence:** None yet.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
