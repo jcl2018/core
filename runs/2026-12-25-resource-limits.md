@@ -9,7 +9,7 @@
 - **Now at:** Step 6. Evidence
 - **Ways back taken:** None
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
-- **Checker:** Read twice: all four promises met. The repair of the one thing the second reading found is not read yet
+- **Checker:** Read again after the last fix
 - **Skill questions:** None
 
 ## The promises of this run
@@ -46,11 +46,11 @@ Promises: 1, 2, 3
 
 | Mark | Where | What it says | Result |
 | --- | --- | --- | --- |
-| 1 | a3 | With both under their limit the work starts at once. | planned |
-| 2 | a2>b2 | With one at its limit the work waits, and starts when there is room. | planned |
-| 3 | b2 | An hour of waiting adds nothing to the work time of the run. | planned |
-| 4 | b2>b3 | The page names what waits and since when. | planned |
-| 5 | b1>a2 | A number that is not the last one you gave fails. | planned |
+| 1 | a3 | With both under their limit the work starts at once. | pass |
+| 2 | a2>b2 | With one at its limit the work waits, and starts when there is room. | pass |
+| 3 | b2 | An hour of waiting adds nothing to the work time of the run. | pass |
+| 4 | b2>b3 | The page names what waits and since when. | pass |
+| 5 | b1>a2 | A number that is not the last one you gave fails. | pass |
 
 ### Planted faults side by side
 
@@ -71,8 +71,8 @@ Promises: 4
 
 | Mark | Where | What it says | Result |
 | --- | --- | --- | --- |
-| 6 | a2>a3 | Side by side gives the same table as one after the other. | planned |
-| 7 | b2>a2 | While you use the computer, fewer are tried at once. | planned |
+| 6 | a2>a3 | Side by side gives the same table as one after the other. | pass |
+| 7 | b2>a2 | While you use the computer, fewer are tried at once. | pass |
 
 ## What was delivered
 
@@ -139,7 +139,7 @@ Promises: 4
 - **In short:** the computer is measured; heavy work waits for room and the log says so; both bars are on the page; planted faults go side by side
 - **What happened:** `machine.py` measures the processor and the memory over all programs, lets work wait until both were under their limits for ten seconds, and tries faults side by side at a lower priority. `run.py room` uses it with the numbers of `GUARDRAILS.md` and writes in the log what waits. `python test.py` and `python breaks.py` ask by themselves; Claude calls the command for a browser and a new builder. The page shows both bars, and what waits, why and since when. After the reading of step 6 the build got notes: each job that waits keeps one small locked file in the ignored `pages/` folder of the first folder, so that all runs see it, and a file whose program is gone is no wait. The first real wait came at once: "all checks: waits for the computer, at its limit: Processor in use".
 - **Evidence:** `python test.py`: "53 of 54 promises pass"; the one that fails asks for a row in `TESTED.md` for each new promise, which the full pass of `breaks.py` writes at step 6. 31 planted faults over 22 checks were tried on a frozen copy, at least two at once and then one after the other, each with a full check run: "different: 0 of 31", 1085 seconds against 1743. Another run kept the processor at 100% then, so the script of the builder allowed the second one without room. When the computer was freer, 14 faults were tried with the real rule: up to 5 at once, with room at 12 of 203 looks. The 42 new planted faults, one at a time and each with the check it is aimed at: 42 caught. The wait of a full check run is in the log of this run, with the turn "the computer". A run of all checks waited from 19:10 to 19:54 while another run filled the computer, and then started by itself. `/build-check`: its check "verify" fails on that same row in `TESTED.md`; its check "tests" says that `machine.py` and `tests/machine.py` have no test lane, and it did not certify the result because the log of this run changed meanwhile.
-- **Gate:** Not asked yet
+- **Gate:** Refused: `machine.py` and `tests/machine.py` are new files that its settings on main do not know (asked at step 7)
 - **What changed:** New: `machine.py` and `tests/machine.py`. Changed: `GUARDRAILS.md`, `run.py`, `page.py`, `breaks.py`, `test.py`, `PRINCIPLES.md`, `TESTS.md` and `CLAUDE.md`. The branch took in the run "Findings become runs", with one clash in `test.py`: both sides had added checks at the same place, and both stayed. Nothing was deleted.
 - **Problems and fixes:** On a full computer a program with a lower priority can stand still for many seconds, so a check that waited ten seconds for something could give up too early: it now counts its looks and not the seconds. `.gstack/pregate.json` now says that the test command covers `machine.py` and `tests/machine.py`, as it does for the other scripts; gstack reads that only from `main`.
 - **Still open:** The full pass of `breaks.py` and the answer of gstack's gate, which asks GitHub and so was left to the session. Work that waits writes in the log, so a file changes while gstack's check runs, and gstack then does not certify that check: it has to be asked again when there is room. While work waits in the background and Claude does something else, that time is not counted as work either. The planted faults keep the processor near its limit, so other heavy work can wait until they are done: fixed at step 6. `breaks.py` looks for changed older checks only in `test.py`, not in `tests/machine.py`.
@@ -147,12 +147,12 @@ Promises: 4
 ## Step 6. Evidence
 
 - **Who:** Claude, with a checker that has a clean context
-- **In short:** read twice by a checker: all four promises met and the eight points of the first reading gone; the second reading found one thing that the fixes broke, which is repaired and not read yet
-- **What happened:** A reader with a clean context read the run against the promises and named eight points. All eight are fixed. 1: the merge waited without a word; now it asks for room itself, on the screen and with the time, and a merge that is ended leaves no job behind that waits. 2: two jobs that waited shared one line in the log; now the log goes back to work only when the last one has its room, also when a part is logged meanwhile. 3: planted faults held up other heavy work; now no new one starts while other work waits. 4: a killed wait stayed in the log; now its end is the last moment its program was seen, and the page no longer shows it. 5: a line about a wait could abort and commit; now it never does. 6: a log that could not be written let work start at the limit; now the work goes on waiting for room and says so. 7: nothing checked that `breaks.py` passes on its look at the computer; now a check does. 8: a report that is not there is refused. The second reading, of `b6c7b29`, found all eight gone and all four promises met. It named one thing that the fixes broke: while a job of the run had to wait, no line of the log was held against the two limits, so five failing tries did not abort a run. Now a try, a part or a step that Claude logs is its own line, held against both limits, and only the lines that a wait itself writes never abort. What Claude does beside such a job counts as work from the line it logs until the next line.
+- **In short:** read three times by a checker; all four promises met; `/review` clean
+- **What happened:** A reader with a clean context read the run against the promises and named eight points. All eight are fixed. 1: the merge waited without a word; now it asks for room itself, on the screen and with the time, and a merge that is ended leaves no job behind that waits. 2: two jobs that waited shared one line in the log; now the log goes back to work only when the last one has its room, also when a part is logged meanwhile. 3: planted faults held up other heavy work; now no new one starts while other work waits. 4: a killed wait stayed in the log; now its end is the last moment its program was seen, and the page no longer shows it. 5: a line about a wait could abort and commit; now it never does. 6: a log that could not be written let work start at the limit; now the work goes on waiting for room and says so. 7: nothing checked that `breaks.py` passes on its look at the computer; now a check does. 8: a report that is not there is refused. The second reading, of `b6c7b29`, found all eight gone and all four promises met. It named one thing that the fixes broke: while a job of the run had to wait, no line of the log was held against the two limits, so five failing tries did not abort a run. Now a try, a part or a step that Claude logs is its own line, held against both limits, and only the lines that a wait itself writes never abort. What Claude does beside such a job counts as work from the line it logs until the next line. The third reading, of `35b5a11`, found this repair good and nothing left to fix. `/review` read the whole change at the same commit and found nothing.
 - **Evidence:** RESULT Before the fixes the changed checks failed with "the merge does not ask for room itself, on the screen, or the checks it starts ask once more where nobody sees it" and "another planted fault starts at one of the two limits, or while other heavy work waits"; the check of promise 3 stopped at the first call that did not exist yet. Each point then has a planted fault that is caught. A real program that held a note and was killed: held before, not held after. A real run of all checks was stopped while it waited, at 20:44: the next one put the end of that wait in the log by itself, at 20:44:57, and took its note away. The whole test command after the fixes: 52 of 54 promises pass. The two that fail are "What is tested, 1" (no full pass of `breaks.py` yet) and "Shipping, 4" (gstack's gate not asked yet). For the second reading both halves of the check failed first, with "what Claude does while a job waits in the background does not count as work from the line it logs" and "while a job waits, a try or a part that Claude logs is not held against the limits", and each half has a planted fault that is caught. The whole test command after this repair: again 52 of 54, with the same two that fail.
 - **What changed:** `run.py`, `machine.py`, `test.py`, `breaks.py`, `page.py`, one sentence in `GUARDRAILS.md`, and `tests/machine.py`.
 - **Problems and fixes:** One new planted fault was missed at first, because the check did not look at the log while a job still waits: it does now. The check of promise 3 takes under 1 second in place of 4 to 7, and all four together 3 to 5 seconds: the check of promise 3 no longer makes real git folders.
-- **Still open:** A reading of the last repair. Work beside a job that waits counts only from a line that Claude logs, and until any next line, also one of another job. The full pass of `breaks.py`, which writes the rows of `TESTED.md`, and the answer of gstack's gate.
+- **Still open:** When two jobs wait at the same time, some work of Claude beside them is not counted (#134). The full pass of `breaks.py`, which writes the rows of `TESTED.md`.
 
 ## Step 7. Real run
 
