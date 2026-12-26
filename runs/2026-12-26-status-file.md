@@ -14,7 +14,7 @@
 
 | # | Decision | Claude recommends | Why | Reply |
 | --- | --- | --- | --- | --- |
-| 1 | End this run without a merge? The new repo core-scheduler takes over the whole job, and it has two more questions on the page | Yes | You made it smaller: one repo, one task, and Claude Duet reads one status file. So nothing is left to build in core. The work stays saved on its branch | "yes", or "keep it" |
+| 1 | End this run without a merge? The new repo core-scheduler takes over the whole job, and it has two more questions on the page | Yes | You made it smaller: one repo, one task, and one status file. So nothing is left to build in core. The work stays saved on its branch | "yes", or "keep it" |
 
 ## The promises of this run
 
