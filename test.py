@@ -1782,6 +1782,17 @@ def n_log(text):
     return None
 
 
+def this_computer():
+    """The checks on the limits for this computer, from tests/machine.py next to this file."""
+    spec = importlib.util.spec_from_file_location("machine_checks", Path(__file__).with_name("tests") / "machine.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.load_script = load_script
+    return module.m_limits, module.m_waits, module.m_side
+
+
+m_limits, m_waits, m_side = this_computer()
+
 GROUPS = [
     ("The principles file", [
         ("One file holds principle 1 and nothing else.", p1),
@@ -1841,6 +1852,12 @@ GROUPS = [
         ("Several runs can be open at the same time in one session. Each has its own branch and its own folder, and no run changes the files of another. After one run is merged, every other open run takes in the new main and passes every check again before it is merged. A clash between the promises of two runs goes to Charlie.", n_apart),
         ("The page opens each run with its status: when it started, how long it has been running, a progress bar over the ten steps that also moves inside a step, and when it is expected to be done. The estimate says what it is based on, leaves out the time spent waiting for Charlie, and says so when it has passed or when there is nothing to base it on.", n_status),
         ("Every run keeps a log of its times, written by a script from the computer's clock: when each step and each part of a step began and ended, whose turn it was, and every estimate. When the run is finished, the page shows the first estimate next to the time it took.", n_log),
+    ]),
+    ("This computer", [
+        ("The guardrails hold two lines for this computer: the processor in use and the memory in use, each with a number that Charlie gave. A script measures both from the computer itself, over all programs and not only Claude's.", m_limits),
+        ("Heavy work starts only while both are under their limits. Heavy work is a run of all checks, the planted faults, a browser or a new builder. At a limit it waits, and it starts by itself when both have been under for ten seconds.", m_waits),
+        ("Waiting for the computer is logged and does not count as work time. The page shows how much of each is in use, what waits and since when.", None),
+        ("The planted faults are tried side by side, as many at once as the limits allow, and they give way to Charlie's own programs. The result is the same as one after the other.", m_side),
     ]),
 ]
 
