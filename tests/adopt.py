@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = named_report = rails_reason = MADE = None  # the folder under test, two helpers of test.py, and the made-up world to copy
@@ -421,6 +421,15 @@ def waiting(home, script, report):
         return "the page does not say that a run in another repo can go on"
     if "is settled" not in refused(script.main, ["wait", other.stem, "how a letter ends", str(report)]):
         return "a run in another repo waits for code of that repo that is settled"
+    now, folder = datetime.now().astimezone(), report.parent.parent
+    log = [{"at": (now - timedelta(hours=1)).isoformat(), "step": "1", "turn": "Claude"}]
+    for path in (path for path in folder.rglob("*") if path.is_file()):
+        os.utime(path, (1, 1))
+    if len(script.looked(report, log, now)) != 2:
+        return "a run in another repo in which nothing changed for an hour does not stand still"
+    write(folder / "pages" / "home.txt", "hello\n")  # the product of this repo lives in a folder with the name of core's own
+    if len(script.looked(report, log, now)) != 1:
+        return "work in a folder called pages of another repo counts as standing still"
     script.main(["stop", str(other)])
     script.main(["step", "1", str(report)])
     return None

@@ -515,6 +515,7 @@ BREAKS = [
     ("a_adopt", "the page does not say what is not counted in another repo", swap(G, "if repo and name == run.PROMISES else", "if False else")),
     ("a_adopt", "the lines for step 7 of another repo hold the issues of core", swap(G, 'else script("breaks").counter(repo))', 'else script("breaks").counter())')),
     ("a_adopt", "without a table of what is tested the lines for step 7 end in a traceback", swap(G, 'if not (home / "TESTED.md").exists():', "if False:")),
+    ("a_drive", "work in a folder called pages of another repo counts as standing still", swap(N, "and Path(folder, name) != page]", 'and name != "pages"]')),
     ("a_drive", "a run in another repo looks for the code it waits for in core", swap(N, "read_log(log_of(report)), HOME or ROOT", "read_log(log_of(report)), ROOT")),
     ("a_drive", "the page looks in core for the code a run of another repo waits for", swap(G, "status_part(log, clock, path.parent.parent)", "status_part(log, clock)")),
     ("a_own", "a copy of the script that measures the computer is not seen", swap(A, '"machine.py", ', "")),

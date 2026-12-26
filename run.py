@@ -115,9 +115,9 @@ def worked(log, until=None):
 
 def signs(report, log):
     """When there was a sign of work since the last line of a log: that line, and each file in the folder of the run that changed later. The log itself is none, because the scripts write it when they look."""
-    found, own = [when(log[-1])], log_of(report).name
+    found, own, page = [when(log[-1])], log_of(report).name, (shared() or ROOT / "pages").resolve()
     for folder, inside, files in os.walk(Path(report).resolve().parent.parent):
-        inside[:] = [name for name in inside if name not in (".git", "pages", "__pycache__")]  # git and the page of every run write there
+        inside[:] = [name for name in inside if name not in (".git", "__pycache__") and Path(folder, name) != page]  # git writes there, and the page script of core; a folder called pages in another repo is work
         for name in files:
             with contextlib.suppress(OSError):  # it is gone again
                 found.append(datetime.fromtimestamp(os.stat(os.path.join(folder, name)).st_mtime).astimezone().replace(microsecond=0))
