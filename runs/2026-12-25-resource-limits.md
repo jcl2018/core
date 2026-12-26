@@ -3,7 +3,7 @@
 ## Summary
 
 - **Goal:** "start another run to add 2 more actually some resource requirements to the rail, for example memory or CPU. Help me figure out what necessary resources you need based on the the machine performance."
-- **Result:** Charlie approved the four promises, with 90% for the processor and 90% for the memory. The build has started.
+- **Result:** Charlie approved the four promises, with 90% for the processor and 90% for the memory. It is built and read, and waits for its full pass of planted faults.
 - **Files and lines:** Counted at step 7.
 - **Needs Charlie:** Nothing until step 7.
 - **Now at:** Step 6. Evidence
@@ -78,13 +78,24 @@ Promises: 4
 
 | Promise | New test case | It would catch | Result |
 | --- | --- | --- | --- |
+| 1 | A number that is not the last one you gave fails. | A limit that Claude changes | Pass |
+| 2 | With both under their limit the work starts at once. | Work that waits for nothing | Pass |
+| 2 | With one at its limit the work waits, and starts when there is room. | A computer that you cannot use any more | Pass |
+| 3 | An hour of waiting adds nothing to the work time of the run. | Waiting that looks like work | Pass |
+| 3 | The page names what waits and since when. | A run that stands still and nobody knows why | Pass |
+| 4 | Side by side gives the same table as one after the other. | A faster pass with other results | Pass |
+| 4 | While you use the computer, fewer are tried at once. | Tests that take your computer away | Pass |
 
 | # | Promise | What was built | Not covered |
 | --- | --- | --- | --- |
+| 1 | The guardrails hold two lines for this computer: the processor in use and the memory in use, each with a number that Charlie gave. A script measures both from the computer itself, over all programs and not only Claude's. | Two lines in the list: processor 90 percent, memory 90 percent. `machine.py` measures both over all programs. | It only knows Windows. On a computer it cannot measure, the work starts and says so. |
+| 2 | Heavy work starts only while both are under their limits. Heavy work is a run of all checks, the planted faults, a browser or a new builder. At a limit it waits, and it starts by itself when both have been under for ten seconds. | All checks, the planted faults and the merge ask for room by themselves. Claude asks for a browser and a new builder. | Whether Claude asks before a browser or a builder rests on Claude. |
+| 3 | Waiting for the computer is logged and does not count as work time. The page shows how much of each is in use, what waits and since when. | The log and the page say what waits, for what and since when. Both bars stand with the other guardrails. | When two jobs wait at once, some work beside them is not counted (#134, planned for its own run). |
+| 4 | The planted faults are tried side by side, as many at once as the limits allow, and they give way to Charlie's own programs. The result is the same as one after the other. | `breaks.py` tries several faults at once, with a lower priority than your programs. One always goes on, so that the pass ends. | A full computer slows your other heavy work a little: new faults wait for it, those that run do not. |
 
 - **Totals:** Not yet
-- **For accepting:** Not yet
-- **Against accepting:** Not yet
+- **For accepting:** 31 planted faults gave the same result side by side and one after the other, in 1085 seconds against 1743. Three readings by a checker that did not build it; its faults are fixed.
+- **Against accepting:** On a full day the planted faults of one run still take about an hour. When the computer is full, runs wait for each other.
 
 ## Step 1. Goal
 
