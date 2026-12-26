@@ -8,7 +8,8 @@ How to fill this in:
 - Keep every heading and every field name as written, because `python test.py` checks them.
 - `python run.py open` makes this copy and starts the log of the run's times. Move the run with `python run.py step`, which also writes "Now at", and bring the report up to date every time: the page is built from it with `python page.py`. A step that has not happened yet says: Waiting for <what>.
 - "In short" holds two to four short facts for the step's box on the page, split by "; ". After a way back, write: Pass 1: fact; fact | Pass 2: fact. Write - while there is nothing to show, and start with the word Skipped for a step that was skipped.
-- Every hole the checker finds in the checks goes in `GAPS.md` as a row that names this run, not only here.
+- Every hole the checker finds in the checks becomes an issue with `python run.py find`, and its number stands here.
+- At step 3 describe the pictures of the run in the part "The pictures of this run": one ### part for each picture. A place is a row a to e and a column 1 to 3. An icon is one of the names in `page.py`. A number is a test case, or an issue such as #7, and stands at a box (a1) or on an arrow (a1>a2). A promise without a picture gets a line: Not drawn: 9, because ...
 - Name every question put to Charlie and quote his answer, so that a one-word answer can be traced to its question.
 - At step 2 draw each promise in the part "The promises of this run": one row for each promise, numbered like the table in step 2.
 - At step 6 fill in the part "What was delivered": the new test cases of each promise first, then one row for each promise of the run. Until then, leave its tables without rows and write "Not yet" in its three fields.
@@ -23,7 +24,7 @@ How to fill this in:
 - **Result:** <waiting for Charlie's verdict at step 7; later, finished, or the step where the run stopped and why>
 - **Files and lines:** <each file with its line count>
 - **Needs Charlie:** <what Charlie must still decide, and what is unchecked, or Nothing>
-- **Now at:** <Step N. Name of the step the run waits at, or Finished>
+- **Now at:** <Step N. Name of the step, written by `python run.py`, with ", stopped" or ", aborted" behind it; or Finished>
 - **Ways back taken:** <None, or for example: the want is new: back to 2 (once)>
 - **Page:** <the link of the one page of the repo, from `CLAUDE.md`>
 - **Checker:** <Not read yet; or: Read once, not since the last fix; or: Read again after the last fix>
@@ -36,6 +37,24 @@ How to fill this in:
 | # | When | What must happen | What must never happen | Mark | Old wording |
 | --- | --- | --- | --- | --- | --- |
 | 1 | <when the promise applies> | <what must happen then> | <what must never happen> | <New, Changed, Unchanged or Dropped> | <the old wording of a changed promise, or -> |
+
+## The pictures of this run
+
+### <what the picture shows>
+
+Promises: <the numbers of the promises that share it>
+
+| Place | Icon | Name | Note | Look |
+| --- | --- | --- | --- | --- |
+| a1 | <icon> | <a name> | <a few words> | <claude, you, bad, plain or store> |
+
+| From | To | Word | Look |
+| --- | --- | --- | --- |
+| a1 | a2 | <a word, or -> | <good, bad, old or blocked> |
+
+| Mark | Where | What it says | Result |
+| --- | --- | --- | --- |
+| 1 | a1>a2 | <a test case, in one line> | <planned, pass or fail; for an issue its kind> |
 
 ## What was delivered
 
@@ -101,6 +120,7 @@ How to fill this in:
 - **In short:** <two to four short facts for the page>
 - **What happened:** <what was built>
 - **Evidence:** <the test output after the build, and what /build-check found>
+- **Gate:** <Not asked yet; later: Would ship; or: Refused: X (solved: how); Y (asked at step 7)>
 - **What changed:** <each file, new or changed, with its line count>
 - **Problems and fixes:** <each problem and what was done, or None>
 - **Still open:** <what is unanswered, or Nothing>
