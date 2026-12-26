@@ -280,6 +280,18 @@ def a_first(_text):
         script.main(["repo", str(home / "newsletter")])
         if "behind" not in told_by(script.main, ["merge", str(home / "newsletter"), "Yes"]) or "adopt-core" not in git(home / "newsletter", "log", "-1", "--format=%s", "origin/main"):
             return "a repo that has a main does not get the lines, or nobody is told that its folder is behind"
+        trading = home / "trading"
+        script.main(["repo", str(trading)])
+        git(trading, "switch", "-q", "adopt-core")
+        write(trading / "extra.txt", "nobody showed this to Charlie\n")
+        commit(trading)
+        git(trading, "switch", "-q", "main")
+        write(trading / "newer.txt", "main moved on\n")
+        commit(trading)
+        git(trading, "push", "-q", "origin", "main")
+        reason = refused(script.main, ["merge", str(trading), "yes"])
+        if reason or sorted(git(trading, "ls-tree", "--name-only", "origin/main").split()) != ["CLAUDE.md", "newer.txt", "readme.txt"]:
+            return f"the merge brings along what somebody else put on the branch, or does not go on when main has moved: {reason[:100]}"
         return first_run(home, repo)
 
 
@@ -375,7 +387,7 @@ def working(home, script, report, folder):
     git(folder, "remote", "set-url", "origin", "https://github.com/owner/newsletter.git")
     script.gh = lambda path, data=None, method="POST": sent.append(path) or ({"number": 7} if data else [])
     write(home / "words.md", "The letter has no end.\n")
-    script.main(["find", "fault", "The letter, 1", "Claude in a-run", "No end", str(home / "words.md"), str(folder)])
+    script.main(["find", "fault", "The letter, 1", "Claude in the run The letter", "No end", str(home / "words.md"), str(folder)])
     script.main(["next", str(folder)])
     if not sent or [path for path in sent if not path.startswith("repos/owner/newsletter/issues")]:
         return "a finding about another repo is not an issue of that repo"
@@ -399,7 +411,7 @@ def working(home, script, report, folder):
         write(report, text)
         if not merges("the run is not finished"):
             return "a run in another repo is merged before its report is filled in, with Charlie's verdict in it"
-    write(report, done_report("# Run report: Findings become runs", "# Run report: The letter"))
+    write(report, done_report("- **Skill questions:** None", "- **Skill questions:** None. The letter opens with an <h1> and a <b>."))
     write(folder / "letter.txt", "bye\n")
     if not merges("the test command fails"):
         return "a run in another repo is merged although the tests of that repo fail"
@@ -434,16 +446,29 @@ def a_safe(_text):
         for finder, text in (("Checker in 2026-12-26-letter", "x"), ("Claude in the run 2026-12-26-Letter", "x"), ("Claude in letter", "x"), ("Claude in a chat", "seen in 2026-12-26-letter")):
             if "newsletter" not in find(here, finder, text=text) or "newsletter" not in find(there, finder, str(home / "trading"), text=text) or sent:
                 return "a finding that names a run of one repo goes to another repo"
-        if find(there, "Checker in 2026-12-26-letter", str(repo)) or find(here, "Claude in a chat") or len(sent) != 2:
+        for finder in ("Checker in 2026-12-26-lettre", "Claude in a chat"):
+            if "no run" not in find(here, finder) or "no run" not in find(there, finder, str(repo)) or sent:
+                return "a finding that names a run nobody knows is sent"
+        write(core / "runs" / "2026-12-26-more.md", "# Run report: More of it\n")
+        commit(core)
+        git(core, "push", "-q", "origin", "main")
+        if find(there, "Checker in 2026-12-26-letter", str(repo)) or find(here, "Claude in the run More of it, second reading") or len(sent) != 2:
             return "a finding is refused although it goes to the repo of its run"
+        write(home / "words.md", f"The mail goes out with SG.{FAKE[:22]}.{FAKE[:22]} in it.\n")
+        if "key" not in find(here, "Claude in more") or len(sent) != 2:
+            return "a key that no commit may hold can go into a public issue"
+        if os.name == "nt":
+            (home / "trading").rename(home / "Trading")
+            if adoption(core).damaged():
+                return "a repo counts as damaged when only the capital letters of its folder changed"
         (home / "trading" / ".git" / "HEAD").rename(home / "trading" / ".git" / "HEAD-lost")
         for core_or_shared, words in ((shared, ["part", "1", "2", "a part", str(report)]), (core, ["open", "more", "More"])):
             one = runner(core_or_shared)
             told = told_by(lambda: (one.adoption().settle(), one.main(words)))
             if "refused" in told:
                 return f"one damaged folder stops the work on every other repo: {told[:150]}"
-        told = told_by(load(shared / "page.py").main, [str(report)])
-        if "trading" not in told or "trading" not in (core / "pages" / "live.html").read_text(encoding="utf-8").split('class="versions"', 1)[-1][:900]:
+        told = told_by(load(shared / "page.py").main, [str(report)]).lower()
+        if "trading" not in told or "trading" not in (core / "pages" / "live.html").read_text(encoding="utf-8").split('class="versions"', 1)[-1][:900].lower():
             return "a damaged repo is not named on the page and in the message"
     return None
 
@@ -486,6 +511,7 @@ def a_own(_text):
     bad = {"a key": {"a.txt": f"use {key} here\n", "b.pem": "-----BEGIN RSA " + "PRIVATE KEY-----\n", "c.py": f'api_key = "{long}"\n', ".env": f"MAIL_TOKEN={'FAKE' * 5}\n",
                      "sendgrid.txt": f"SG.{FAKE[:22]}.{FAKE}\n", "mailchimp.txt": "fa4e" * 8 + "-us21\n", "resend.txt": f"re_{FAKE[:8]}_{FAKE[:24]}\n", "stripe.txt": f"use sk_live_{FAKE[:24]}\n",
                      "slack.txt": f"https://hooks.slack.com/services/T{FAKE[:8]}/B{FAKE[:8]}/{FAKE[:24]}\n", "smtp.txt": f"smtp://owner:{long}@mail.example.com:587\n",
+                     "head.py": f'send(headers={{"Authorization": "Bearer {long}"}})\n', "head.js": f'"Authorization": "Token {long}",\n', "set.py": f'os.environ["MAIL_API_KEY"] = "{long}"\n', "Dockerfile": f"ENV X_API_KEY {long}\n",
                      "set.sh": f"export X_API_KEY={long}\n", "indented.txt": f"    MAIL_TOKEN={long}\n", "settings.py": f'SECRET_KEY = "{long}"\n', "lower.ini": f"mail_password={long}\n", "app.yaml": f"mail:\n  api_token: {long}\n"},
            "e-mail address": {"d.txt": f"write to {OWNER.upper()}\n"},
            "copy of the loop": {"tools/start.py": (ROOT / "run.py").read_text(encoding="utf-8").replace("Charlie", "The owner"), "rules.md": (ROOT / "PRINCIPLES.md").read_text(encoding="utf-8")}}
@@ -504,6 +530,8 @@ def a_own(_text):
         write(repo / "reads.py", 'import os\nAPI_KEY=os.environ["X_API_KEY"]\ntoken = os.environ["X_API_KEY"]\nsend(\n    token=token_from_file_v2,\n    API_KEY=os.environ["X_API_KEY"])\nurl = f"smtp://{user}:{password}@mail"\n')
         write(repo / ".env.example", "X_API_KEY=\nMAIL_TOKEN=\nmail_password=\nSMTP_URL=\n")
         write(repo / "send.sh", 'export X_API_KEY="${X_API_KEY}"\nexport MAIL_TOKEN=$OTHER_MAIL_TOKEN\nAPI_KEY=os.environ["X_API_KEY"] python send.py\n')
+        write(repo / "words.env", "KEYWORDS=economy,markets,tech\nCAMPAIGN=re_engagement_campaign_subject_line\nSMTP_PASSWORD=change-me-please\nMAIL_TOKEN_FILE=/run/secrets/mail\nSECRET_KEY_FILE=/run/secrets/key\n")
+        write(repo / "head.py", 'send(headers={"Authorization": f"Bearer {token_from_file_v2}"})\n')
         write(repo / "work.yml", "with:\n  api_token: ${{ secrets.X_API_KEY }}\n  key: linux-pip-3-12-cache\n  max_tokens: 100000000000\n")
         git(repo, "add", "-A")
         told = refused(script.main, ["check", str(repo)])
@@ -520,11 +548,20 @@ def a_own(_text):
             commit(repo)
         if "a key" not in refused(script.main, ["check", str(repo)]):
             return "a key in an earlier commit of the branch is not seen"
+        for line, let in (("- **No key:** `a.txt`.", False), ('- **No key:** `b.txt`. Charlie: "that is no key"', False), ('- **No key:** `a.txt`. Charlie: "that is no key"', True)):
+            write(repo / "runs" / "earlier.md", f"# Run report: Earlier\n\n{line}\n")
+            if bool(refused(script.main, ["check", str(repo)])) == let:
+                return "what only looks like a key has no way out, or gets out without Charlie's words or for another file"
+        write(repo / "a.txt", f"write to {OWNER}\n")
+        git(repo, "add", "a.txt")
+        if "e-mail address" not in refused(script.main, ["check", str(repo)]):
+            return "a file that holds no key may hold the owner's own e-mail address"
+        git(repo, "commit", "-q", "-m", "gone", "a.txt")
         git(repo, "switch", "-q", "-c", "run/staged", "adopt-core")
         for name, text in [one for files in bad.values() for one in files.items()]:
             write(repo / name, text)
         git(repo, "add", "-f", ".")
-        told = refused(script.main, ["check", str(repo)]).splitlines()
+        told = [line for line in refused(script.main, ["check", str(repo)]).splitlines() if "**No key:**" not in line]
         for what, name in [(what, name) for what, files in bad.items() for name in files]:
             if not [line for line in told if what in line and f"in {name}," in line]:
                 return f"{what} in {name} is not refused before the commit"
@@ -578,6 +615,12 @@ def a_version(_text):
         if "1.1.0 waits for the run red in newsletter" not in page.write(own).read_text(encoding="utf-8"):
             return "the page does not show the version that waits, with the run it waits for"
         at_step(repo, "red", "3", "Charlie")
+        head = home / "trading" / ".git" / "HEAD"
+        head.rename(head.with_name("HEAD-lost"))
+        script.settle()
+        if used() != "v1.0.0" or "1.1.0 waits for trading, which git cannot read" not in " ".join(script.notes()):
+            return "the version changes while git cannot read a repo that may be building, or the page does not name that repo"
+        head.with_name("HEAD-lost").rename(head)
         kept = state(repo), state(home / "trading")
         subprocess.run([sys.executable, str(shared / "run.py"), "none"], capture_output=True)  # any command of the loop brings the repos along
         if used() != "v1.1.0" or "One more rule" not in (shared / "PRINCIPLES.md").read_text(encoding="utf-8"):

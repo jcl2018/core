@@ -1106,6 +1106,7 @@ def w3(text):
             (7, "fault", "planned", "Shipping, 3", "text-7"), (8, "fault", "accepted", "Shipping, 3", "text-8"), (9, "weak check", "open", "made-up, 1", "text-9"), (10, "rests on Claude", "open", "All", "text-10")]:
         return "the script counts an issue by somebody else, a pull request or an issue without one of the three labels, or misses one"
     script.repo, script.gh = lambda: "owner/repo", lambda path, data=None, method="POST": sent.append((path, data, method)) or (RAW if data is None else {"number": 14})
+    script.names_of = lambda _repo: {"a-run"}  # the made-up run of the findings below
     with tempfile.TemporaryDirectory() as folder:
         words = Path(folder) / "words.md"
         for private in ("write to some.one" + "@example.com", "it lies in C:" + "\\Users\\somebody\\code", "see /home" + "/somebody/x", "the key is ghp" + "_a1B2c3D4e5F6g7H8i9J0", "password" + ": hunter2hunter2"):
@@ -2437,9 +2438,10 @@ def unfinished(root):
     if not path.exists():
         return f"there is no report runs/{name}.md"
     report = path.read_text(encoding="utf-8")
-    left = re.search(r"<[^<>\n]+>", report)
+    form = Path(__file__).with_name("runs") / "TEMPLATE.md"  # the form of core: other words between < and > are part of the report
+    left = next((one for one in re.findall(r"<[^<>\n]+>", form.read_text(encoding="utf-8")) if one in report), None)
     if left:
-        return f"its report still holds a placeholder: {left.group(0)[:40]}"
+        return f"its report still holds a placeholder: {left[:40]}"
     checks = (summary_reason, steps_reason, fields_reason, promises_reason, quotes_reason, pictures_reason, drawings_reason, delivered_reason, asked_reason, gate_reason, link_reason)
     reason = next((reason for check in checks if (reason := check(report))), None)
     if reason:

@@ -407,33 +407,36 @@ def planned():
 
 
 PRIVATE = {"an e-mail address": r"[\w.+-]+@[\w-]+\.\w", "a path in somebody's home folder": r"(?i)[a-z]:[\\/]+users[\\/]|/(?:users|home|c/users)/\w",
-           "something like a key": r"(?i)\b(?:sk|gh[a-z]|github_pat|xox[a-z]|akia|aiza)[-_]?[a-z0-9_-]{12,}|-----BEGIN|(?:password|token|secret|api[ _-]?key)\s*[:=]\s*\S{6,}|\b(?=\w*\d)(?=\w*[a-z])\w{32,}\b"}
+           "a password or a long code": r"(?i)(?:password|token|secret|api[ _-]?key)\s*[:=]\s*\S{6,}|\b(?=\w*\d)(?=\w*[a-z])\w{32,}\b"}
 
 
 def public(*texts):
-    """Refuse words that may not go into a public issue."""
-    for what, pattern in PRIVATE.items():
-        if any(re.search(pattern, text) for text in texts):
+    """Refuse words that may not go into a public issue: these, and whatever adopt.py takes for a key."""
+    for what, patterns in {**{what: [pattern] for what, pattern in PRIVATE.items()}, "something like a key": adoption().KEYS + adoption().PLAIN}.items():
+        if any(re.search(pattern, text, re.M) for pattern in patterns for text in texts):
             sys.exit(f"refused: the issue is public and the text holds {what}")
 
 
 def names_of(repo):
-    """What a finding can call the runs of a repo: the name of the report, and in small letters its short name and its title."""
+    """What a finding can call the runs of a repo, in small letters: the name of the report, its short name and its title."""
     reports = {path for folder in folders(repo) if folder.exists() for path in (folder / "runs").glob("2*.md")}
-    return {path.stem for path in reports}, {name.lower() for path in reports for name in (path.stem[11:], path.read_text(encoding="utf-8", errors="replace").split("\n")[0].partition(": ")[2])}
+    return {name.lower() for path in reports for name in (path.stem, path.stem[11:], path.read_text(encoding="utf-8", errors="replace").split("\n")[0].partition(": ")[2])} - {""}
 
 
 def at_home(finder, *texts):
-    """Refuse a finding that names a run of another repo than the one it goes to: that repo may be private."""
+    """Refuse a finding that names a run of another repo than the one it goes to, or a run that nobody knows: it may be a private one."""
     if not (ROOT / ".git").exists():
         return
-    said, run = " ".join([finder, *texts]).lower(), re.sub(r"^the run ", "", finder.partition(" in ")[2].strip().lower())
+    said, run = " ".join([finder, *texts]).lower(), re.sub(r"^(?:the )?run ", "", finder.partition(" in ")[2].strip().lower())
+    names = lambda some: any(re.match(re.escape(name) + r"(?=$|[,.;:]| \()", run) for name in some)
     target = adoption().first_of(HOME or ROOT)
     mine = names_of(target)
     for repo in [adoption().first_of(ROOT), *adoption().adopted(ROOT)]:
-        stems, others = names_of(repo) if repo != target else (set(), set())
-        if [stem for stem in stems - mine[0] if stem.lower() in said] or run in others - mine[1]:
+        others = names_of(repo) - mine if repo != target else set()
+        if names(others) or [name for name in others if re.match(r"\d{4}-", name) and name in said]:
             sys.exit(f"refused: this names a run of {repo.name}, so it goes to the issues of {repo.name} and nowhere else")
+    if not names(mine):
+        sys.exit(f"refused: {target.name} has no run that is called {finder.partition(' in ')[2]!r}. Name the run as its report does.")
 
 
 def find(kind, where, finder, title, words):

@@ -24,12 +24,15 @@ LOOP = ["PRINCIPLES.md", "TESTS.md", "GUARDRAILS.md", "CLAUDE.md", "run.py", "pa
 VERSION = r"\d+\.\d+\.\d+(?:\.\d+)?"
 MARK, BRANCH = "<!-- core: the loop of this repo -->", "adopt-core"
 CODE = r"(?![\"']?[$<{]|(?:process\.env|import\.meta|os\.environ|env|config|settings|secrets)\.|[A-Za-z_][\w.]*[(\[])"  # a value that is only read by its name
-KEYS = [r"\b(?:sk-[\w-]{20,}|(?:sk|rk)_(?:live|test)_\w{10,}|whsec_\w{16,}|re_\w{8,}_\w{16,}|SG\.[\w-]{16,}\.[\w-]{16,}|[0-9a-f]{32}-us\d{1,2}\b|eyJ[\w-]{10,}\.eyJ[\w-]{10,}|gh[a-z]_\w{30,}|github_pat_\w{20,}|xox[a-z]-[\w-]{10,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,})", r"-----BEGIN [A-Z ]*PRIVATE KEY",
+WORDS = r"(?![\"']?[A-Za-z]+(?:[-_,.][A-Za-z]+)+[\"']?[ \t]*(?:#.*)?$)"  # ordinary words, such as change-me-please
+NAME = r"[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)S?\d*(?:_[A-Z0-9_]*)?(?<!_FILE)(?<!_PATH)(?<!_DIR)(?<!_NAME)(?<!_ID)(?<!_URL)"
+KEYS = [r"\b(?:sk-[\w-]{20,}|(?:sk|rk)_(?:live|test)_\w{10,}|whsec_\w{16,}|re_[A-Za-z0-9]{8}_[A-Za-z0-9]{16,}|SG\.[\w-]{16,}\.[\w-]{16,}|[0-9a-f]{32}-us\d{1,2}\b|eyJ[\w-]{10,}\.eyJ[\w-]{10,}|gh[a-z]_\w{20,}|github_pat_\w{20,}|xox[a-z]-[\w-]{10,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,})", r"-----BEGIN [A-Z ]*PRIVATE KEY",
         r"hooks\.slack\.com/\w+/\w+/\w+", r"://[^\s/:@\"'`]*:(?![$<{*%]|pass(?:word)?@)[^\s/@\"'`]{3,}@",
-        r"(?i)(?:password|token|secret|(?:api|access|private|secret|auth)[_-]?key)[\"']?\s*[:=]\s*[\"'](?=[^\"'\s]*\d)(?=[^\"'\s]*[a-z])[^\"'\s]{12,}[\"']",
-        rf"^[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)[A-Z0-9_]*={CODE}\S{{12,}}"]
+        r"(?i)(?:password|token|secret|(?:api|access|private|secret|auth)[_-]?key)[\"']?\]?\s*[:=]\s*[\"'](?=[^\"'\s]*\d)(?=[^\"'\s]*[a-z])[^\"'\s]{12,}[\"']",
+        r"(?i)authorization[\"']?\s*[:=,]\s*[\"']?(?:bearer|token|basic)\s+(?=\S*\d)[\w.~+/=-]{12,}",
+        rf"^{NAME}={CODE}{WORDS}\S{{12,}}"]
 # without quotes a value is a name in a file of code, so these hold for every other file
-PLAIN = [rf"^[ \t]*(?:-[ \t]+)?(?:export[ \t]+)?[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)[A-Z0-9_]*={CODE}\S{{12,}}",
+PLAIN = [rf"^[ \t]*(?:(?:-[ \t]+)?(?:(?:export|ENV)[ \t]+)?{NAME}=|ENV[ \t]+{NAME}[ \t]+){CODE}{WORDS}\S{{12,}}",
          rf"(?i)^[ \t]*(?:-[ \t]+)?(?:export[ \t]+)?[\"']?[\w.-]*(?:(?:api|access|private|secret|auth)[_-]?key|token|secret|password|passwd)[\"']?[ \t]*[:=][ \t]*{CODE}(?=\S*\d)(?=\S*[a-z])[\w+/=~!@#%^&*-]{{12,}}[\"']?,?[ \t]*(?:#.*)?$"]
 SOURCE = (".py", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".svelte", ".go", ".rs", ".rb", ".php", ".java", ".kt", ".swift", ".cs", ".c", ".h", ".cpp")
 
@@ -138,7 +141,9 @@ def listed(core=CORE):
 
 
 def sound(repo):
-    return repo.is_dir() and git(repo, "worktree", "list", "--porcelain", check=False).startswith(f"worktree {repo.as_posix()}\n")
+    """Whether git can read a repo. Two paths are the same here when they are the same for this computer, so on Windows capital letters make no difference."""
+    first = re.match(r"worktree (.*)", git(repo, "worktree", "list", "--porcelain", check=False) if repo.is_dir() else "")
+    return bool(first) and Path(first[1]) == repo
 
 
 def adopted(core=CORE):
@@ -148,12 +153,12 @@ def adopted(core=CORE):
 
 def damaged():
     """A line for each repo that adopted core and cannot be read. Its runs count nowhere, and every other repo goes on."""
-    return [f"The repo {repo.name} cannot be read by git. Its runs are not shown and not counted until its folder is whole again." for repo in listed() if not sound(repo)]
+    return [f"The repo {repo.name} cannot be read by git. Its runs are not shown and not counted, and no new version of core comes, until its folder is whole again or Charlie says that it is gone for good." for repo in listed() if not sound(repo)]
 
 
 def building():
-    """The runs of other repos in which something is being built: from step 4 on, until they are over, also while they are aborted. A log that cannot be read counts too."""
-    held = []
+    """The runs of other repos in which something is being built: from step 4 on, until they are over, also while they are aborted. A log or a repo that cannot be read counts too."""
+    held = [f"{repo.name}, which git cannot read" for repo in listed() if not sound(repo)]
     for repo in adopted():
         for folder, name in folders(repo).items():
             log = folder / "runs" / f"{name}.times.jsonl"
@@ -220,6 +225,13 @@ def loop_files():
     return {path.relative_to(CORE).as_posix(): {line.strip() for line in path.read_text(encoding="utf-8", errors="replace").splitlines() if len(line.strip()) > 20} for path in paths}
 
 
+def no_keys(repo):
+    """The files of which the report of this run says, with Charlie's words, that what looks like a key in them is none."""
+    report = Path(repo) / "runs" / f"{git(repo, 'branch', '--show-current').removeprefix('run/')}.md"
+    text = report.read_text(encoding="utf-8", errors="replace") if report.exists() else ""
+    return set(re.findall(r'(?m)^- \*\*No key:\*\* `([^`\n]+)`\. Charlie: "[^"\n]{2,}"', text))
+
+
 def problems(repo, branch="HEAD"):
     """What may not go into a commit: in what is staged, and in the commits of the branch that main does not have; for another branch only its commits. It names the place and never the words."""
     known = lambda name: git(repo, "rev-parse", "-q", "--verify", name, check=False)
@@ -230,13 +242,17 @@ def problems(repo, branch="HEAD"):
     looked = [("what is staged", author, added_lines(git(repo, "diff", "--cached", *how)))] if branch == "HEAD" else []
     looked += [(f"commit {short}", people, {"its message": message.splitlines(), **added_lines("\1".join(patch))}) for short, people, message, *patch in commits]
     mine, loop, is_core, found = own_addresses(repo), loop_files(), first_of(repo) == first_of(CORE), []
+    fine, looks = no_keys(repo), False
     for where, people, files in looked:
         if any(address in people.lower() for address in mine):
             found.append(f"the owner's own e-mail address as the author of {where}")
         for name, lines in files.items():
             text = "\n".join(lines)
             if any(re.search(key, text, re.M) for key in KEYS + ([] if name.endswith(SOURCE) else PLAIN)):
-                found.append(f"something like a key in {name}, {where}")
+                if name in fine:
+                    print(f"{name} holds something like a key, {where}. It is let through, because the report of the run says with Charlie's words that it is none.")
+                else:
+                    looks = found.append(f"something like a key in {name}, {where}") or True
             if any(address in text.lower() for address in mine):
                 found.append(f"the owner's own e-mail address in {name}, {where}")
             kept = {line.strip() for line in lines}
@@ -244,7 +260,7 @@ def problems(repo, branch="HEAD"):
                 report = source.endswith("TEMPLATE.md") and re.fullmatch(r"runs/\d[^/]*\.md", name)  # a run report is the form, filled in
                 if not is_core and not report and len(words & kept) * 2 > len(words):
                     found.append(f"a copy of the loop, {source}, in {name}, {where}")
-    return found
+    return found + (['Where it is no key, ask Charlie, and write in the summary of the run report: - **No key:** `FILE`. Charlie: "his words"'] if looks else [])
 
 
 # ---- adopting a repo ------------------------------------------------------------------
@@ -333,13 +349,14 @@ def adopt(path):
         head = f"commit refs/heads/{BRANCH}\nauthor {author}\ncommitter {committer}\ndata {len(said)}\n".encode() + said + (f"from {base}\n".encode() if base else b"")
         # git takes this as one whole: the files somebody works on and what they have staged stay as they are
         git(repo, "fast-import", "--quiet", "--done", input=head + f"M {row[0][:6] if row else '100644'} inline {row[1] if row else 'CLAUDE.md'}\ndata {len(new)}\n".encode() + new + b"\ndone\n")
+        git(repo, "config", "loop.lines", git(repo, "rev-parse", f"refs/heads/{BRANCH}"))  # the commit Charlie sees, and the only one that gets to main
     if repo not in listed():
         git(CORE, "config", "--add", "loop.repo", repo.as_posix())
     print(f"{repo.name}: " + ("it has adopted core already, and nothing in it changed" if done else f"the lines are on the branch {BRANCH}. Main gets them after Charlie's yes: python loop/scripts/adopt.py merge PATH \"his words\""))
 
 
 def merge(path, words):
-    """After Charlie's yes: bring the lines to main of the repo, also when it has no main yet."""
+    """After Charlie's yes: bring the lines to main of the repo, also when it has no main yet. Only the commit that adopting made gets there, and nothing else that lies on its branch."""
     repo = first_of(Path(path).resolve())
     if repo not in listed():
         sys.exit(f"refused: {path} has not adopted core")
@@ -348,18 +365,19 @@ def merge(path, words):
     if "origin" not in git(repo, "remote").split():
         sys.exit(f"refused: {repo.name} has no remote called origin. Make an empty repo for it on GitHub, and connect it: git remote add origin ADDRESS")
     git(repo, "fetch", "-q", "origin")
-    base, branch = (git(repo, "rev-parse", "-q", "--verify", name, check=False) for name in ("refs/remotes/origin/main", f"refs/heads/{BRANCH}"))
+    base, lines = git(repo, "rev-parse", "-q", "--verify", "refs/remotes/origin/main", check=False), git(repo, "config", "--get", "loop.lines", check=False)
     if base and MARK.encode() in claude_md(repo, base)[1]:
         print(f"{repo.name}: main has the lines already")
-    elif not branch:
-        sys.exit(f"refused: {repo.name} has no branch {BRANCH}. This makes it: python loop/scripts/adopt.py repo PATH")
-    elif base and git(repo, "merge-base", base, branch, check=False) != base:
-        sys.exit(f"refused: main of {repo.name} has moved on. Merge it into {BRANCH} first.")
+    elif not lines:
+        sys.exit(f"refused: nobody knows which commit of {repo.name} holds the lines. Give a branch {BRANCH} that is there another name, and adopt again: python loop/scripts/adopt.py repo PATH")
     else:
-        found = problems(repo, BRANCH)
+        tree = git(repo, "merge-tree", "--write-tree", base, lines, check=False) if base else ""
+        if base and not re.fullmatch(r"[0-9a-f]{40,64}", tree):
+            sys.exit(f"refused: main of {repo.name} has changed in the same place as the lines. Give the branch {BRANCH} another name, and adopt again: python loop/scripts/adopt.py repo PATH")
+        found = problems(repo, lines)
         if found:
             sys.exit("refused: " + "\n".join(found))
-        new = git(repo, "commit-tree", f"{branch}^{{tree}}", "-p", base, "-p", branch, "-m", f"Merge {BRANCH} into main") if base else branch
+        new = git(repo, "commit-tree", tree, "-p", base, "-p", lines, "-m", f"Merge {BRANCH} into main") if base else lines
         git(repo, "push", "-q", "origin", f"{new}:refs/heads/main")
         print(f"{repo.name}: the lines are on main, and its first run can open")
     bring(functools.partial(git, repo))
