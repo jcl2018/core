@@ -26,3 +26,7 @@
 {"at": "2026-12-25T22:29:29-08:00", "step": "7", "turn": "Charlie", "go": "Like this building run limit, building time limit, idle hour. Should be a warning.", "left": 23, "runs": 3}
 {"at": "2026-12-25T22:37:09-08:00", "step": "9", "turn": "Claude", "left": 23, "runs": 3}
 {"at": "2026-12-25T22:37:55-08:00", "step": "10", "turn": "Claude", "left": 21, "runs": 3}
+{"at": "2026-12-25T22:44:43-08:00", "step": "10", "turn": "the computer", "waits": "all checks", "full": ["Processor in use"], "since": "2026-12-25T22:44:42-08:00", "left": 14, "runs": 3}
+{"at": "2026-12-25T22:54:24-08:00", "step": "10", "left": 14, "runs": 3, "turn": "Claude"}
+{"at": "2026-12-25T22:55:21-08:00", "step": "10", "turn": "the computer", "waits": "all checks", "full": ["Processor in use"], "since": "2026-12-25T22:55:20-08:00", "left": 13, "runs": 3}
+{"at": "2026-12-25T22:55:50-08:00", "step": "10", "left": 13, "runs": 3, "turn": "Claude"}
