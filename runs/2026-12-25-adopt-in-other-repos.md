@@ -5,7 +5,7 @@
 - **Goal:** "this repo, similar to the original purpose of the Gented template, should be a template and can be easily converted to other stuff."
 - **Result:** Other repos can use the loop: one session, one page, one list of guardrails. The list of tools is gone, and nothing private goes to GitHub is a guardrail with the number 0. All 62 promises pass. Charlie said it is right.
 - **Files and lines:** 15 files, about 2200 lines added and 150 taken out. New: `loop/scripts/adopt.py`, `tests/adopt.py` and `CHANGELOG.md`.
-- **Needs Charlie:** Nothing now. The decisions below are answered.
+- **Needs Charlie:** Nothing: Charlie paused this run until the status file for Claude Duet is delivered.
 - **Now at:** Step 10. Ship
 - **Made with:** core without a version number (this run brings the first one), gstack 1.114.1.0; from step 7: core 1.0.0, gstack 1.114.1.0
 - **Aborted before:** 3 hours of work. Why: about 110 minutes in which nobody worked were counted as work, while this run waited for the run "Findings become runs" (issue #116). Solution: go on; the build is finished and waits for its full run of planted faults. Charlie: "Like this building run limit, building time limit, idle hour. Should be a warning."
