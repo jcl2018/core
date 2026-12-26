@@ -1,7 +1,7 @@
 """The checks of the promises on other repos. `test.py` loads this file and runs one check for each promise.
 
 Everything happens in a made-up world in a temp folder: a copy of core, a stand-in for GitHub, and two repos
-that adopt it. Their owner, the versions of the tools and the keys are made up too.
+that adopt it. Their owner, the version of gstack and the keys are made up too.
 """
 import contextlib
 import functools
@@ -17,11 +17,10 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-ROOT = named_report = MADE = None  # the folder under test, the made-up report of test.py, and the made-up world to copy
+ROOT = named_report = rails_reason = MADE = None  # the folder under test, two helpers of test.py, and the made-up world to copy
 OWNER = "owner@example.invalid"
 SCRIPT = "loop/scripts/adopt.py"
 FAKE = "FAKE0fake" * 4  # every key in these checks is made up from this when they run, so no file holds one
-GOOD = {"gstack": "9999.0", "Claude Code": "9999.0", "Python": "9999.0", "GitHub's command line tool": "9999.0"}
 
 
 # ---- the made-up world --------------------------------------------------------
@@ -87,16 +86,16 @@ def load(path):
     return module
 
 
-def adoption(core, **versions):
-    """The script that adopts a repo, from a made-up core, with made-up versions of the tools."""
+def adoption(core, gstack="9999.0"):
+    """The script that adopts a repo, from a made-up core, with a made-up version of gstack."""
     script = load(core / SCRIPT)
-    script.version_of = lambda tool: {**GOOD, **versions}[tool["Tool"]]
+    script.gstack = lambda: gstack
     return script
 
 
-def runner(core, **versions):
-    """run.py of a made-up core, with the same made-up tools."""
-    script, helper = load(core / "run.py"), adoption(core, **versions)
+def runner(core, gstack="9999.0"):
+    """run.py of a made-up core, with the same made-up gstack."""
+    script, helper = load(core / "run.py"), adoption(core, gstack)
     script.adoption = lambda: helper
     return script
 
@@ -172,7 +171,7 @@ def merge(script, folder):
 
 # ---- the checks, one for each promise -------------------------------------------
 
-CHECKS = ["a_adopt", "a_first", "a_drive", "a_work", "a_safe", "a_page", "a_own", "a_version", "a_tools"]
+CHECKS = ["a_adopt", "a_first", "a_drive", "a_work", "a_safe", "a_page", "a_own", "a_version", "a_private"]
 
 
 @functools.cache
@@ -419,13 +418,6 @@ def working(home, script, report, folder):
     write(folder / "letter.txt", "hello again\n")
     if not merges("") or git(folder, "tag"):
         return "a run in another repo whose tests pass is not merged, or gets a version of core"
-    write(folder / "key.txt", f"ghp_{FAKE}\n")
-    if not merges("something like a key"):
-        return "a run in another repo is merged with a key in it"
-    write(folder / "new.txt", f"ghp_{FAKE}2\n")
-    head = git(folder, "rev-parse", "HEAD")
-    if "not saved" not in refused(script.main, ["ask", "Which one?", str(report)]) or git(folder, "rev-parse", "HEAD") != head:
-        return "an abort commits a key"
     return None
 
 
@@ -455,9 +447,6 @@ def a_safe(_text):
         git(core, "push", "-q", "origin", "main")
         if find(there, "Checker in 2026-12-26-letter", str(repo)) or find(here, "Claude in the run More of it, second reading") or len(sent) != 2:
             return "a finding is refused although it goes to the repo of its run"
-        write(home / "words.md", f"The mail goes out with SG.{FAKE[:22]}.{FAKE[:22]} in it.\n")
-        if "key" not in find(here, "Claude in more") or len(sent) != 2:
-            return "a key that no commit may hold can go into a public issue"
         if os.name == "nt":
             (home / "trading").rename(home / "Trading")
             if adoption(core).damaged():
@@ -505,69 +494,25 @@ def a_page(_text):
 
 @apart
 def a_own(_text):
-    """Test case 14: a key, the owner's own e-mail address and a copy of the loop are refused."""
-    if missing(SCRIPT, "x"):
-        return "nothing refuses a key, an e-mail address or a copy of the loop in a commit"
-    key, long = f"ghp_{FAKE}", FAKE[:18]
-    bad = {"a key": {"a.txt": f"use {key} here\n", "b.pem": "-----BEGIN RSA " + "PRIVATE KEY-----\n", "c.py": f'api_key = "{long}"\n', ".env": f"MAIL_TOKEN={'FAKE' * 5}\n",
-                     "sendgrid.txt": f"SG.{FAKE[:22]}.{FAKE}\n", "mailchimp.txt": "fa4e" * 8 + "-us21\n", "resend.txt": f"re_{FAKE[:8]}_{FAKE[:24]}\n", "stripe.txt": f"use sk_live_{FAKE[:24]}\n",
-                     "slack.txt": f"https://hooks.slack.com/services/T{FAKE[:8]}/B{FAKE[:8]}/{FAKE[:24]}\n", "smtp.txt": f"smtp://owner:{long}@mail.example.com:587\n",
-                     "head.py": f'send(headers={{"Authorization": "Bearer {long}"}})\n', "head.js": f'"Authorization": "Token {long}",\n', "set.py": f'os.environ["MAIL_API_KEY"] = "{long}"\n', "Dockerfile": f"ENV X_API_KEY {long}\n",
-                     "set.sh": f"export X_API_KEY={long}\n", "indented.txt": f"    MAIL_TOKEN={long}\n", "settings.py": f'SECRET_KEY = "{long}"\n', "lower.ini": f"mail_password={long}\n", "app.yaml": f"mail:\n  api_token: {long}\n"},
-           "e-mail address": {"d.txt": f"write to {OWNER.upper()}\n"},
-           "copy of the loop": {"tools/start.py": (ROOT / "run.py").read_text(encoding="utf-8").replace("Charlie", "The owner"), "rules.md": (ROOT / "PRINCIPLES.md").read_text(encoding="utf-8")}}
+    """Test case 12: a copy of the loop in another repo is refused."""
+    copies = {"tools/start.py": (ROOT / "run.py").read_text(encoding="utf-8").replace("Charlie", "The owner"), "rules.md": (ROOT / "PRINCIPLES.md").read_text(encoding="utf-8")}
     with world() as home:
         script, repo = adoption(home / "core"), home / "newsletter"
-        git(repo, "config", "--add", "user.email", OWNER)
-        if "e-mail address" not in refused(script.main, ["repo", str(repo)]) or git(repo, "branch", "--format=%(refname:short)") != "main":
-            return "a repo adopts core with a commit that carries Charlie's own e-mail address"
-        git(repo, "config", "user.email", "1+owner@users.noreply.github.com")
-        write(home / "gitconfig", f"[user]\n\temail = {OWNER}\n[core]\n\tautocrlf = false\n")
-        os.environ["GIT_CONFIG_GLOBAL"] = str(home / "gitconfig")
         script.main(["repo", str(repo)])
         git(repo, "switch", "-q", "-c", "run/x", "adopt-core")
         write(repo / "runs" / "2026-12-26-x.md", (ROOT / "runs" / "TEMPLATE.md").read_text(encoding="utf-8").replace("<name of the run>", "X"))
-        write(repo / "fine.py", 'token = get_token("v2_of_the_name_of_it")\nlock = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"\nmail = "somebody@example.com"\n')
-        write(repo / "reads.py", 'import os\nAPI_KEY=os.environ["X_API_KEY"]\ntoken = os.environ["X_API_KEY"]\nsend(\n    token=token_from_file_v2,\n    API_KEY=os.environ["X_API_KEY"])\nurl = f"smtp://{user}:{password}@mail"\n')
-        write(repo / ".env.example", "X_API_KEY=\nMAIL_TOKEN=\nmail_password=\nSMTP_URL=\n")
-        write(repo / "send.sh", 'export X_API_KEY="${X_API_KEY}"\nexport MAIL_TOKEN=$OTHER_MAIL_TOKEN\nAPI_KEY=os.environ["X_API_KEY"] python send.py\n')
-        write(repo / "words.env", "KEYWORDS=economy,markets,tech\nCAMPAIGN=re_engagement_campaign_subject_line\nSMTP_PASSWORD=change-me-please\nMAIL_TOKEN_FILE=/run/secrets/mail\nSECRET_KEY_FILE=/run/secrets/key\n")
-        write(repo / "head.py", 'send(headers={"Authorization": f"Bearer {token_from_file_v2}"})\n')
-        write(repo / "work.yml", "with:\n  api_token: ${{ secrets.X_API_KEY }}\n  key: linux-pip-3-12-cache\n  max_tokens: 100000000000\n")
         git(repo, "add", "-A")
-        told = refused(script.main, ["check", str(repo)])
-        if told:
-            return f"a commit with nothing private in it is refused: {told[:150]}"
-        commit(repo)
-        git(repo, "switch", "-q", "-c", "run/author", "adopt-core")
-        git(repo, "-c", f"user.email={OWNER}", "commit", "-q", "--allow-empty", "-m", "by hand")
-        if "e-mail address" not in refused(script.main, ["check", str(repo)]):
-            return "a commit that carries Charlie's own e-mail address as its author is not refused"
-        git(repo, "switch", "-q", "-c", "run/earlier", "adopt-core")
-        for text in (f"use {key} here\n", "gone\n"):
-            write(repo / "a.txt", text)
-            commit(repo)
-        if "a key" not in refused(script.main, ["check", str(repo)]):
-            return "a key in an earlier commit of the branch is not seen"
-        for line, let in (("- **No key:** `a.txt`.", False), ('- **No key:** `b.txt`. Charlie: "that is no key"', False), ('- **No key:** `a.txt`. Charlie: "that is no key"', True)):
-            write(repo / "runs" / "earlier.md", f"# Run report: Earlier\n\n{line}\n")
-            if bool(refused(script.main, ["check", str(repo)])) == let:
-                return "what only looks like a key has no way out, or gets out without Charlie's words or for another file"
-        write(repo / "a.txt", f"write to {OWNER}\n")
-        git(repo, "add", "a.txt")
-        if "e-mail address" not in refused(script.main, ["check", str(repo)]):
-            return "a file that holds no key may hold the owner's own e-mail address"
-        git(repo, "commit", "-q", "-m", "gone", "a.txt")
-        git(repo, "switch", "-q", "-c", "run/staged", "adopt-core")
-        for name, text in [one for files in bad.values() for one in files.items()]:
+        if refused(script.main, ["check", str(repo)]):
+            return "a run report counts as a copy of the loop"
+        for name, text in copies.items():
             write(repo / name, text)
-        git(repo, "add", "-f", ".")
-        told = [line for line in refused(script.main, ["check", str(repo)]).splitlines() if "**No key:**" not in line]
-        for what, name in [(what, name) for what, files in bad.items() for name in files]:
-            if not [line for line in told if what in line and f"in {name}," in line]:
-                return f"{what} in {name} is not refused before the commit"
-        if len(told) != sum(map(len, bad.values())) or key in str(told) or OWNER in str(told).lower():
-            return "a file with nothing private in it is refused, or the private words are printed"
+        git(repo, "add", "-A")
+        told = refused(script.main, ["check", str(repo)]).splitlines()
+        if [name for name in copies if not [line for line in told if "copy of the loop" in line and f"in {name}," in line]] or len(told) != len(copies):
+            return "a copy of the loop in another repo is not refused"
+        commit(repo)
+        if "copy of the loop" not in refused(script.main, ["check", str(repo)]):
+            return "a copy of the loop that is in a commit already is not refused"
     return None
 
 
@@ -643,7 +588,7 @@ def a_version(_text):
         if "**Made with:** core 1.1.0, gstack 9999.0" not in own.read_text(encoding="utf-8"):
             return "a run report does not name the version of core and of gstack"
         def made(step, version):
-            runner(core, gstack=version).main(["step", step, str(own)])
+            runner(core, version).main(["step", step, str(own)])
             return re.findall(r"(?m)^- \*\*Made with:\*\* (.*)$", own.read_text(encoding="utf-8"))
         own = at_step(core, "green", "3", "Charlie")
         write(own, own.read_text(encoding="utf-8").replace('with his words in quotes: "..."', "").replace("## Step 3. Yes\n", '## Step 3. Yes\n\nCharlie: "yes"\n'))
@@ -654,38 +599,131 @@ def a_version(_text):
 
 
 @apart
-def a_tools(_text):
-    """Test cases 8 and 9: a missing or too old tool stops before anything is written, and a newer one does not."""
-    if missing("loop/tools.md", "x"):
-        return "core has no list of the tools it needs"
-    real = load(ROOT / SCRIPT)
-    listed = {tool["Tool"]: tool for tool in real.tools()}
-    if set(listed) != set(GOOD):
-        return f"the list of tools does not hold {', '.join(sorted(set(GOOD) ^ set(listed)))}"
-    for name, tool in listed.items():
-        if not all(tool.values()) or real.numbers(tool["Oldest that works"]) > real.numbers(tool["Tested with"]):
-            return f"the list has an empty cell for {name}, or an oldest version above the tested one"
-    if real.version_of({"Tool": "x", "Read with": "no-such-tool --version"}) or not real.version_of(listed["Python"]):
-        return "the script does not see that a tool is missing, or does not read the version of one that is there"
-    tested = {name: tool["Tested with"] for name, tool in listed.items()}
+def a_private(_text):
+    """Test cases 13 to 16: nothing private goes to GitHub, and the number for it stands in the list of guardrails."""
+    rules, line, script = (ROOT / "GUARDRAILS.md").read_text(encoding="utf-8"), "| Private things going to GitHub | 0 things |", load(ROOT / "run.py")
+    if rules.count(line) != 2 or not rails_reason(rules.replace(line, line.replace("0", "1"), 1), script.COUNTED):
+        return "the list of guardrails has no line that lets 0 private things go to GitHub, or its number can change without Charlie's words"
+    for name, words in (("CLAUDE.md", "right before every push"), ("PRINCIPLES.md", "Right before every push")):
+        if not re.search(rf"{words}[^\n]*`python {SCRIPT} check", (ROOT / name).read_text(encoding="utf-8")):
+            return f"{name} does not name the command that must find nothing private before a push"
+    key, long = f"ghp_{FAKE}", FAKE[:18]
+    bad = {"a key": {"a.txt": f"use {key} here\n", "b.pem": "-----BEGIN RSA " + "PRIVATE KEY-----\n", "c.py": f'api_key = "{long}"\n', ".env": f"MAIL_TOKEN={'FAKE' * 5}\n",
+                     "sendgrid.txt": f"SG.{FAKE[:22]}.{FAKE}\n", "mailchimp.txt": "fa4e" * 8 + "-us21\n", "resend.txt": f"re_{FAKE[:8]}_{FAKE[:24]}\n", "stripe.txt": f"use sk_live_{FAKE[:24]}\n",
+                     "slack.txt": f"https://hooks.slack.com/services/T{FAKE[:8]}/B{FAKE[:8]}/{FAKE[:24]}\n", "smtp.txt": f"smtp://owner:{long}@mail.example.com:587\n",
+                     "head.py": f'send(headers={{"Authorization": "Bearer {long}"}})\n', "head.js": f'"Authorization": "Token {long}",\n', "set.py": f'os.environ["MAIL_API_KEY"] = "{long}"\n', "Dockerfile": f"ENV X_API_KEY {long}\n",
+                     "set.sh": f"export X_API_KEY={long}\n", "indented.txt": f"    MAIL_TOKEN={long}\n", "settings.py": f'SECRET_KEY = "{long}"\n', "lower.ini": f"mail_password={long}\n", "app.yaml": f"mail:\n  api_token: {long}\n"},
+           "e-mail address": {"d.txt": f"write to {OWNER.upper()}\n"}}
     with world() as home:
-        core, repo = home / "core", home / "newsletter"
-        before = state(repo), state(core)
-        for name, tool in listed.items():
-            for version, fix in (("", tool["When missing"]), ("0.0.1", tool["When too old"])):
-                for call, words in ((adoption(core, **{**tested, name: version}).main, ["repo", str(repo)]), (runner(core, **{**tested, name: version}).main, ["open", "one", "One"])):
-                    told = refused(call, words)
-                    if name not in told or fix not in told or (home / "core-shipped").exists() or (home / "core-2").exists():
-                        return f"{name} {version or 'missing'} does not stop '{words[0]}', or the command that fixes it is not named"
-        if (state(repo), state(core)) != before:
-            return "something is written before a missing or too old tool is named"
-        script = adoption(core, **{**tested, "gstack": "9999.0"})
+        script, repo = adoption(home / "core"), home / "newsletter"
+        git(repo, "config", "--add", "user.email", OWNER)
+        if "e-mail address" not in refused(script.main, ["repo", str(repo)]) or git(repo, "branch", "--format=%(refname:short)") != "main":
+            return "a repo adopts core with a commit that carries Charlie's own e-mail address"
+        git(repo, "config", "user.email", "1+owner@users.noreply.github.com")
+        write(home / "gitconfig", f"[user]\n\temail = {OWNER}\n[core]\n\tautocrlf = false\n")
+        os.environ["GIT_CONFIG_GLOBAL"] = str(home / "gitconfig")
         script.main(["repo", str(repo)])
-        page = load(core / "page.py")
-        page.adoption = lambda: script
-        html = page.write(at_step(core, "blue", "5")).read_text(encoding="utf-8")
-        if git(repo, "branch", "--list", "adopt-core") == "" or "not tested with gstack 9999.0" not in html or "not tested with Python" in html:
-            return "a newer gstack stops the work, or the page does not say that core was not tested with it"
+        git(repo, "switch", "-q", "-c", "run/x", "adopt-core")
+        write(repo / "fine.py", 'token = get_token("v2_of_the_name_of_it")\nlock = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"\nmail = "somebody@example.com"\n')
+        write(repo / "reads.py", 'import os\nAPI_KEY=os.environ["X_API_KEY"]\ntoken = os.environ["X_API_KEY"]\nsend(\n    token=token_from_file_v2,\n    API_KEY=os.environ["X_API_KEY"])\nurl = f"smtp://{user}:{password}@mail"\n')
+        write(repo / ".env.example", "X_API_KEY=\nMAIL_TOKEN=\nmail_password=\nSMTP_URL=\n")
+        write(repo / "send.sh", 'export X_API_KEY="${X_API_KEY}"\nexport MAIL_TOKEN=$OTHER_MAIL_TOKEN\nAPI_KEY=os.environ["X_API_KEY"] python send.py\n')
+        write(repo / "words.env", "KEYWORDS=economy,markets,tech\nCAMPAIGN=re_engagement_campaign_subject_line\nSMTP_PASSWORD=change-me-please\nMAIL_TOKEN_FILE=/run/secrets/mail\nSECRET_KEY_FILE=/run/secrets/key\n")
+        write(repo / "head.py", 'send(headers={"Authorization": f"Bearer {token_from_file_v2}"})\n')
+        write(repo / "work.yml", "with:\n  api_token: ${{ secrets.X_API_KEY }}\n  key: linux-pip-3-12-cache\n  max_tokens: 100000000000\n")
+        git(repo, "add", "-A")
+        told = refused(script.main, ["check", str(repo)])
+        if told:
+            return f"a commit with nothing private in it is refused: {told[:150]}"
+        commit(repo)
+        git(repo, "switch", "-q", "-c", "run/author", "adopt-core")
+        git(repo, "-c", f"user.email={OWNER}", "commit", "-q", "--allow-empty", "-m", "by hand")
+        if "e-mail address" not in refused(script.main, ["check", str(repo)]):
+            return "a commit that carries Charlie's own e-mail address as its author is not refused"
+        git(repo, "switch", "-q", "-c", "run/earlier", "adopt-core")
+        for text in (f"use {key} here\n", "gone\n"):
+            write(repo / "a.txt", text)
+            commit(repo)
+        if "a key" not in refused(script.main, ["check", str(repo)]):
+            return "a key in an earlier commit of the branch is not seen"
+        for line, let in (("- **No key:** `a.txt`.", False), ('- **No key:** `b.txt`. Charlie: "that is no key"', False), ('- **No key:** `a.txt`. Charlie: "that is no key"', True)):
+            write(repo / "runs" / "earlier.md", f"# Run report: Earlier\n\n{line}\n")
+            if bool(refused(script.main, ["check", str(repo)])) == let:
+                return "what only looks like a key has no way out, or gets out without Charlie's words or for another file"
+        write(repo / "a.txt", f"write to {OWNER}\n")
+        git(repo, "add", "a.txt")
+        if "e-mail address" not in refused(script.main, ["check", str(repo)]):
+            return "a file that holds no key may hold the owner's own e-mail address"
+        git(repo, "commit", "-q", "-m", "gone", "a.txt")
+        git(repo, "switch", "-q", "-c", "run/staged", "adopt-core")
+        for name, text in [one for files in bad.values() for one in files.items()]:
+            write(repo / name, text)
+        git(repo, "add", "-f", ".")
+        told = [line for line in refused(script.main, ["check", str(repo)]).splitlines() if "**No key:**" not in line]
+        for what, name in [(what, name) for what, files in bad.items() for name in files]:
+            if not [line for line in told if what in line and f"in {name}," in line]:
+                return f"{what} in {name} is not refused before the commit"
+        if len(told) != sum(map(len, bad.values())) or key in str(told) or OWNER in str(told).lower():
+            return "a file with nothing private in it is refused, or the private words are printed"
+        return ways_out(home, key)
+
+
+def ways_out(home, key):
+    """Every way to GitHub that a script of core controls. With a key in it each is closed and names the place; with nothing private each is open."""
+    core, sent = home / "core", []
+    script, merger, page = runner(core), load(core / "test.py"), load(core / "page.py")
+    script.gh, script.repo, merger.ROOT = lambda path, *_more: sent.append(path) or {"number": 7}, lambda: "owner/core", core
+    git(core, "config", "user.email", "1+owner@users.noreply.github.com")
+    report = at_step(core, "2026-12-26-blue", "9")
+    for title, words, what, where in ((f"The key {key}", "It has no end.", "something like a key", "the title"), ("No end", f"The key is {key} here.", "something like a key", "the words"),
+                                      ("No end", f"Write to {OWNER}.", "the owner's own e-mail address", "the words"), ("No end", "It has no end.", "", "")):
+        write(home / "words.md", words)
+        told = refused(script.main, ["find", "fault", "All", "Claude in blue", title, str(home / "words.md")])
+        if f"{what} in {where} of the issue" not in told if what else told or len(sent) != 1:
+            return f"a new issue with {what or 'nothing private'} in {where or 'it'} is {'not refused with its place' if what else 'refused'}"
+        if what and (sent or key in told or OWNER in told):
+            return "a new issue with something private in it is sent, or the private words are printed"
+    write(core / "test.py", "print('every check passes')\n")
+    commit(core)
+    git(core, "switch", "-q", "-c", "other")
+    write(core / "both.txt", "theirs\n")
+    commit(core)
+    git(core, "switch", "-q", "run/2026-12-26-blue")
+    write(core / "both.txt", "ours\n")
+    commit(core)
+    told = refused(script.main, ["step", "10", str(report)])
+    shown = lambda: (told_by(page.main, [str(report)]), (core / "pages" / "live.html").read_text(encoding="utf-8"))
+    if told or 'data-private="0"' not in shown()[1]:
+        return f"a run with nothing private in it does not go to step 10, or the page does not show the count: {told[:100]}"
+    script.main(["step", "9", str(report)])
+    commit(core)
+    subprocess.run(["git", "-C", str(core), "merge", "-q", "other"], capture_output=True)  # both changed one file, so somebody writes how it goes on
+    write(core / "both.txt", f"use {key} here\n")
+    commit(core)
+    before = report.read_text(encoding="utf-8")
+    for step in ("10", "finished"):
+        told = refused(script.main, ["step", step, str(report)])
+        if "something like a key in both.txt" not in told or key in told or report.read_text(encoding="utf-8") != before:
+            return f"a run with a key in it goes to step {step}, or the message does not name the place"
+    if [text for text in shown() if "something like a key in both.txt" not in text or key in text] or 'data-private="1"' not in shown()[1]:
+        return "the page or the lines for the chat do not name the place of a key, or they show the key"
+    script.main(["part", "1", "2", "the rest", str(report)])
+    commit(core)
+    git(core, "push", "-q", "origin", "HEAD")
+    told = told_by(merger.merge)
+    if "something like a key in both.txt" not in told or git(core, "ls-remote", "origin", "refs/heads/main").split()[0] == git(core, "rev-parse", "HEAD"):
+        return "a run is merged with a key in it"
+    rules, helper = (core / "GUARDRAILS.md").read_text(encoding="utf-8"), adoption(core)
+    write(core / "GUARDRAILS.md", rules.replace("| 0 things |", "| 1 things |"))
+    one = helper.problems(core)
+    write(core / "new.txt", f"{key}2\n")
+    git(core, "add", "new.txt")
+    if one or not helper.problems(core):
+        return "how many private things may go out is not read from the list of guardrails"
+    write(core / "GUARDRAILS.md", rules)
+    head = git(core, "rev-parse", "HEAD")
+    if "not saved" not in refused(script.main, ["ask", "Which one?", str(report)]) or git(core, "rev-parse", "HEAD") != head:
+        return "the work of an aborted run is saved with a key in it"
     return None
 
 
@@ -699,5 +737,6 @@ if __name__ == "__main__":
         print(json.dumps({**told, "a_adopt": told["a_adopt"] or told["a_first"], "a_drive": told["a_drive"] or told["a_work"] or told["a_safe"]}))
     else:
         name, MADE, sys.argv = sys.argv[1], sys.argv[3], ["test.py", str(ROOT)]
-        named_report = load(Path(__file__).resolve().parents[1] / "test.py").named_report
+        tests = load(Path(__file__).resolve().parents[1] / "test.py")
+        named_report, rails_reason = tests.named_report, tests.rails_reason
         print(json.dumps(globals()[name]("")))
