@@ -4,9 +4,10 @@
 
 writes pages/live.html, the one page of the repo, whichever run it is given.
 The page holds a view of every run, with a switch between them, and opens on
-the run that waits for Charlie. A view is the flowchart he reads: the status of
-the run, the ten steps in two lanes, what happened at each step, the ways back
-that were taken, what was delivered, and the decisions that wait for him. It
+the run that waits for Charlie. A view shows the status of the run, the loop as
+one picture in which a tap on a step opens what happened there, the pictures of
+the run itself, how close it is to each guardrail, what was delivered, and the
+decisions that wait for him. A report that cannot be read is named on the page. It
 marks what is new in each run since the page was built last, which it remembers
 in pages/live.json. It also prints the line that opens a message about the run.
 """
@@ -19,20 +20,34 @@ import subprocess
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
+from urllib.parse import quote
 
-# step, name, lane, column and row on the page
+# step, name, lane, and in the picture of the loop: the short name, the icon and the middle of the box
 STEPS = [
-    (1, "Goal", "Charlie", 1, 1),
-    (2, "Promises", "Claude", 2, 1),
-    (3, "Yes", "Charlie", 1, 2),
-    (4, "Tests fail first", "Claude", 2, 2),
-    (5, "Build", "Claude", 2, 3),
-    (6, "Evidence", "Claude", 2, 4),
-    (7, "Real run", "Charlie", 1, 4),
-    (8, "Correction", "Charlie", 1, 5),
-    (9, "Clean-up", "Claude", 2, 5),
-    (10, "Ship", "Claude", 2, 6),
+    (1, "Goal", "Charlie", "Goal", "flag", 72, 92),
+    (2, "Promises", "Claude", "Promises", "list", 72, 222),
+    (3, "Yes", "Charlie", "Yes", "check", 195, 92),
+    (4, "Tests fail first", "Claude", "Tests", "flask", 195, 222),
+    (5, "Build", "Claude", "Build", "blocks", 195, 336),
+    (6, "Evidence", "Claude", "Evidence", "glass", 312, 336),
+    (7, "Real run", "Charlie", "Real run", "eye", 312, 92),
+    (8, "Correction", "Charlie", "Correction", "pen", 293, 222),
+    (9, "Clean-up", "Claude", "Clean-up", "broom", 312, 450),
+    (10, "Ship", "Claude", "Ship", "up", 195, 450),
 ]
+WAYS = [  # from step to step, the line, the word next to it, and where that stands
+    ("1-2", "M72 121V191", "", 0, 0, ""), ("2-3", "M116 214H129V86H149", "", 0, 0, ""), ("3-2", "M151 102H140V230H118", "no", 147, 156, "start"),
+    ("3-4", "M195 121V191", "yes", 202, 156, "start"), ("4-5", "M195 251V300", "", 0, 0, ""), ("5-6", "M244 336H266", "", 0, 0, ""), ("6-7", "M346 307V123", "", 0, 0, ""),
+    ("7-8", "M290 121V191", "not right", 284, 156, "end"), ("8-4", "M258 222H241", "", 251, 215, "middle"), ("8-2", "M290 251V279H201a6 6 0 0 0 -12 0H72V253", "new want", 150, 274, "middle"),
+    ("7-9", "M356 92H372V450H358", "right", 366, 156, "end"), ("9-10", "M268 450H241", "", 0, 0, ""),
+]
+ICONS = {
+    "flag": "M-7 9V-9M-7-9H7L3-4 7 1H-7", "list": "M-3-6H9M-3 0H9M-3 6H9M-9-6h1M-9 0h1M-9 6h1", "check": "M-8 0L-2 6 9-7", "flask": "M-4-9H4M-3-9V-2L-9 8H9L3-2V-9M-6 3H6",
+    "blocks": "M-9 1H-1V9H-9ZM1 1H9V9H1ZM-4-9H4V-1H-4Z", "glass": "M4.5-2a6.5 6.5 0 1 1-13 0a6.5 6.5 0 1 1 13 0M3 3L9 9", "eye": "M-10 0Q0-10 10 0Q0 10-10 0ZM3 0a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
+    "pen": "M-8 8L-6 2 5-9 9-5-2 6Z", "broom": "M8-9L0 0M-5-3L4 5 0 9-9 3Z", "up": "M0 8V-8M-6-2L0-8 6-2M-8 10H8", "doc": "M-7-9H3L7-5V9H-7ZM-3-1H4M-3 4H4",
+    "ask": "M-4-4a4 4 0 1 1 5 5c-1 .6-1 1.5-1 3M0 8v.5", "person": "M4-4a4 4 0 1 1-8 0a4 4 0 1 1 8 0M-8 9c1-7 15-7 16 0", "stop": "M-7-7L7 7M7-7L-7 7", "count": "M-8 9V2M-3 9V-3M3 9V-7M8 9V-1",
+    "gate": "M-9 9V-7M9 9V-7M-9-4H9M-9 3H9M-3-4V3M3-4V3", "bulb": "M-4 4c-4-4-2-12 4-12s8 8 4 12ZM-3 8H3", "play": "M-5-8L8 0-5 8Z", "page": "M-9-8H9V8H-9ZM-9-3H9M-5 2H5",
+}
 BACKS = [
     ("3-2", "no", "Charlie says no: Claude rewrites, back to 2"),
     ("8-4", "promise", "a promise was broken: back to 4"),
@@ -96,20 +111,23 @@ def state(n, now, facts):
     return "again" if facts else "todo"
 
 
+def times(words):
+    """How often a way back was taken: 'once', 'twice' or '5 times'."""
+    return int(found.group()) if (found := re.search(r"\d+", words)) else 2 if "twice" in words else 1
+
+
 def entered(n, marks):
     """How many times the run has come to step n: once, and once more for each time a way back led past it."""
-    count = 1
-    for back, times in marks.items():
-        source, target = (int(end) for end in back.split("-"))
-        if target <= n <= source:
-            count += int(found.group()) if (found := re.search(r"\d+", times)) else 2 if "twice" in times else 1
-    return count
+    return 1 + sum(times(words) for back, words in marks.items() if int(back.split("-")[1]) <= n <= int(back.split("-")[0]))
 
 
 @functools.lru_cache(maxsize=None)  # one report is read many times while a page is built
 def run_of(report):
     """What the page shows of a run: its name, the step it is at, the ways back it took, and per step the state and the facts."""
-    name = re.match(r"# Run report: (.*)", report).group(1).strip()
+    title = re.match(r"# Run report:[ \t]*(.*)", report)
+    if not title or not title.group(1).strip():
+        raise ValueError("it has no name behind '# Run report:'" if title else "it has no line with its title, '# Run report: name'")
+    name = title.group(1).strip()
     summary = section(report, "Summary")
     now_text = field(summary, "Now at")
     now_match = re.search(r"step (10|[1-9])\b", now_text, re.I)
@@ -121,7 +139,7 @@ def run_of(report):
         raise ValueError('the report\'s summary needs a line "- **Now at:** Step N. Name" or "- **Now at:** Finished"')
     marks = taken(summary)
     steps = {}
-    for n, _step, _lane, _col, _row in STEPS:
+    for n, *_rest in STEPS:
         part = section(report, f"Step {n}.")
         facts = passes(field(part, "In short"))
         if "- **In short:**" not in part:  # an older report, from before the steps had a short line
@@ -165,7 +183,7 @@ def rich(text):
 
 
 def delivered_part(report, now, known=None):
-    """The part "What was delivered", from step 7 on: a small flowchart for each promise of the run, the totals, and the reasons for and against."""
+    """The part "What was delivered", from step 7 on: a short list for each promise of the run, the totals, and the reasons for and against."""
     part = section(report, "What was delivered")
     rows = delivered_rows(report)
     if now < 7:
@@ -184,7 +202,7 @@ def delivered_part(report, now, known=None):
                   f'<div class="box hole"><b>Not covered</b><p>{rich(hole)}</p></div></div>')
     count = sum(len(row[4]) for row in rows)
     lead = (f'<p class="quiet">{count} new test {"case" if count == 1 else "cases"} for {len(rows)} {"promise" if len(rows) == 1 else "promises"}. '
-            "Each row reads: the promise, its new test cases, what was built, what is not covered.</p>")
+            "Each list reads: the promise, its new test cases, what was built, what is not covered.</p>")
     ends = "".join(f"<li><b>{label}</b>{rich(field(part, label) or '-')}</li>" for label in ("Totals", "For accepting", "Against accepting"))
     return f'<section>\n  <h2>What was delivered</h2>\n  {lead}{flows}\n  <ul class="ends">{ends}</ul>\n</section>'
 
@@ -207,7 +225,7 @@ def picture_rows(report):
 
 
 def promises_part(report):
-    """The promises of the run, each drawn as a small flowchart: when it applies, what must happen, what must never happen."""
+    """The promises of the run, each as a short list: when it applies, what must happen, what must never happen."""
     rows = picture_rows(report)
     flows = ""
     for number, when, must, never, mark, old in rows:
@@ -253,47 +271,49 @@ def bullets(text, heading):
     return [line[2:] for line in section(text, heading).splitlines() if line.startswith("- ") and line != "- None"]
 
 
+def linked(text, base):
+    """Escaped text in which the number of an issue, such as #7, is a link to it."""
+    return re.sub(r"(?<![\w&])#(\d+)\b", rf'<a href="{base}/\1">#\1</a>', html.escape(text)) if base else html.escape(text)
+
+
 def kinds_part(tested):
-    """What the checks do not cover, by kind: the faults in full, the weak checks as one count and one standing line for
-    what rests on Claude. Also the exceptions the three kinds add to the verdict."""
-    esc = html.escape
+    """What the checks do not cover, by kind: the faults in full, the weak checks as one count and one standing line for what rests
+    on Claude, each count with a link to exactly those issues. Also the exceptions the three kinds add to the verdict."""
     if not field(tested, "Rests on Claude"):
         return "", []
+    base = field(tested, "Issues")
+    def count(words, label):
+        owner = base.split("/")[3] if base else ""
+        return f'<a href="{base}?q={quote(f"is:issue is:open author:{owner} {label}")}">{words}</a>' if base else words
     listed = [item for item in bullets(tested, "Faults that are not fixed") if item != "None"]
-    faults = [found.groups() for found in (re.match(r"(Gap \d+, .*?), (waiting for Charlie|to be fixed|accepted): (.*)$", item) for item in listed) if found]
-    waiting = [(where, text) for where, state, text in faults if state == "waiting for Charlie"]
-    answered = [(where + ", to be fixed", text) for where, state, text in faults if state == "to be fixed"]
-    accepted = [(where, text) for where, state, text in faults if state == "accepted"]
+    faults = [found.groups() for found in (re.match(r"(#\d+, .*?), (planned|accepted): (.*)$", item) for item in listed) if found]
+    planned, accepted = ([(where, text) for where, state, text in faults if state == wanted] for wanted in ("planned", "accepted"))
     counts = [int(number) for number in re.findall(r"\d+", field(tested, "Weak checks"))]
     weak_now = counts[0] if counts else 0
     weak_start = counts[1] if len(counts) > 1 else weak_now  # when nobody knows the start, the page does not claim a growth
     still = bullets(tested, "Weak checks open on promises this run changed")
     exceptions = []
-    if waiting:
-        exceptions.append(f"{len(waiting)} {'fault is' if len(waiting) == 1 else 'faults are'} not fixed and "
-                          f"{'waits' if len(waiting) == 1 else 'wait'} for your answer. Each is shown in full below.")
-    if answered:
-        exceptions.append(f"{len(answered)} {'fault' if len(answered) == 1 else 'faults'} Charlie wants fixed {'is' if len(answered) == 1 else 'are'} still there.")
+    if planned:
+        exceptions.append(f"{len(planned)} {'fault is' if len(planned) == 1 else 'faults are'} planned for another run. Each is shown in full below.")
     if len(faults) != len(listed):
         exceptions.append("The page could not read every fault that is not fixed: see TESTED.md.")
     if still:
         exceptions.append("Weak checks still open on a promise this run changed: " + "; ".join(still))
     if weak_now > weak_start:
         exceptions.append(f"More weak checks are open than when the run started: {weak_now} against {weak_start}.")
-    shown = "".join(f"<li><b>{esc(where)}</b> {esc(text)}</li>" for where, text in waiting + answered)
-    folded = ('<details class="accepted">' + f"<summary>Faults Charlie accepted: {len(accepted)}</summary><ul>"
-              + "".join(f"<li><b>{esc(where)}</b> {esc(text)}</li>" for where, text in accepted) + "</ul></details>") if accepted else ""
+    rows = lambda some: "".join(f"<li><b>{linked(where, base)}</b> {linked(text, base)}</li>" for where, text in some)
+    folded = ('<details class="accepted">' + f"<summary>Faults Charlie accepted: {len(accepted)}</summary><ul>{rows(accepted)}</ul></details>") if accepted else ""
     part = ("<h3>What the checks do not cover</h3>"
-            f'<ul class="facts"><li><b>Faults not fixed</b>{len(waiting)} waiting for your answer, {len(answered)} to be fixed, {len(accepted)} accepted</li>'
-            f"<li><b>Weak checks</b>{weak_now} open</li>"
-            f"<li><b>Rests on Claude</b>{esc(field(tested, 'Rests on Claude'))} things no script can see</li></ul>"
-            + (f'<ul class="exceptions">{shown}</ul>' if shown else "") + folded)
+            f'<ul class="facts"><li><b>Faults not fixed</b>{count(f"{len(planned)} planned", "label:fault -label:accepted")}, {count(f"{len(accepted)} accepted", "label:fault label:accepted")}</li>'
+            f"""<li><b>Weak checks</b>{count(f"{weak_now} open", 'label:"weak check"')}</li>"""
+            f"""<li><b>Rests on Claude</b>{count(f"{html.escape(field(tested, 'Rests on Claude'))} things no script can see", 'label:"rests on Claude"')}</li></ul>"""
+            + (f'<ul class="exceptions">{rows(planned)}</ul>' if planned else "") + folded)
     return part, exceptions
 
 
 def tested_part(tested):
     """The part "What is tested": one verdict line, the exceptions and the growth of the tests, then the full table folded shut."""
-    esc = html.escape
+    esc, base = html.escape, field(tested, "Issues")
     rows = [row for row in decisions(tested) if len(row) == 9][1:]
     if not rows:
         return '<p class="quiet">Not measured yet. `python breaks.py` writes the table this part is built from.</p>'
@@ -317,7 +337,7 @@ def tested_part(tested):
     else:
         verdict = (f'<p class="verdict ok">Healthy: all {len(must)} must-never-break promises are fully covered, '
                    'no older check changed, and the tests did not outgrow what they test.</p>')
-    listing = "<ul class=\"exceptions\">" + "".join(f"<li>{esc(item)}</li>" for item in exceptions) + "</ul>" if exceptions else ""
+    listing = "<ul class=\"exceptions\">" + "".join(f"<li>{linked(item, base)}</li>" for item in exceptions) + "</ul>" if exceptions else ""
     gapped = sum(1 for row in rows if row[8] != "None")
     grown = "".join(f"<li><b>{label}</b>{'unknown' if size is None else f'{size:+d} lines'}</li>"
                     for label, size in zip(("Tests grew in this run", "What they test grew"), sizes))
@@ -336,7 +356,7 @@ def tested_part(tested):
         missed_cell = "" if missed == "None" else f'<p class="miss"><b>Missed:</b> {esc(missed)}</p>'
         bodies[weak] += (f'<tr><td>{esc(promise)}</td><td{"" if result == "pass" else " class=bad"}>{esc(result)}</td>'
                          f'<td{" class=bad" if short else ""}>{esc(caught)}</td><td>{esc(shown)}{missed_cell}</td>'
-                         f'<td{"" if gaps == "None" else " class=bad"}>{esc(gaps)}</td></tr>')
+                         f'<td{"" if gaps == "None" else " class=bad"}>{linked(gaps, base)}</td></tr>')
     head = ('<thead><tr><th>Promise</th><th>Last result</th><th>Breaks caught</th><th>Shown to fail by</th>'
             '<th>Open gaps</th></tr></thead>')
     count = {weak: bodies[weak].count("<tr><td>") for weak in bodies}
@@ -346,11 +366,10 @@ def tested_part(tested):
     rest = (f'<details><summary>Fully covered: {count[False]} of {len(rows)} promises</summary>'
             f'<div class="scroll"><table class="tested">{head}<tbody>{bodies[False]}</tbody></table></div></details>') if count[False] else ""
     cut = [line[2:] for line in section(tested, "Checks to cut or merge").splitlines() if line.startswith("- ")]
-    general = [line[2:] for line in section(tested, "Gaps that belong to no single promise").splitlines() if line.startswith("- ")]
     general = bullets(tested, "Gaps that belong to no single promise")
-    general_part = ("<h3>Gaps that touch every promise</h3><ul>" + "".join(f"<li>{esc(item)}</li>" for item in general) + "</ul>") if general else ""
+    general_part = ("<h3>Gaps that touch every promise</h3><ul>" + "".join(f"<li>{linked(item, base)}</li>" for item in general) + "</ul>") if general else ""
     what = ('<p class="quiet">A break is a fault planted on purpose in a copy of the repo, one at a time. It is caught when the check '
-            'of that promise fails on the copy. A gap is something the checks cannot see, found by reading.</p>')
+            'of that promise fails on the copy. A gap is something the checks cannot see, found by reading, and an open issue.</p>')
     return (f'{verdict}{listing}{facts}{kinds}'
             f'<details class="all"><summary>Everything, for Claude: {len(rows)} promises, {esc(field(tested, "Breaks caught") or "-")} breaks caught, '
             f'{esc(field(tested, "Open gaps") or "-")} open gaps</summary>'
@@ -376,6 +395,11 @@ def stopped(report):
     return now != FINISHED and (now_text.endswith("stopped") or bool(re.search(r"\bstopped at step \d", field(summary, "Result"), re.I)))
 
 
+def aborted(report):
+    """True when a limit, or a question only Charlie can answer, ended the work on a run until he answers."""
+    return run_of(report)[2].endswith("aborted")
+
+
 def over(report):
     return run_of(report)[3] == FINISHED or stopped(report)
 
@@ -383,19 +407,28 @@ def over(report):
 def opening(report):
     """The line that opens every message about a run. The page shows the same line."""
     now = run_of(report)[3]
-    place = "It is finished." if now == FINISHED else f"{'Stopped' if stopped(report) else 'Now'} at step {now} of {len(STEPS)}, {STEPS[now - 1][1]}."
+    place = "It is finished." if now == FINISHED else f"{'Stopped' if stopped(report) else 'Aborted' if aborted(report) else 'Now'} at step {now} of {len(STEPS)}, {STEPS[now - 1][1]}."
     return f"Run: {title_of(report)}. {place}"
 
 
 def waits(report):
-    """True when the run waits for Charlie: at step 3 or step 7, on hold inside another step, or with a decision on the table."""
+    """True when the run waits for Charlie: at step 3 or step 7, aborted or on hold inside another step, or with a decision on the table."""
     _name, summary, now_text, now, _marks, _steps = run_of(report)
-    return not over(report) and (now in (3, 7) or now_text.endswith("waits for Charlie") or len(decisions(summary)) > 1)
+    return not over(report) and (now in (3, 7) or aborted(report) or now_text.endswith("waits for Charlie") or len(decisions(summary)) > 1)
 
 
-def also_waiting(reports, name):
-    """The names of the other runs that wait for Charlie."""
-    return [run_of(report)[0] for report in reports if waits(report) and run_of(report)[0] != name]
+def also_waiting(reports, name=None):
+    """The names of the runs that wait for Charlie, without the one a message is about; a report that cannot be read is left out."""
+    return [run_of(report)[0] for report in reports if not broken(report) and waits(report) and run_of(report)[0] != name]
+
+
+def broken(report):
+    """In plain words why a report cannot be shown, or an empty text."""
+    try:
+        run_of(report)
+        return ""
+    except ValueError as fault:
+        return str(fault)
 
 
 def lasted(minutes):
@@ -413,8 +446,8 @@ def status_part(log, now):
         return '<p class="quiet">This run is from before the runs kept a log of their times.</p>'
     run = script("run")
     start, last = run.when(log[0]), log[-1]
-    ended, halted = last["step"] in run.OVER, last["step"] == "stopped"
-    reached = log[:-1] if halted else log
+    ended, halted, hit = last["step"] in run.OVER, last["step"] == "stopped", last["step"] == "aborted"
+    reached = [row for row in log if row["step"] not in ("stopped", "aborted")] if halted or hit else log
     step = len(STEPS) + 1 if ended and not halted else int(reached[-1]["step"])
     parts = [row for row in run.this_visit(reached) if row.get("done")]
     inside = parts[-1]["done"] / parts[-1]["of"] if parts else 0
@@ -434,7 +467,10 @@ def status_part(log, now):
     else:
         facts.append(("Running for", f'<span class="running">{lasted((now - start).total_seconds() / 60)}</span>'))
         runs = f"{last.get('runs')} finished {'run' if last.get('runs') == 1 else 'runs'}"
-        if last.get("left") is None:
+        if hit:
+            facts.append(("Aborted", clock_time(run.when(last))))
+            note = "Its work is saved on its branch, and every other run goes on. This run goes on when you answer."
+        elif last.get("left") is None:
             note = "No estimate yet: there is no finished run with a log of its times to base it on."
         elif last["turn"] == "Charlie":
             facts.append(("Expected", f"about {lasted(last['left'])} of work after your answer"))
@@ -450,17 +486,142 @@ def status_part(log, now):
             f'<ul class="facts">{listed}</ul><p class="quiet">{note}</p></div>')
 
 
+# ---- the pictures ------------------------------------------------------------
+
+def shape(kind, x, y, w, h, icon, name, note="", number=""):
+    """One box of a picture, drawn around its middle: an icon, a name, and a few quiet words or the number of a step."""
+    if kind == "store":
+        box = f'<path d="M{-w / 2:g} {-h / 3:.0f}V{h / 3:.0f}c0 {h / 6:.0f} {w} {h / 6:.0f} {w} 0V{-h / 3:.0f}"/><ellipse cy="{-h / 3:.0f}" rx="{w / 2:g}" ry="{h / 7:.0f}"/>'
+    else:
+        box = f'<rect x="{-w / 2:g}" y="{-h / 2:g}" width="{w}" height="{h}" rx="11"/><path class="icon" transform="translate(0 {-9 if number else -14}) scale({.95 if number else .8})" d="{ICONS.get(icon, ICONS["page"])}"/>'
+    words = f'<text class="name" y="{20 if number else 4 if kind == "store" else 10}">{html.escape(name)}</text>' + (f'<text class="note" y="{17 if kind == "store" else 23}">{html.escape(note)}</text>' if note else "")
+    return box + words + (f'<text class="number" x="{8 - w / 2:g}" y="{15 - h / 2:g}">{number}</text>' if number else "")
+
+
+def line(d, kind, word="", x=0, y=0, anchor="middle", more=""):
+    head = {"taken": "bad", "back": "next", "old": "bad", "blocked": "bad"}.get(kind, kind)
+    return f'<path {more}class="way {kind}" d="{d}" marker-end="url(#to-{head})"/>' + (f'<text class="word {kind}" x="{x:g}" y="{y:g}" text-anchor="{anchor}">{html.escape(word)}</text>' if word else "")
+
+
+def loop_part(steps, marks, now, hit, gaps):
+    """The loop as one picture of a system. A tap on a step opens its card under the picture."""
+    states = {n: kind for n, (kind, _facts) in steps.items()}
+    ways = ""
+    for way, d, word, x, y, anchor in WAYS:
+        start, end = (int(step) for step in way.split("-"))
+        if end < start:
+            kind, word = ("taken", f"{word} ×{times(marks[way])}".strip()) if way in marks else ("back", word)
+        else:
+            came = states[end] == "done" and (way != "7-8" or "8-4" in marks or "8-2" in marks)
+            kind = "here" if states[end] == "current" else "good" if came else "next"
+        ways += line(d, kind, word, x, y, anchor, f'data-way="{way}" data-kind="{kind}" ')
+    ways += line("M151 450H112", "good" if now == FINISHED else "next") + line("M146 342H112", "here" if now == 5 else "good" if now > 5 else "next")
+    nodes = "".join(f'<g class="node {states[n]}" role="button" tabindex="0" aria-label="Step {n}, {step}: {STATES[states[n]]}" data-go="{n}" data-state="{states[n]}" transform="translate({x} {y})">'
+                    f'{shape("step", x, y, 70 if n == 8 else 88, 58, icon, short, number=n)}</g>' for n, step, _lane, short, icon, x, y in STEPS)
+    return ('<svg class="loop" viewBox="0 26 390 488" role="group" aria-label="The loop as a system: you, Claude inside the guardrails, and GitHub">'
+            '<rect class="you" x="8" y="34" width="374" height="104" rx="16"/><text class="zone" x="20" y="54">YOU</text>'
+            f'<rect class="fence{" bad" if hit else ""}" x="8" y="164" width="374" height="334" rx="16"/><text class="zone" x="20" y="184">CLAUDE</text>'
+            f'<g class="sign{" bad" if hit else ""}" transform="translate(195 498)"><rect x="-56" y="-11" width="112" height="22" rx="11"/><text class="name" y="4">{"Aborted" if hit else "Guardrails"}</text></g>'
+            '<rect class="hub" x="20" y="286" width="104" height="202" rx="12"/><text class="zone" x="72" y="304" text-anchor="middle">GITHUB</text>'
+            f'{ways}{nodes}<g class="node" transform="translate(72 342)">{shape("store", 72, 342, 76, 48, "", "Findings", f"{gaps} open" if gaps else "open issues")}</g>'
+            f'<g class="node" transform="translate(72 450)">{shape("store", 72, 450, 76, 48, "", "main", "the result")}</g></svg>')
+
+
+def middle(place):
+    return {"1": 66, "2": 195, "3": 324}[place[1]], 44 + 115 * "abcde".index(place[0])
+
+
+def route(start, end, back):
+    """How an arrow runs from box to box past the others: the line, where its word stands, and where a number on it stands."""
+    (x1, y1), (x2, y2) = middle(start), middle(end)
+    across, down = (x2 > x1) - (x2 < x1), (y2 > y1) - (y2 < y1)
+    if y1 == y2 and abs(x2 - x1) < 130 and not back:
+        return f"M{x1 + 48 * across} {y1}H{x2 - 50 * across}", ((x1 + x2) / 2, y1 - 7, "middle"), ((x1 + x2) / 2, y1)
+    if x1 == x2 and abs(y2 - y1) < 116 and not back:
+        return f"M{x1} {y1 + 30 * down}V{y2 - 32 * down}", (x1 + 13, y1 + 30 * down + (15 if down > 0 else -8), "start"), (x1, y1 + 57 * down)
+    if x1 == x2:  # past the boxes between them, on the right side of the column
+        side = x1 + 58
+        return f"M{x1 + 48} {y1}H{side}V{y2}H{x2 + 50}", (side + 4, (y1 + y2) / 2, "start"), (side, (y1 + y2) / 2)
+    turn = y1 + 52 if y1 == y2 else y1 + 57 * down
+    out, into = x1 + 20 * across, x2 - 20 * across
+    way = f"M{out} {y1 + 30 * (down or 1)}V{turn}"
+    if abs(y2 - y1) > 116:  # down the gap between two columns
+        way += f"H{x2 - 64 * across}V{y2 - 57 * down}"
+    return way + f"H{into}V{y2 - 32 * down if down else y2 + 32}", ((out + into) / 2, turn - 5, "middle"), (out, turn)
+
+
+def pictures_part(report, now, base):
+    """The pictures of the run itself, from the tables in its report, each with one line under it for every number in it."""
+    esc, shown, part = html.escape, "", section(report, "The pictures of this run")
+    for title, body in re.findall(r"^### ([^<\n]+)\n(.*?)(?=^### |\Z)", part, re.M | re.S) if now >= 3 else []:
+        rows = {"Place": [], "From": [], "Mark": []}
+        for row in decisions(body):
+            if row[0] in rows:
+                kind = row[0]
+            elif not any(cell.startswith("<") for cell in row):
+                rows[kind].append(row)
+        spots, there, drawn = {}, {}, ""
+        for start, end, word, look in rows["From"]:
+            d, (x, y, anchor), spots[f"{start}>{end}"] = route(start, end, [end, start] in [row[:2] for row in rows["From"][:rows["From"].index([start, end, word, look])]])
+            drawn += line(d, look, word.strip("-"), x, y, anchor, f'data-arrow="{start}-{end}" ')
+            if look == "blocked":
+                x, y = spots[f"{start}>{end}"]
+                drawn += f'<path class="cross" d="M{x - 5:g} {y - 6:g}l10 12m0-12l-10 12"/>'
+                spots[f"{start}>{end}"] = (x, y - 20)
+        for place, icon, name, note, look in rows["Place"]:
+            x, y = middle(place)
+            drawn += f'<g class="node {look}" data-place="{place}" transform="translate({x} {y})">{shape(look, x, y, 96, 60, icon, name, note)}</g>'
+        for mark, where, _words, result in rows["Mark"]:
+            n = there[where] = there.get(where, -1) + 1
+            x, y = (spots[where][0] + 21 * n, spots[where][1]) if ">" in where else (middle(where)[0] + (24 if n % 2 else -24), middle(where)[1] + (30 if n > 1 else -30))
+            wide = 12 + 7 * len(mark) if mark[0] == "#" else 18
+            drawn += (f'<g class="spot {tone(mark, result)}" data-mark="{mark}" transform="translate({x:g} {y:g})"><rect x="{-wide / 2:g}" y="-9" width="{wide}" height="18" rx="9"/><text y="4">{mark}</text></g>')
+        lines = "".join(f'<li><b class="spot {tone(mark, result)}">{linked(mark, base)}</b><span>{linked(words, base)} <span class="mark{" bad" if result == "fail" else ""}">{esc(result)}</span></span></li>\n' for mark, _where, words, result in rows["Mark"])
+        which = re.search(r"(?m)^Promises: (.*)$", body)
+        height = max((middle(row[0])[1] for row in rows["Place"]), default=0) + 48
+        shown += (f'<div class="picture"><h3>{esc(title)}</h3><p class="quiet">Promise{"s" if which and "," in which.group(1) else ""} {esc(which.group(1)) if which else "-"}</p>'
+                  f'<svg viewBox="0 0 390 {height}" role="img" aria-label="{esc(title)}">{drawn}</svg>\n<ul>{lines}</ul></div>')
+    left = re.search(r"(?m)^Not drawn: .*$", part)
+    legend = '<p class="quiet"><b class="spot test">1</b> test case <b class="spot fault">#</b> fault <b class="spot weak">#</b> weak check <b class="spot claude">#</b> rests on Claude</p>'
+    return f'<section>\n  <h2>This run in pictures</h2>\n  {legend}{shown}{f"""<p class="quiet">{esc(left.group(0))}</p>""" if left else ""}\n</section>' if shown else ""
+
+
+def tone(mark, result):
+    return "test" if mark[0] != "#" else "weak" if result.startswith("weak") else "claude" if result.startswith("rests") else "fault"
+
+
+# ---- the guardrails ----------------------------------------------------------
+
+def rails_part(run, counts, open_now, asked):
+    """How close a run is to each limit."""
+    numbers, bars = run.limits(), ""
+    for name, count, allowed in counts + [(run.OPEN, open_now, numbers[run.OPEN]), (run.ASKED, asked, numbers[run.ASKED])]:
+        share = min(100, int(100 * count / allowed))
+        shown = [lasted(60 * number) if name == run.TIME else f"{number:,.0f}" for number in (count, allowed)]
+        kind = "hit" if share == 100 and name in (run.TIME, run.TRIES, run.LINES) else "near" if share >= 80 else "ok"
+        bars += f'<div class="gbar {kind}" data-share="{share}"><b>{name}</b><span>{shown[0]} <i>of {shown[1]}</i></span><div><u style="width:{share}%"></u></div></div>'
+    return f'<section>\n  <h2>The guardrails</h2>\n  <div class="gbox">{bars}</div>\n</section>'
+
+
+def aborted_part(run, summary, last):
+    """What Charlie sees first of an aborted run: what was reached, why, one solution and the replies."""
+    said = lambda name: html.escape(words) if (words := field(summary, name)) and not words.startswith("<") else "Claude has not written this yet."
+    more = f', "{run.limits()[last["limit"]]:g} more {run.UNITS[last["limit"]]}"' if last.get("limit") in run.UNITS else ', the answer'
+    return (f'<section class="gbox stop"><h3>Aborted: {html.escape(str(last.get("count", "")))}</h3><p>Only this run is aborted. Its work is saved on its branch, main is as it was, and every other run goes on.</p>'
+            f'<p><b>Why</b>{said("Why it was aborted")}</p><p><b>Solution</b>{said("Solution")}</p><p><b>Your answer, when it suits you</b>"do it"{more} or "leave it"</p></section>')
+
+
 def build(report, tested="", before=None):
     """The page with the view of one run."""
     return page([("run", report, view(report, tested, before))], "run")
 
 
-def page(views, first):
-    """The whole page: a switch with every run by name, the view of one run open and the others ready to be shown."""
+def page(views, first, lost=()):
+    """The whole page: a switch with every run by name, the view of one run open and the others ready to be shown, and the reports that cannot be shown."""
     esc = html.escape
     def button(key, report):
         now = run_of(report)[3]
-        state_now = "waits for you" if waits(report) else "finished" if now == FINISHED else f"{'stopped at ' if stopped(report) else ''}step {now} of {len(STEPS)}"
+        state_now = "aborted, waits for you" if aborted(report) else "waits for you" if waits(report) else "finished" if now == FINISHED else f"{'stopped at ' if stopped(report) else ''}step {now} of {len(STEPS)}"
         return (f'<button type="button" data-to="{esc(key)}"{' aria-current="true"' if key == first else ""}{' class="waits"' if waits(report) else ""}>'
                 f"{esc(title_of(report))}<small>{state_now}</small></button>")
     still = "".join(button(key, report) for key, report, _view in views if not over(report))
@@ -468,10 +629,11 @@ def page(views, first):
     switch = still + (f"<details{'' if still else ' open'}><summary>Past runs: {len(past)}</summary>{''.join(past)}</details>" if past else "")
     shown = "".join(f'<{"main" if key == first else "template"} data-run="{esc(key)}">\n{inner}\n</{"main" if key == first else "template"}>\n'
                     for key, _report, inner in sorted(views, key=lambda one: one[0] != first))
-    return SHELL.replace("@@SWITCH@@", f'<nav aria-label="Runs">{switch}</nav>' if len(views) > 1 else "").replace("@@VIEWS@@", shown)
+    return SHELL.replace("@@SWITCH@@", f'<nav aria-label="Runs">{switch}</nav>' if len(views) > 1 else "").replace(
+        "@@BROKEN@@", '<ul class="broken">' + "".join(f'<li data-broken="{esc(key)}"><b>{esc(key)}</b> cannot be shown: {esc(reason)}</li>\n' for key, reason in lost) + "</ul>" if lost else "").replace("@@VIEWS@@", shown)
 
 
-def view(report, tested="", before=None, status=""):
+def view(report, tested="", before=None, status="", alarm="", rails=""):
     """What the page shows of one run."""
     esc = html.escape
     name, summary, now_text, now, marks, steps = run_of(report)
@@ -480,7 +642,7 @@ def view(report, tested="", before=None, status=""):
     moved = []
 
     cards = []
-    for n, step, lane, col, row in STEPS:
+    for n, step, lane, *_rest in STEPS:
         kind, facts = steps[n]
         body = ""
         for label, items in facts:
@@ -508,8 +670,8 @@ def view(report, tested="", before=None, status=""):
             + (f" · taken {esc(marks[back])}" if back in marks else "") + "</li>"
             for back, _word, label in BACKS if back.startswith(f"{n}-"))
         cards.append(
-            f'<article class="step {kind}{" changed" if changed else ""}" data-step="{n}" data-state="{kind}"{' data-changed="yes"' if changed else ""} style="grid-column:{col};grid-row:{row};order:{n}">'
-            f'<header><span class="num">{n}</span><h3>{n}. {esc(step)}</h3>{'<span class="pill fresh">Updated</span>' if changed else ""}<span class="pill">{STATES[kind]}</span></header>'
+            f'<article class="step {kind}{" changed" if changed else ""}" data-step="{n}" data-state="{kind}"{' data-changed="yes"' if changed else ""}{"" if n == min(now, len(STEPS)) else " hidden"}>'
+            f'<header><h3>{n}. {esc(step)}</h3>{'<span class="pill fresh">Updated</span>' if changed else ""}<span class="pill">{STATES[kind]}</span></header>'
             f'<p class="lane">{lane}</p>{body}'
             + (f'<ul class="backs">{backs}</ul>' if backs else "") + "</article>")
 
@@ -552,6 +714,10 @@ def view(report, tested="", before=None, status=""):
     return (VIEW
             .replace("@@TITLE@@", esc(title_of(report)))
             .replace("@@STATUS@@", status)
+            .replace("@@ALARM@@", alarm)
+            .replace("@@LOOP@@", loop_part(steps, marks, now, aborted(report), field(tested, "Open gaps")))
+            .replace("@@PICTURES@@", pictures_part(report, now, field(tested, "Issues")))
+            .replace("@@RAILS@@", rails)
             .replace("@@GOAL@@", esc(field(summary, "Goal").strip('"')))
             .replace("@@NOW@@", esc(opening(report)))
             .replace("@@WENT@@", esc(went))
@@ -564,8 +730,7 @@ def view(report, tested="", before=None, status=""):
             .replace("@@CHECKER@@", checker)
             .replace("@@TESTED@@", ('<p class="quiet">Step 6 has not happened yet, so these numbers may be from the run before.</p>' if now < 6 and entered(6, marks) == 1 and tested else "")
                      + tested_part(tested))
-            .replace("@@CARDS@@", "\n".join(cards))
-            .replace("@@TAKEN@@", esc(json.dumps(marks))))
+            .replace("@@CARDS@@", "\n".join(cards)))
 
 
 SHELL = """<!DOCTYPE html>
@@ -574,24 +739,24 @@ SHELL = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>core: the runs</title>
-<meta name="claude:search" content="Status page of the runs of a ten-step build loop, with a switch between the runs. Each run shows its start time, a progress bar, the expected end, and a two-lane flowchart with every step, what happened there, the ways back that were taken, and the step the run is at. A table lists the decisions that wait for the owner. Also called a run board or run status.">
+<meta name="claude:search" content="Status page of the runs of a ten-step build loop, with a switch between the runs. Each run shows its start time, a progress bar, the expected end, a picture of the loop in which a tap on a step shows what happened there, pictures of the run itself, and how close it is to each guardrail. A table lists the decisions that wait for the owner. Also called a run board or run status.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
 :root {
-  /* layout: a summary strip, the decisions, then two lanes of step cards joined by drawn arrows */
+  /* layout: a summary strip, the loop as one picture with the card of one step under it, the pictures of the run, then lists */
   --ground: #f3f5f6; --card: #ffffff; --ink: #17242b; --quiet: #586a73; --line: #a9b7be;
-  --done: #0f6b6b; --done-wash: #e2f1f0; --here: #9a5b00; --here-wash: #fff1d6; --accent: #b3261e;
+  --done: #0f6b6b; --done-wash: #e2f1f0; --here: #9a5b00; --here-wash: #fff1d6; --accent: #b3261e; --you: #fbf0dc; --claude: #eaf1f3; --bad: #fdeceb; --track: #e3e9ec;
   --display: "IBM Plex Mono", ui-monospace, Menlo, monospace; --body: "IBM Plex Sans", system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   color-scheme: dark; --ground: #10181c; --card: #182329; --ink: #e6eef1; --quiet: #9fb1b9; --line: #51636c;
-  --done: #6fd0c8; --done-wash: #15343a; --here: #ffc566; --here-wash: #3a2c10; --accent: #ff8a80; } }
+  --done: #6fd0c8; --done-wash: #15343a; --here: #ffc566; --here-wash: #3a2c10; --accent: #ff8a80; --you: #2d2617; --claude: #152127; --bad: #3a1d1b; --track: #2a383f; } }
 :root[data-theme="dark"] {
   color-scheme: dark; --ground: #10181c; --card: #182329; --ink: #e6eef1; --quiet: #9fb1b9; --line: #51636c;
-  --done: #6fd0c8; --done-wash: #15343a; --here: #ffc566; --here-wash: #3a2c10; --accent: #ff8a80; }
+  --done: #6fd0c8; --done-wash: #15343a; --here: #ffc566; --here-wash: #3a2c10; --accent: #ff8a80; --you: #2d2617; --claude: #152127; --bad: #3a1d1b; --track: #2a383f; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 15px/1.5 var(--body); }
-main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 48px; display: flex; flex-direction: column; gap: 28px; }
+main { max-width: 720px; margin: 0 auto; padding: 28px 20px 48px; display: flex; flex-direction: column; gap: 28px; }
 h1 { font: 600 26px/1.2 var(--body); margin: 0; text-wrap: balance; }
 h2 { font: 500 13px/1.2 var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--quiet); margin: 0 0 10px; }
 .goal { margin: 8px 0 0; max-width: 65ch; color: var(--quiet); }
@@ -617,20 +782,30 @@ details.all > summary { font-weight: 500; color: var(--quiet); } details.all .st
 details { margin-top: 16px; } summary { cursor: pointer; font: 600 15px/1.3 var(--body); padding: 6px 0; } details .scroll { margin-top: 8px; }
 .miss { margin: 4px 0 0; color: var(--here); }
 section h3 { font: 600 15px/1.3 var(--body); margin: 18px 0 6px; } section > ul:not(.facts):not(.legend) { margin: 0; padding-left: 20px; }
-.lanes, #board { display: grid; grid-template-columns: 1fr 1fr; column-gap: 76px; padding-right: 70px; }
-.lanes span { font: 500 13px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--quiet); }
-#board { position: relative; row-gap: 68px; padding-top: 12px; padding-bottom: 96px; }
-#wires { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
-#wires path { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-linejoin: round; }
-#wires path.back { stroke-dasharray: 5 5; }
-#wires path.taken { stroke: var(--accent); stroke-width: 2.2; }
-#wires text { font: 12px var(--body); fill: var(--quiet); }
-#wires text.taken { fill: var(--accent); font-weight: 600; }
-#wires .head { fill: var(--line); } #wires .head.taken { fill: var(--accent); }
-.step { align-self: start; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px 12px; min-width: 0; }
+.loop, .picture svg { display: block; width: 100%; height: auto; overflow: visible; }
+.loop text, .picture text { font: 12.500px var(--body); fill: var(--ink); } .node .name, .node .note, .spot text, .sign .name { text-anchor: middle; } text.name { font-weight: 600; }
+.loop .zone { font: 500 11px var(--display); letter-spacing: .08em; fill: var(--quiet); } .loop .number { font: 10.500px var(--display); fill: currentColor; } text.note { font-size: 10.500px; fill: var(--quiet); }
+.you { fill: var(--you); } .hub { fill: var(--ground); stroke: var(--line); } .fence { fill: var(--claude); stroke: var(--done); stroke-width: 1.6; stroke-dasharray: 7 5; } .fence.bad { stroke: var(--accent); stroke-width: 2.4; }
+.sign rect { fill: var(--card); stroke: var(--done); stroke-width: 1.6; } .sign .name { fill: var(--done); } .sign.bad rect { stroke: var(--accent); } .sign.bad .name { fill: var(--accent); }
+.node { color: var(--quiet); } .node > rect, .node > path, .node > ellipse { fill: var(--card); stroke: var(--line); stroke-width: 1.4; } .node > .icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.node.done, .node.claude, .node.store { color: var(--done); } .node.done > rect, .node.claude > rect, .node.store > :not(text) { stroke: var(--done); } .node.done > rect { fill: var(--done-wash); }
+.node.current, .node.you { color: var(--here); } .node.current > rect { fill: var(--here-wash); stroke: var(--here); stroke-width: 2.6; } .node.you > rect { fill: var(--you); stroke: var(--here); }
+.node.again > rect, .node.skipped > rect { stroke-dasharray: 4 3; } .node.bad { color: var(--accent); } .node.bad > rect { fill: var(--bad); stroke: var(--accent); }
+[data-go] { cursor: pointer; outline: none; } [data-go]:focus-visible > rect { stroke: var(--ink); stroke-width: 3; } [data-go][aria-pressed="true"] > .name { text-decoration: underline; text-underline-offset: 3px; }
+.way { fill: none; stroke: var(--line); stroke-width: 1.6; stroke-linejoin: round; } .way.good { stroke: var(--done); stroke-width: 1.9; } .way.here { stroke: var(--here); stroke-width: 2.2; } .way.bad, .way.old, .way.blocked, .way.taken, .cross { stroke: var(--accent); stroke-width: 2; fill: none; }
+.way.back, .way.old, .way.blocked, .way.taken { stroke-dasharray: 4 4; } text.word { font-size: 11px; fill: var(--quiet); } text.word.taken { fill: var(--accent); font-weight: 600; }
+.picture + .picture { margin-top: 26px; } .picture h3 { font-size: 17px; margin-bottom: 0; } .picture ul { list-style: none; margin: 8px 0 0; padding: 0; } .picture li { display: flex; gap: 8px; margin-top: 7px; align-items: baseline; }
+g.spot rect { fill: var(--card); stroke: var(--quiet); stroke-width: 1.5; } g.spot text { font-size: 10.500px; font-weight: 600; fill: var(--quiet); } g.test rect { fill: var(--done); stroke: var(--card); } g.test text { fill: var(--card); }
+g.fault rect { stroke: var(--accent); } g.fault text { fill: var(--accent); } g.weak rect { stroke: var(--here); } g.weak text { fill: var(--here); }
+b.spot { flex: none; display: inline-block; min-width: 20px; text-align: center; border: 1.5px solid var(--quiet); border-radius: 10px; font-size: 11.500px; line-height: 17px; padding: 0 5px; } b.spot a { color: inherit; text-decoration: none; }
+b.test { background: var(--done); border-color: var(--done); color: var(--card); } b.fault { border-color: var(--accent); color: var(--accent); } b.weak { border-color: var(--here); color: var(--here); }
+.gbox { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; } .gbar + .gbar { margin-top: 11px; } .gbar { display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 3px 8px; color: var(--done); }
+.gbar b { font-weight: 500; color: var(--ink); } .gbar span { font-weight: 600; font-variant-numeric: tabular-nums; } .gbar i { font-style: normal; font-weight: 400; color: var(--quiet); } .gbar div { grid-column: 1 / 3; min-width: 100%; height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; } .gbar u { display: block; height: 8px; background: currentColor; }
+.gbar.near { color: var(--here); } .gbar.hit { color: var(--accent); } .gbox.stop { border: 2px solid var(--accent); } .gbox.stop h3 { margin: 0; color: var(--accent); } .gbox p { margin: 8px 0 0; } .gbox p b { display: block; }
+.broken { max-width: 720px; margin: 16px auto 0; padding: 8px 20px 8px 36px; color: var(--accent); } a { color: var(--done); }
+.step { margin-top: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px 12px; min-width: 0; }
 .step header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .step h3 { font: 600 15px/1.3 var(--body); margin: 0; flex: 1 1 auto; }
-.num { display: none; }
 .pill { font: 500 11px var(--display); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--quiet); white-space: nowrap; }
 .lane { margin: 2px 0 0; font: 500 11px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--quiet); }
 .step ul { margin: 8px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
@@ -645,37 +820,22 @@ section h3 { font: 600 15px/1.3 var(--body); margin: 18px 0 6px; } section > ul:
 .changes { margin: 14px 0 0; padding: 8px 12px; border-left: 4px solid var(--here); background: var(--here-wash); max-width: 80ch; }
 .step.changed { box-shadow: 0 0 0 3px var(--here-wash); } .pill.fresh { background: var(--here-wash); color: var(--here); border-color: var(--here); }
 li.new, tr.new td { background: var(--here-wash); } li.new { border-radius: 3px; }
-.flow { display: flex; align-items: flex-start; gap: 28px; margin-top: 14px; }
-.box { position: relative; background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--line); border-radius: 6px; padding: 10px 12px; font-size: 14px; min-width: 0; overflow-wrap: anywhere; flex: 10 1 0; }
+.flow { margin-top: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+.box { padding: 9px 12px; font-size: 14px; overflow-wrap: anywhere; border-left: 4px solid var(--line); } .box + .box { border-top: 1px solid var(--line); }
 .box b { display: block; font: 500 12px var(--display); color: var(--quiet); margin-bottom: 4px; }
 .box p { margin: 0; } .box ul { margin: 0; padding-left: 16px; } .box li + li { margin-top: 8px; } .box code { font: 13px var(--display); }
-.box + .box::before { content: "→"; position: absolute; left: -22px; top: 8px; color: var(--quiet); font: 600 17px var(--body); }
-.box.said { border-top-color: var(--ink); } .box.said p { font-weight: 600; }
-.box.cases { border-top-color: var(--done); flex-grow: 18; } .box.made { flex-grow: 13; border-top-color: var(--done); background: var(--done-wash); }
-.box.hole { border-top-color: var(--here); border-style: solid dashed dashed; }
+.box.said { border-left-color: var(--ink); } .box.said p { font-weight: 600; } .box.cases, .box.made { border-left-color: var(--done); } .box.hole { border-left-color: var(--here); }
 .box.said p.plain { font-weight: 400; } .box b .mark { margin-left: 4px; }
 .was { margin: 6px 0 0; color: var(--quiet); font-size: 13px; max-width: 80ch; }
 .catch { display: block; color: var(--quiet); font-size: 13px; } .box .mark { display: inline-block; margin-top: 2px; }
 .flow.new .box { box-shadow: 0 0 0 3px var(--here-wash); }
 .ends { margin: 12px 0 0; padding: 0; list-style: none; max-width: 80ch; } .ends li + li { margin-top: 8px; }
 .ends b { display: block; font: 500 12px var(--display); color: var(--quiet); }
-.backs { position: absolute; width: 1px; height: 1px; margin: 0 !important; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }  /* the ways back as text, for a screen reader; the arrows show them to the eye */
-.legend { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--quiet); }
-.legend i { display: inline-block; width: 26px; border-top: 2px solid var(--line); vertical-align: middle; margin-right: 6px; }
-.legend i.back { border-top-style: dashed; } .legend i.taken { border-top-color: var(--accent); border-top-style: dashed; }
-.chart { overflow-x: auto; }
-.chart-inner { min-width: 600px; }
+.backs { color: var(--quiet); font-size: 13px; } .back.taken { color: var(--accent); font-weight: 600; }
 @media (max-width: 760px) {
-  /* a narrow pane keeps both lanes and every arrow: tighter gaps, smaller type, a sideways scroll below the minimum */
-  .lanes, #board { column-gap: 44px; padding-right: 60px; }
-  .step { font-size: 13px; padding: 10px 10px; }
-  .step h3 { font-size: 14px; }
   table { min-width: 540px; font-size: 14px; }
-  .flow { flex-direction: column; align-items: stretch; gap: 26px; margin-top: 22px; }
-  .box { flex: none; }
-  .box + .box::before { content: "↓"; left: 50%; top: -27px; }
 }
-nav { max-width: 1040px; margin: 0 auto; padding: 16px 20px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+nav { max-width: 720px; margin: 0 auto; padding: 16px 20px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
 nav button { font: 600 14px/1.3 var(--body); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; min-height: 44px; text-align: left; cursor: pointer; }
 nav button small { display: block; font: 500 11px var(--display); color: var(--quiet); }
 nav button.waits { border-color: var(--here); } nav button.waits small { color: var(--here); }
@@ -688,6 +848,8 @@ nav details { margin: 0; flex-basis: 100%; } nav details button { margin: 4px 6p
 </head>
 <body>
 @@SWITCH@@
+@@BROKEN@@
+@@HEADS@@
 @@VIEWS@@<script>
 @@SCRIPT@@
 </script>
@@ -707,6 +869,15 @@ VIEW = """<section>
   <p class="changes">@@CHANGES@@</p>
   @@CHECKER@@
 </section>
+@@ALARM@@
+<section>
+  <h2>The loop in this run</h2>
+  @@LOOP@@
+  <p class="quiet">Tap a step to see what happened there.</p>
+@@CARDS@@
+</section>
+@@PICTURES@@
+@@RAILS@@
 @@DELIVERED@@
 @@PROMISES@@
 <section>
@@ -715,85 +886,36 @@ VIEW = """<section>
 </section>
 @@PROMISED@@
 <section>
-  <h2>The loop in this run</h2>
-  <div class="chart"><div class="chart-inner">
-  <div class="lanes"><span>Charlie</span><span>Claude</span></div>
-  <div id="board" data-taken="@@TAKEN@@">
-@@CARDS@@
-    <svg id="wires" role="img" aria-label="Arrows join the ten steps in order. Dashed arrows are the three ways back: from step 3 to step 2, from step 8 to step 4 and from step 8 to step 2. A way back that this run took is drawn heavier and in the accent colour."></svg>
-  </div>
-  </div></div>
-  <ul class="legend">
-    <li><i></i>next step</li>
-    <li><i class="back"></i>a way back</li>
-    <li><i class="taken"></i>a way back this run took</li>
-  </ul>
-</section>
-<section>
   <h2>What is tested</h2>
   @@TESTED@@
 </section>"""
 
-SCRIPT = """let TAKEN, board, wires;
-const NS = 'http://www.w3.org/2000/svg';
-function box(n) {
-  const e = board.querySelector('[data-step="' + n + '"]').getBoundingClientRect(), b = board.getBoundingClientRect();
-  return { l: e.left - b.left, r: e.right - b.left, t: e.top - b.top, b: e.bottom - b.top, cx: (e.left + e.right) / 2 - b.left };
-}
-function add(tag, attrs, text) {
-  const el = document.createElementNS(NS, tag);
-  for (const k in attrs) el.setAttribute(k, attrs[k]);
-  if (text) el.textContent = text;
-  wires.appendChild(el);
-}
-function wire(points, opts) {
-  opts = opts || {};
-  const cls = (opts.back ? 'back' : '') + (opts.taken ? ' taken' : '');
-  add('path', { d: 'M' + points.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L'), class: cls });
-  const a = points[points.length - 2], z = points[points.length - 1];
-  const dx = Math.sign(z[0] - a[0]), dy = Math.sign(z[1] - a[1]), s = 6;
-  const tip = [z[0], z[1]], base = [z[0] - dx * s * 1.6, z[1] - dy * s * 1.6];
-  const p1 = [base[0] - dy * s, base[1] - dx * s], p2 = [base[0] + dy * s, base[1] + dx * s];
-  add('polygon', { points: [tip, p1, p2].map(p => p.join(',')).join(' '), class: 'head' + (opts.taken ? ' taken' : '') });
-  if (opts.label) add('text', { x: opts.at[0], y: opts.at[1], 'text-anchor': opts.anchor || 'middle', class: opts.taken ? 'taken' : '' }, opts.label);
-}
-function draw() {
-  wires.replaceChildren();
-  if (getComputedStyle(wires).display === 'none') return;
-  const s = {}; for (let n = 1; n <= 10; n++) s[n] = box(n);
-  const H = 24, low = Math.max(s[8].b, s[10].b), rail1 = s[2].r + 24, rail2 = s[2].r + 50;
-  const said = (id, words) => words + (TAKEN[id] ? ' · taken ' + TAKEN[id] : '');
-  wire([[s[1].r, s[1].t + H], [s[2].l, s[2].t + H]]);
-  wire([[s[2].l + 84, s[2].b], [s[2].l + 84, s[3].t - 18], [s[3].r - 44, s[3].t - 18], [s[3].r - 44, s[3].t]]);
-  wire([[s[3].l + 44, s[3].t], [s[3].l + 44, s[3].t - 40], [s[2].l + 40, s[3].t - 40], [s[2].l + 40, s[2].b]],
-       { back: true, taken: TAKEN['3-2'], label: said('3-2', 'no: Claude rewrites'), at: [s[3].l + 56, s[3].t - 46], anchor: 'start' });
-  wire([[s[3].r, s[3].t + H], [s[4].l, s[4].t + H]], { label: 'yes', at: [(s[3].r + s[4].l) / 2 - 3, s[3].t + H - 7] });
-  wire([[s[4].cx, s[4].b], [s[4].cx, s[5].t]]);
-  wire([[s[5].cx, s[5].b], [s[5].cx, s[6].t]]);
-  wire([[s[6].l, s[6].t + H], [s[7].r, s[7].t + H]]);
-  wire([[s[7].l + 60, s[7].b], [s[7].l + 60, s[8].t]], { label: 'not right', at: [s[7].l + 70, s[8].t - 26], anchor: 'start' });
-  wire([[s[7].r - 44, s[7].b], [s[7].r - 44, s[9].t - 18], [s[9].cx, s[9].t - 18], [s[9].cx, s[9].t]],
-       { label: 'right, with an answer on each cut', at: [s[7].r - 34, s[9].t - 24], anchor: 'start' });
-  wire([[s[9].cx, s[9].b], [s[9].cx, s[10].t]]);
-  wire([[s[8].r - 44, s[8].b], [s[8].r - 44, low + 30], [rail1, low + 30], [rail1, s[4].t + H], [s[4].r, s[4].t + H]],
-       { back: true, taken: TAKEN['8-4'], label: said('8-4', 'a promise was broken: back to 4'), at: [(s[8].r + rail1) / 2, low + 24] });
-  wire([[s[8].l + 60, s[8].b], [s[8].l + 60, low + 64], [rail2, low + 64], [rail2, s[2].t + H], [s[2].r, s[2].t + H]],
-       { back: true, taken: TAKEN['8-2'], label: said('8-2', 'the want is new: back to 2'), at: [(s[8].l + rail2) / 2, low + 58] });
-}
-const resized = new ResizeObserver(draw), main = document.querySelector('main'), views = {};
+HEADS = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>' + "".join(  # the heads of the arrows, once for every picture
+    f'<marker id="to-{name}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4 0 8Z" fill="var(--{colour})"/></marker>'
+    for name, colour in (("next", "line"), ("good", "done"), ("here", "here"), ("bad", "accent"))) + "</defs></svg>"
+
+SCRIPT = """const main = document.querySelector('main'), views = {};
 document.querySelectorAll('[data-run]').forEach(e => { views[e.dataset.run] = e.innerHTML; });
 function open(run) {
   main.innerHTML = views[run];
   main.dataset.run = run;
   document.querySelectorAll('nav button').forEach(b => b.dataset.to === run ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'));
-  board = document.getElementById('board');
-  wires = document.getElementById('wires');
-  TAKEN = JSON.parse(board.dataset.taken);
-  resized.disconnect();
-  resized.observe(board);
-  draw();
+  show(main.querySelector('.step:not([hidden])').dataset.step);
   tick();
 }
+function show(n) {  // the card of one step, under the picture of the loop
+  main.querySelectorAll('.step').forEach(e => { e.hidden = e.dataset.step !== n; });
+  main.querySelectorAll('[data-go]').forEach(e => e.setAttribute('aria-pressed', e.dataset.go === n));
+}
+function tapped(event) {
+  const step = event.target.closest('[data-go]');
+  if (!step || (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ')) return;
+  event.preventDefault();
+  show(step.dataset.go);
+  main.querySelector('.step:not([hidden])').scrollIntoView({ block: 'nearest' });
+}
+main.addEventListener('click', tapped);
+main.addEventListener('keydown', tapped);
 function lasted(ms) {
   const m = Math.max(0, Math.round(ms / 60000));
   return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min' : m + ' min';
@@ -809,9 +931,8 @@ function tick() {  // the time keeps running while the page is open
 }
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => { open(b.dataset.to); window.scrollTo(0, 0); }));
 open(main.dataset.run);
-setInterval(tick, 20000);
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);"""
-SHELL = SHELL.replace("@@SCRIPT@@", SCRIPT)
+setInterval(tick, 20000);"""
+SHELL = SHELL.replace("@@SCRIPT@@", SCRIPT).replace("@@HEADS@@", HEADS)
 
 
 def folders(root):
@@ -834,7 +955,7 @@ def every_run(source, homes):
         for path in sorted((home / "runs").glob("*.md")):
             if path.name == "TEMPLATE.md":
                 continue
-            text = path.read_text(encoding="utf-8")
+            text = path.read_text(encoding="utf-8", errors="replace")
             if path.stem not in found or branch == f"run/{path.stem}":  # a run counts as it is in its own folder
                 found[path.stem] = (path, text)
     return found
@@ -848,36 +969,56 @@ def write(source):
     folder.mkdir(exist_ok=True)
     memory = folder / "live.json"
     kept = json.loads(memory.read_text(encoding="utf-8")).get("runs", {}) if memory.exists() else {}
-    runs, run, views, remembered = every_run(source, homes), script("run"), [], {}
+    runs, run, views, remembered, lost = every_run(source, homes), script("run"), [], {}, []
+    open_now = len(run.taken(homes)) if (source.parent.parent / ".git").exists() else 1
     for key, (path, report) in runs.items():
-        now, was = snapshot(report), kept.get(key, {})
+        try:  # each run is read apart, so a broken one is named and leaves the others alone
+            now, was, log = snapshot(report), kept.get(key, {}), read_log(run, path)
+            alarm = aborted_part(run, run_of(report)[1], log[-1] if log else {}) if aborted(report) else ""
+            rails = "" if over(report) or not log else rails_part(run, run.counts(path, log, datetime.now().astimezone()), open_now, max(0, len(decisions(run_of(report)[1])) - 1))
+        except (Exception, SystemExit) as fault:
+            lost.append((key, str(fault) if isinstance(fault, (ValueError, SystemExit)) else f"something in it cannot be read ({type(fault).__name__}: {fault})"))
+            remembered.update({key: kept[key]} if key in kept else {})
+            continue
         # the same content built again keeps its marks; new content is compared with what the page showed last
         before = was.get("before") if was.get("now") == now else was.get("now")
         remembered[key] = {"before": before, "now": now}
         ended, table = over(report), path.parent.parent / "TESTED.md"
         tested = table.read_text(encoding="utf-8") if table.exists() and (not ended or key == source.stem) else ""
-        inner = view(report, tested, before or {"run": None}, status_part(run.read_log(run.log_of(path)), datetime.now().astimezone()))
+        inner = view(report, tested, before or {"run": None}, status_part(log, datetime.now().astimezone()), alarm, rails)
         if ended and not tested:
             inner = inner.replace(tested_part(""), '<p class="quiet">This run is over. The tests as they stand now are in the view of the newest run.</p>')
         views.append((key, report, inner))
     def place(one):  # the runs that wait for Charlie, then the open ones, then the finished ones, the newest first
         key, report, _inner = one
         return (0 if waits(report) else 2 if over(report) else 1, key != source.stem)
+    if not views:
+        sys.exit("refused: no report can be shown: " + "; ".join(f"{key}: {reason}" for key, reason in lost))
     views = sorted(sorted(views, key=lambda one: one[0], reverse=True), key=place)
     target = folder / "live.html"
-    target.write_text(page(views, views[0][0]), encoding="utf-8", newline="\n")
+    target.write_text(page(views, views[0][0], lost), encoding="utf-8", newline="\n")
     memory.write_text(json.dumps({"runs": remembered}), encoding="utf-8")
     return target
 
 
-def main():
-    source = Path(sys.argv[1]).resolve()
+def read_log(run, path):
+    try:
+        return run.read_log(run.log_of(path))
+    except ValueError:
+        raise ValueError("the log of its times cannot be read")
+
+
+def main(words):
+    sys.stdout.reconfigure(errors="replace") if hasattr(sys.stdout, "reconfigure") else None  # a sign the computer cannot print stops nothing
+    source = Path(words[0]).resolve()
     print(write(source))
-    report = source.read_text(encoding="utf-8")
+    report = source.read_text(encoding="utf-8", errors="replace")
+    if broken(report):
+        sys.exit(f"{source.name} cannot be shown: {broken(report)}. The page shows the other runs.")
     print(opening(report))
-    others = also_waiting([text for _path, text in every_run(source, folders(source.parent.parent)).values()], run_of(report)[0])
+    others = also_waiting([text for key, (_path, text) in every_run(source, folders(source.parent.parent)).items() if key != source.stem])
     print("Also waiting for Charlie: " + (", ".join(others) or "no other run"))
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

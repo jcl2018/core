@@ -1,0 +1,27 @@
+# The guardrails
+
+Charlie keeps this list. Every line is a number that a script counts, and `run.py` reads it here. Claude changes a line only on his words, and writes them in the second table; the test command fails when a number is not the last one he gave.
+
+## The limits
+
+| Line | Number | What a script counts | At the limit |
+| --- | --- | --- | --- |
+| Work time in one run | 3 hours | Claude's work in the log of the run, without waiting for Charlie | The run is aborted |
+| Tries on one failing check | 3 tries | Fixes in a row after which the same check still fails, logged with `python run.py try` | The run is aborted |
+| Lines added in one run | 2000 lines | Lines added since the run's branch left main, new files included | The run is aborted |
+| Runs open at once | 2 runs | Runs that are not merged, stopped or aborted | No other run is opened |
+| Decisions at one stop | 4 decisions | Rows in the table of decisions | The rest waits for the next stop |
+
+## What an abort is
+
+Only the run that reached the limit is aborted, and every other run goes on. The script saves its work: it is saved on its branch, nothing is pushed and main stays as it is. Its place is free for another run. The page and the message say what happened and why, and give one solution that Claude recommends. The run goes on when Charlie answers, with `python run.py go "his words"`: the limit it reached then allows as much again, in that run only.
+
+## The changes
+
+| Date | Line | Number | Charlie's words |
+| --- | --- | --- | --- |
+| 2026-12-25 | Work time in one run | 3 hours | "At this moment, we just need to keep the first one that the script can count to be deterministic." |
+| 2026-12-25 | Tries on one failing check | 3 tries | "At this moment, we just need to keep the first one that the script can count to be deterministic." |
+| 2026-12-25 | Lines added in one run | 2000 lines | "At this moment, we just need to keep the first one that the script can count to be deterministic." |
+| 2026-12-25 | Runs open at once | 2 runs | "ye s" |
+| 2026-12-25 | Decisions at one stop | 4 decisions | "ye s" |

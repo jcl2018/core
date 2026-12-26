@@ -1,5 +1,7 @@
 # Gaps
 
+This list is closed since 2026-12-25: the findings are the open issues of the repo on GitHub, and nobody changes a row here.
+
 Everything the checks cannot see, in plain words. One row per gap, and each has one of three kinds. A Fault is something the repo does wrong and that is not fixed: it is fixed before the stop at step 6 or put to Charlie. A Weak check is a check that a script could make stronger. Rests on Claude is what no script can see. A gap is closed when a check catches it, when the fault is fixed, or when it can no longer happen; a closed row stays and says what closed it. `python breaks.py` counts the open rows and shows them in `TESTED.md` next to their promise.
 
 | # | Gap | Promise | Kind | Found by | Charlie accepted | State |

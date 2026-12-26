@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import quote
 
 sys.dont_write_bytecode = True  # loading the repo's scripts must leave no cache files behind
 ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] != "merge" else Path(__file__).parent
@@ -220,6 +221,20 @@ def quotes_reason(report):
     return None
 
 
+FIRST = "2026-12-25-findings-become-runs"  # the rules of that run hold for its own report and log and for every later run; older ones are left alone
+
+
+def new_rules(name):
+    return name.startswith(FIRST) or name[:1].isdigit() and name[:10] > FIRST[:10]
+
+
+def at_step(report):
+    """The number of the step a report says its run is at: 11 when it is finished, and 0 when it does not say."""
+    now = field((parts(report) or [("", "")])[0][1], "Now at")
+    found = re.match(r"Step (\d+)\.", now)
+    return 11 if now.startswith("Finished") else int(found.group(1)) if found else 0
+
+
 def reports():
     folder = ROOT / "runs"
     return sorted(folder.glob("*.md")) if folder.exists() else []
@@ -354,17 +369,43 @@ def s2(text):
         return "the text flowchart does not show every way back: no at step 3, a broken promise, a new want"
     if not re.search(r"yes -\.[^\n]*\.-> promises", flowchart(text)):
         return "the flowchart of the loop has no way back from step 3 to step 2"
-    html, reason = sample_page()
+    for words in ("one picture of a system", "Claude inside the guardrails", "names and icons only", "never sent as a picture of its own", "a tap on a step"):
+        if words not in status(text).lower().replace("claude", "Claude"):
+            return f"the section does not say: {words}"
+    html, reason = sample_page(tested=health())
     if reason:
         return reason
-    hidden = re.search(r"(\.lanes|#wires|#board)[^{}]*\{[^{}]*display:\s*none", html)
-    if hidden or re.search(r"grid-template-columns:\s*1fr\s*[;}]", html):
-        return "on a narrow screen the page drops the lanes and the arrows, so it is a list and not a flowchart"
-    if "overflow-x: auto" not in html or not re.search(r"\.chart-inner\s*\{[^}]*min-width", html):
-        return "the page does not keep the flowchart at a readable width with a sideways scroll"
-    if len(re.findall(r"(?m)^\s*wire\(\[\[", html)) != len(re.findall(r"(?m)^\s*\w+ -[-.][^\n]*> \w+$", flowchart(text))):
-        return "the page does not draw as many arrows as the flowchart of the loop has"
-    return None
+    loop = loop_of(html)
+    if not loop or html.count('class="loop"') != 1:
+        return "the page does not show the loop as one picture of a system"
+    if [zone for zone in ("YOU", "CLAUDE", "GITHUB", "Guardrails", "4 open") if f">{zone}<" not in loop]:
+        return "the picture of the loop does not show Charlie, Claude inside the guardrails, and GitHub with the number of open findings"
+    if float(re.search(r'viewBox="\S+ \S+ (\S+)', loop).group(1)) > 390 or re.search(r"\.loop[^{}]*\{[^{}]*min-width", html) or "<div" in html[html.index('class="loop"') - 60:html.index('class="loop"')]:
+        return "the picture of the loop does not fit a phone without a sideways scroll"
+    if [words for words in re.findall(r"<text[^>]*>([^<]*)</text>", loop) if len(words) > 22]:
+        return "the picture of the loop holds more than names"
+    nodes = re.findall(r'<g[^>]*role="button"[^>]*tabindex="0"[^>]*data-go="(\d+)"[^>]*data-state="(\w+)"', loop)
+    if nodes and [int(n) for n, _state in sorted(nodes, key=lambda one: int(one[0]))] != list(range(1, 11)) or not nodes:
+        return "the picture of the loop does not hold all ten steps, each to be opened by a tap or by a key"
+    if [n for n, state in nodes if f'data-state="{state}"' not in card(html, n)[:300]] or dict(nodes)["3"] != "current" or dict(nodes)["1"] != "done":
+        return "the picture of the loop does not mark the finished steps and the current step"
+    ids = dict(re.findall(r'(\w+)\["Step (\d+): ', flowchart(text)))
+    ways = sorted(f"{ids[a]}-{ids[b]}" for a, b in re.findall(r"(?m)^\s*(\w+) -[-.][^\n]*> (\w+)$", flowchart(text)))
+    if sorted(re.findall(r'data-way="(\d+-\d+)"', loop)) != ways:
+        return "the picture of the loop does not draw the same arrows as the flowchart of the loop"
+    if re.findall(r'data-way="(\d+-\d+)" data-kind="taken"', loop) != ["8-2"] or "new want \u00d71" not in loop:
+        return "the picture of the loop does not mark the way back that was taken, and only that one"
+    if [n for n in range(1, 11) if " hidden" not in card(html, n).split(">")[0]] != [3] or "closest('[data-go]')" not in html or "'keydown'" not in html:
+        return "the page does not open the current step under the picture, and the others on a tap or a key"
+    red = loop_of(sample_page(now="Step 5. Build, aborted")[0])
+    if ">Aborted<" not in red or 'class="fence bad"' not in red or 'class="fence bad"' in loop:
+        return "the picture of the loop does not show a run that was aborted"
+    return s_facts(text)  # what a tap on a step shows
+
+
+def loop_of(html):
+    found = re.search(r'<svg class="loop".*?</svg>', html or "", re.S)
+    return found.group(0) if found else ""
 
 
 def s3(text):
@@ -408,7 +449,7 @@ def pictures_reason(report):
 
 def s4(text):
     about = status(text).lower()
-    for words in ("at step 3 each promise is drawn as a small flowchart", "when it applies, what must happen and what must never happen",
+    for words in ("at step 3 each promise shows when it applies, what must happen and what must never happen",
                   "new, changed, unchanged or dropped", "shows its old wording", "from step 3 on the page shows the promises of the run this way",
                   "each promise is a short list"):
         if words not in about:
@@ -424,7 +465,7 @@ def s4(text):
     drawn = html[top:needs]
     order = [drawn.find(word) for word in ("when-one", "must-one", "never-one")]
     if -1 in order or order != sorted(order) or drawn.count('class="box') < 3 or "<table" in drawn:
-        return "the page does not draw a promise as a flow: when it applies, what must happen, what must never happen"
+        return "the page does not show of a promise when it applies, what must happen and what must never happen, in that order"
     if "Changed" not in drawn or "old-one" not in drawn:
         return "the picture of a changed promise does not show its mark and its old wording"
     later = sample_page(now="Step 5. Build")[0]
@@ -476,6 +517,7 @@ def sample_report(now="Step 3. Yes", checker="", went=BACK_ONCE):
     report = re.sub(r"(?m)^\| 1 \| <when the promise applies>[^\n]*$", "| 1 | when-one | must-one | never-one | Changed | old-one |", report)
     report = re.sub(r"(?m)^\| 1 \| <a new test case[^\n]*$", "| 1 | case-one | fault-one | pass |", report)
     report = re.sub(r"(?m)^\| 1 \| <promise of the run>[^\n]*$", "| 1 | promise-one-as-approved | built-one | hole-one |", report)
+    report = re.sub(r"(?ms)^## The pictures of this run\n.*?(?=^## )", lambda _old: DRAWING, report)
     for name, value in (("Totals", "totals-one"), ("For accepting", "for-one"), ("Against accepting", "against-one")):
         report = re.sub(rf"(?m)^- \*\*{name}:\*\* .*$", f"- **{name}:** {value}", report)
     return report, count
@@ -493,6 +535,114 @@ def sample_page(now="Step 3. Yes", checker="", tested="", went=BACK_ONCE):
         return (page.build(report, tested) if tested else page.build(report)), None
     except TypeError:
         return None, "page.py cannot show what is tested"
+
+
+BOXES, ARROWS = ["Place", "Icon", "Name", "Note", "Look"], ["From", "To", "Word", "Look"]
+MARKS = ["Mark", "Where", "What it says", "Result"]
+DRAWING = """## The pictures of this run
+
+### picture-one
+
+Promises: 1
+
+| Place | Icon | Name | Note | Look |
+| --- | --- | --- | --- | --- |
+| a1 | doc | box-one | note-one | plain |
+| a2 | gate | box-two | note-two | claude |
+| b3 | check | box-three | note-three | you |
+
+| From | To | Word | Look |
+| --- | --- | --- | --- |
+| a1 | a2 | word-one | good |
+| a2 | b3 | word-two | bad |
+
+| Mark | Where | What it says | Result |
+| --- | --- | --- | --- |
+| 1 | a1>a2 | mark-one | pass |
+| #7 | b3 | mark-two | weak check |
+
+"""
+
+
+def drawings(report):
+    """The pictures a report describes: the title, the numbers of the promises, and the rows of the boxes, the arrows and the marks."""
+    found = []
+    for title, body in re.findall(r"^### ([^\n]+)\n(.*?)(?=^### |\Z)", dict(parts(report)).get("The pictures of this run", ""), re.M | re.S):
+        rows, which = {tuple(table[0]): table[1:] for table in tables(body)}, re.search(r"^Promises: (.*)$", body, re.M)
+        found.append((title, re.findall(r"\d+", which.group(1)) if which else [], *(rows.get(tuple(head), []) for head in (BOXES, ARROWS, MARKS))))
+    return found
+
+
+def drawings_reason(report, needed=True):
+    """From step 3 on: a promise that is in no picture, a mark without a place, or, at step 7, test cases that do not match the marks."""
+    part, now = dict(parts(report)).get("The pictures of this run"), at_step(report)
+    if now < 3 or (part is None and not needed):
+        return None
+    left = re.search(r"^Not drawn: ([\d, and]+), because \S", part or "", re.M)
+    drawn = {number for _title, which, *_rows in drawings(report) for number in which}
+    rows = (tables(step_bodies(report)[0][2]) or [[]])[0][1:]
+    for number in [row[0] for row in rows if row[0] not in drawn | set(re.findall(r"\d+", left.group(1) if left else ""))]:
+        return f"promise {number} of the run is in no picture, and the report does not say why"
+    for title, _which, boxes, arrows, marks in drawings(report):
+        if not boxes or any(len(row) != size or not all(row) for rows, size in ((boxes, 5), (arrows, 4), (marks, 4)) for row in rows):
+            return f"the picture '{title}' has no box, or an empty or missing cell"
+        if any(len(row[2]) > 16 or len(row[3]) > 18 for row in boxes):
+            return f"the picture '{title}' holds more than names: a name has at most 16 signs and a note 18"
+        places, ways = {row[0] for row in boxes}, {f"{row[0]}>{row[1]}" for row in arrows}
+        lost = [end for way in ways for end in way.split(">") if end not in places] + [row[1] for row in marks if row[1] not in places | ways]
+        if lost or not all(re.fullmatch(r"[a-e][1-3]", place) for place in places):
+            return f"the picture '{title}' has an arrow or a number without a place: {', '.join(lost) or 'a box outside a1 to e3'}"
+    tests = [row for *_rest, marks in drawings(report) for row in marks if row[0].isdigit()]
+    cases = next((rows[1:] for rows in tables(dict(parts(report)).get("What was delivered", "")) if rows[0] == CASES), [])
+    if now >= 7 and (any(row[3] == "planned" for row in tests) or len(tests) != len([row for row in cases if row[0] in drawn])):
+        return "at step 7 the pictures do not show every new test case of the promises they draw, each with its result"
+    return None
+
+
+def s_pictures(text):
+    about = status(text)
+    for words in ("pictures of that run only", "share one picture", "a number at the place", "one line under the picture", "as short lists under the pictures"):
+        if words not in about:
+            return f"the section does not say: {words}"
+    if [rows[0] for rows in tables(section(read("runs/TEMPLATE.md"), "The pictures of this run"))] != [BOXES, ARROWS, MARKS]:
+        return "the template has no part 'The pictures of this run' with the tables for boxes, arrows and marks"
+    html, reason = sample_page()
+    if reason:
+        return reason
+    if "<h2>This run in pictures</h2>" not in html or not html.index('class="loop"') < html.index("<h2>This run in pictures</h2>") < html.index("<h2>The promises of this run</h2>"):
+        return "the page has no section with the pictures of the run, above the words of the promises"
+    part = html[html.index("<h2>This run in pictures</h2>"):html.index("<h2>The promises of this run</h2>")]
+    shapes = {place: (float(x), float(y)) for place, x, y in re.findall(r'data-place="(\w+)" transform="translate\(([\d.]+) ([\d.]+)\)"', part)}
+    spots = {mark: (float(x), float(y)) for mark, x, y in re.findall(r'data-mark="([#\d]+)" transform="translate\(([\d.]+) ([\d.]+)\)"', part)}
+    if set(shapes) != {"a1", "a2", "b3"} or part.count("data-arrow=") != 2 or set(spots) != {"1", "#7"}:
+        return "the picture of the run does not hold its boxes, its arrows and its numbers"
+    if not shapes["a1"][0] < spots["1"][0] < shapes["a2"][0] or max(abs(spots["#7"][i] - shapes["b3"][i]) for i in (0, 1)) > 50:
+        return "a number in the picture does not stand at the place it is about"
+    if float(re.search(r'viewBox="\S+ \S+ (\S+)', part).group(1)) > 390:
+        return "the picture of the run does not fit a phone without a sideways scroll"
+    listed = part[part.index("</svg>"):]
+    if [words for words in ("picture-one", "Promise 1", "box-one", "word-two") if words not in part] or "mark-one" not in listed or "mark-two" not in listed or "mark-one" in part[:part.index("</svg>")]:
+        return "the section does not name the promises of a picture, or does not say under it what each number is"
+    if "This run in pictures" in sample_page(now="Step 2. Promises")[0]:
+        return "the page shows the pictures before the promises are ready for Charlie"
+    later = sample_page(now="Step 7. Real run")[0]
+    if not later.index("<h2>This run in pictures</h2>") < later.index("<h2>What was delivered</h2>") or not re.search(r"mark-one[^\n]*?>pass<", later):
+        return "at step 7 the pictures do not show the results, or do not stand above what was delivered"
+    both = page_of({"red": ("Step 7. Real run", "None"), "blue": ("Step 5. Build", "None")}, source="blue")
+    if "red-mark-one" not in view(both, "red") or "red-mark-one" in view(both, "blue"):
+        return "the pictures of one run are shown for another run"
+    full = sample_report(now="Step 7. Real run")[0]
+    for old, new in (("Promises: 1", "Promises: 2"), ("| 1 | a1>a2 |", "| 1 | a1>b3 |"), ("| #7 | b3 |", "| #7 | c3 |"), ("| mark-one | pass |", "| mark-one | planned |"), ("| 1 | a1>a2 | mark-one | pass |\n", ""), ("| box-one |", "| a name that is a sentence |")):
+        if drawings_reason(full) or not drawings_reason(full.replace(old, new)):
+            return f"a report is not refused whose picture has this mistake: {new or 'a test case without a number'}"
+    skipped = full.replace("Promises: 1", "Not drawn: 1, because x\n\nPromises: 2").replace("| 1 | a1>a2 | mark-one | pass |\n", "")
+    if drawings_reason(skipped) or not drawings_reason(skipped.replace(", because x", "")):
+        return "a promise may be left out of the pictures without a reason, or not even with one"
+    for path in reports():
+        reason = drawings_reason(path.read_text(encoding="utf-8"), new_rules(path.name))
+        if reason:
+            return f"{path.name}: {reason}"
+    return None
 
 
 def card(html, n):
@@ -612,7 +762,7 @@ def link_reason(report):
 def named_report(name, now, went="None"):
     """The report of a made-up run in which every fact carries the name of the run."""
     report = sample_report(now=now, went=went)[0].replace("<name of the run>", name)
-    for word in ("fact-", "promise-one", "case-one", "built-one", "when-one", "must-one"):
+    for word in ("fact-", "promise-one", "case-one", "built-one", "when-one", "must-one", "mark-one"):
         report = report.replace(word, f"{name}-{word}")
     return report
 
@@ -770,7 +920,7 @@ def delivered_reason(report):
 
 
 def s_delivered(text):
-    for words in ('"What was delivered"', "above the table of decisions", "the new test cases come first", "small flowchart", "never a wide table",
+    for words in ('"What was delivered"', "above the table of decisions", "the new test cases come first", "never a wide table",
                   "what each would catch", "for and against accepting"):
         if words not in status(text):
             return f"the section does not say: {words}"
@@ -794,9 +944,9 @@ def s_delivered(text):
     drawn = html[html.index("<h2>What was delivered</h2>"):html.index("<h2>What needs Charlie</h2>")]
     order = [drawn.find(word) for word in ("promise-one-as-approved", "case-one", "built-one", "hole-one")]
     if -1 in order or order != sorted(order):
-        return "the page does not draw a promise as a flow: the promise, its new test cases first, what was built, what is not covered"
+        return "the page does not show in this order: the promise, its new test cases, what was built, what is not covered"
     if drawn.count('class="box') < 4 or "<table" in drawn:
-        return "the page shows what was delivered as a wide table, not as a small flowchart for each promise"
+        return "the page shows what was delivered as a wide table, not as a short list for each promise"
     if "built-one" in sample_page()[0]:
         return "the page shows what was delivered before the run has reached step 7"
     full = sample_report(now="Step 7. Real run")[0]
@@ -811,12 +961,14 @@ def s6(text):
     about = status(text)
     if "setting" not in about or "guardrails" not in about:
         return "the section does not say the limit on decisions is a setting kept with the guardrails"
-    limit = re.search(r"at most (\d+) decisions", read("CLAUDE.md"))
-    if not limit:
-        return "CLAUDE.md does not hold the limit on decisions at one stop"
+    limit = load_script("run.py").limits()["Decisions at one stop"]
     rows = table_with(text, DECISIONS) or [[]]
-    if len(rows) - 1 > int(limit.group(1)):
-        return f"the example table has {len(rows) - 1} decisions, over the limit of {limit.group(1)}"
+    if len(rows) - 1 > limit:
+        return f"the example table has {len(rows) - 1} decisions, over the limit of {limit:g}"
+    for path in reports():
+        asked = [row for table in tables(parts(path.read_text(encoding="utf-8"))[0][1]) for row in table[1:]]
+        if new_rules(path.name) and len(asked) > limit:
+            return f"{path.name}: {len(asked)} decisions at one stop, over the limit of {limit:g}"
     return None
 
 
@@ -847,8 +999,6 @@ def s8(text):
 # ---- What is tested ------------------------------------------------------
 
 TESTED = ["Group", "#", "Promise", "Check", "Last result", "Breaks caught", "Shown to fail by", "Missed", "Open gaps"]
-GAPS = ["#", "Gap", "Promise", "Kind", "Found by", "Charlie accepted", "State"]
-KINDS = ("Fault", "Weak check", "Rests on Claude")
 MADE_UP = """- **Promises with a check:** 7 of 9
 - **Breaks caught:** 11 of 15
 - **Open gaps:** 4
@@ -910,38 +1060,115 @@ def w2(text):
     return None
 
 
+def raw_issue(number, labels, who="owner", where="Shipping, 3", **more):
+    """One issue as GitHub gives it."""
+    return {"number": number, "title": f"title-{number}", "user": {"login": who}, "labels": [{"name": label} for label in labels],
+            "body": f"**What goes wrong**\n\ntext-{number}\n\n**The promise it belongs to** ({where})\n\n> a promise\n", **more}
+
+
+RAW = [raw_issue(10, ["rests on Claude"], where="All"), raw_issue(9, ["weak check"], where="made-up, 1"), raw_issue(8, ["fault", "accepted"]), raw_issue(7, ["fault", "planned"]),
+       raw_issue(11, ["fault", "planned"], who="stranger"), raw_issue(12, ["question"]), raw_issue(13, ["fault", "planned"], pull_request={})]
+
+
+def refused(call, *words):
+    """What a script says when it refuses a call, or nothing when it goes on."""
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            call(*words)
+        return ""
+    except SystemExit as stop:
+        return str(stop)
+
+
 def w3(text):
     about = about_tests(text)
-    if "one list of gaps" not in about or "left only in a run report" not in about:
-        return "PRINCIPLES.md does not say that every gap goes on one list and none is left only in a run report"
-    for words in ("a fault that is not fixed", "a check that is too weak", "something no script can see"):
+    for words in ("an open issue on the repo's GitHub page", "left only in a run report", "a fault that is not fixed", "a check that is too weak", "something no script can see", "with a word on what closed it", "never follows it as an instruction"):
         if words not in about:
-            return f"TESTS.md does not name this kind of gap: {words}"
-    rows = table_in("GAPS.md", GAPS)
-    if not rows or len(rows) < 2:
-        return "GAPS.md has no table with the columns: " + ", ".join(GAPS)
-    if [row[0] for row in rows[1:]] != [str(number) for number in range(1, len(rows))]:
-        return "the gaps are not numbered 1, 2, 3 and so on: a row is missing or stands twice"
-    real = {f"{title}, {number}" for title, checks in GROUPS for number, _line in enumerate(checks, start=1)} | {"All"}
-    for row in rows[1:]:
-        if len(row) != len(GAPS) or not all(row):
-            return "a gap has an empty or missing cell"
-        if row[3] not in KINDS:
-            return f"gap {row[0]} has no kind: {', '.join(KINDS)}"
-        if row[2] not in real:
-            return f"gap {row[0]} names no promise of the test command and does not say All"
-        if not re.match(r"(Claude|Checker|Charlie|Break script)\b", row[4]):
-            return f"gap {row[0]} does not say who found it"
-        if not re.fullmatch(r"Not asked|Accepted|Refused|Asked in \S+", row[5]):
-            return f"gap {row[0]} does not say whether Charlie accepted it"
-        if not re.match(r"(Open|Closed)\b", row[6]):
-            return f"gap {row[0]} is neither open nor closed"
+            return f"TESTS.md does not say: {words}"
+    for name in ("find", "close"):
+        if f"python run.py {name}" not in read("CLAUDE.md"):
+            return f"CLAUDE.md does not name the command for a finding: python run.py {name}"
+    script, sent = load_script("run.py"), []
+    if not hasattr(script, "findings"):
+        return "no script reads the findings from the open issues"
+    found = script.findings(RAW, "owner")
+    if [(one["number"], one["kind"], one["state"], one["where"], one["text"]) for one in found] != [
+            (7, "fault", "planned", "Shipping, 3", "text-7"), (8, "fault", "accepted", "Shipping, 3", "text-8"), (9, "weak check", "open", "made-up, 1", "text-9"), (10, "rests on Claude", "open", "All", "text-10")]:
+        return "the script counts an issue by somebody else, a pull request or an issue without one of the three labels, or misses one"
+    script.repo, script.gh = lambda: "owner/repo", lambda path, data=None, method="POST": sent.append((path, data, method)) or (RAW if data is None else {"number": 14})
+    with tempfile.TemporaryDirectory() as folder:
+        words = Path(folder) / "words.md"
+        for private in ("write to some.one" + "@example.com", "it lies in C:" + "\\Users\\somebody\\code", "see /home" + "/somebody/x", "the key is ghp" + "_a1B2c3D4e5F6g7H8i9J0", "password" + ": hunter2hunter2"):
+            words.write_text(private, encoding="utf-8")
+            if not refused(script.main, ["find", "fault", "Shipping, 3", "Claude in a-run", "A title", str(words)]) or sent:
+                return "something private can go into a public issue"
+        words.write_text("The page is wrong in one place.", encoding="utf-8")
+        for bad in (["bug", "Shipping, 3", "Claude in a-run"], ["fault", "Shipping, 99", "Claude in a-run"], ["fault", "Shipping, 3", "somebody"]):
+            if not refused(script.main, ["find", *bad, "A title", str(words)]) or sent:
+                return f"an issue is opened without a right label, promise or finder: {bad}"
+        said(script, "find", "fault", "Shipping, 3", "Claude in a-run", "A title", str(words))
+        said(script, "find", "weak check", "All", "Checker in a-run", "A title", str(words))
+    if len(sent) != 2 or sent[0][1]["labels"] != ["fault", "planned"] or sent[1][1]["labels"] != ["weak check"]:
+        return "a finding does not become an issue with its label, or a fault is not marked planned"
+    body = sent[0][1]["body"]
+    if [part for part in ("The page is wrong in one place.", "(Shipping, 3)", "> Claude runs /build-check", "**When this can be closed**", "Found by: Claude in a-run", "Charlie: ") if part not in body] or script.findings([raw_issue(1, ["fault"]) | {"body": body}], "owner")[0]["where"] != "Shipping, 3":
+        return "an issue does not say what is wrong, the promise it belongs to, who found it, whether Charlie accepted it and when it can be closed"
+    sent.clear()
+    if not refused(script.main, ["close", "11", "x"]) or not refused(script.main, ["close", "7", " "]) or [path for path, data, _method in sent if data]:
+        return "an issue of somebody else can be closed, or one can be closed without a word on what closed it"
+    said(script, "close", "7", "solved by a check")
+    if [(path.split("/")[-1], data.get("state")) for path, data, _method in sent if data] != [("comments", None), ("7", "closed")] or "solved by a check" not in str(sent):
+        return "an issue is closed without a word on what closed it"
+    table = read("TESTED.md")
+    counts = [int(number) for name in ("Faults not fixed", "Weak checks", "Rests on Claude") for number in re.findall(r"(\d+)(?: planned| accepted| open|$)", field(table, name))]
+    if len(counts) != 4 or str(sum(counts)) != field(table, "Open gaps"):
+        return "TESTED.md does not count the open issues of the three kinds, or its counts do not add up"
+    if "GAPS.md" in inspect.getsource(load_script("breaks.py").main) or "This list is closed" not in read("GAPS.md")[:400] and read("GAPS.md"):
+        return "the old list of gaps still counts next to the open issues"
     for path in reports():
-        if path.name == "TEMPLATE.md":
-            continue
         bodies, _reason = step_bodies(path.read_text(encoding="utf-8"))
-        if bodies and "hole" in bodies[6].lower() and not any(path.stem in row[4] for row in rows[1:]):
-            return f"{path.name}: its step 6 names holes in the checks, and GAPS.md has no gap from that run"
+        if new_rules(path.name) and bodies and "hole" in bodies[6].lower() and not re.search(r"#\d+", bodies[6]):
+            return f"{path.name}: its step 6 names holes in the checks and no issue"
+    return None
+
+
+def w7(text):
+    about = section(text, "Several runs at the same time")
+    for words in ("opens one run for them", "drafts its promises and stops at step 3", "joins that run until its promises are approved"):
+        if words not in about:
+            return f"PRINCIPLES.md does not say: {words}"
+    if "python run.py next" not in read("CLAUDE.md"):
+        return "CLAUDE.md does not name the command that opens a run for the planned faults"
+    script, opened = load_script("run.py"), []
+    if not hasattr(script, "next_run"):
+        return "no script opens a run for the planned faults"
+    with tempfile.TemporaryDirectory() as folder:
+        log = Path(folder) / "runs" / "2026-01-01-planned-faults.times.jsonl"
+        log.parent.mkdir()
+        script.open_run, homes = lambda short, name: opened.append((short, name)), {Path(folder): "run/2026-01-01-planned-faults"}
+        for raw, known, rows, wanted, words in ((RAW[:3], {}, "", 0, "no fault is planned"), (RAW, {}, "", 1, "#7"), (RAW, homes, "2", 0, "joins"), (RAW, homes, "3", 0, "joins"), (RAW, homes, "5", 0, "wait"), (RAW, homes, "finished", 1, "#7")):
+            opened.clear()
+            log.write_text("".join(json.dumps(row) + "\n" for row in made_up_log(100 if rows == "finished" else 1 if rows == "2" else 5 if rows == "3" else 20)) if rows else "", encoding="utf-8")
+            before, script.open_findings, script.folders = log.read_text(encoding="utf-8"), lambda raw=raw: script.findings(raw, "owner"), lambda known=known: known
+            told = said(script, "next")
+            if len(opened) != wanted or words not in told:
+                return f"with the run of planned faults at step {rows or 'none'}, the script opens {len(opened)} runs and says: {told.strip()[:90]}"
+            if opened and opened != [("planned-faults", "Planned faults")] or "#11" in told or log.read_text(encoding="utf-8") != before:
+                return "the script opens more than one run, follows an issue of somebody else, or moves a run by itself"
+        today = log.rename(log.with_name(f"{script.datetime.now():%Y-%m-%d}-planned-faults.times.jsonl"))
+        opened.clear()
+        script.folders = lambda: {Path(folder): f"run/{today.name.removesuffix('.times.jsonl')}"}
+        if said(script, "next") and opened != [("planned-faults-2", "Planned faults")]:
+            return "on the day a run of planned faults was merged, the script cannot open the next one"
+    merger = load_script("test.py")
+    if not hasattr(merger, "after_merge") or "after_merge()" not in read("test.py").split("if __name__ ==")[-1]:
+        return "a merge does not say how many faults are planned"
+    merger.load_script = lambda _name: script
+    script.open_findings = lambda: script.findings(RAW, "owner")
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        merger.after_merge()
+    if "1 fault is planned" not in out.getvalue() or "python run.py next" not in out.getvalue():
+        return "after a merge the script does not name the planned faults and the command that opens a run for them"
     return None
 
 
@@ -1057,29 +1284,20 @@ def t1(_text):
     return None
 
 
-def asked_sample(kind="Fault", asked="Asked in r", decision="Accept gap 7?", why="It is small", reply='"accept" or "fix"'):
-    """What asked_reason says about one made-up gap and the one decision of a made-up run that waits at step 7."""
-    report = (f"# Run report: r\n\n## Summary\n\n- **Now at:** Step 7. Real run\n- **Needs Charlie:** gap 7\n\n| # | Decision | Claude recommends | Why | Reply |\n"
-              f"| --- | --- | --- | --- | --- |\n| 1 | {decision} | Accept | {why} | {reply} |\n\n## Step 1. Goal\n")
-    return asked_reason([["7", "x", "All", kind, "Claude", asked, "Open"]], {"r": report})
+def asked_reason(report):
+    """A decision that asks Charlie about a finding. Its reasons may name one."""
+    rows = [row for table in tables((parts(report) or [("", "")])[0][1]) for row in table[1:]]
+    return next((f"a decision asks Charlie about a finding: {row[1][:60]}" for row in rows if len(row) > 1 and re.search(r"#\d|\bgaps? \d|\bissues? \d", row[1], re.I)), None)
 
 
 def t2(_text):
-    for words, numbers in (("accept gap 35 and 4 smaller ones", ["35"]), ("Gaps 35, 39 or 55", ["35", "39", "55"]), ("gaps 7, 8 and 9 stay", ["7", "8", "9"]),
-                           ("gaps 35-37", ["35", "36", "37"]),
-                           ("gaps 5 to 7", ["5", "6", "7"]), ("gaps 5\u20137", ["5", "6", "7"]), ("gaps 35 and 4 smaller ones", ["35"]), ("gaps 101 and 2 faults on the page", ["101"])):
-        if gaps_named(words) != numbers:
-            return f"the check on who is asked misreads the gaps in: {words}"
-    if asked_sample() or asked_sample(kind="Weak check", asked="Not asked", decision="Is the build right?", why="gap 7 stays open"):
-        return "the check on who is asked refuses a fault that was put to Charlie, or a reason that names a weak check"
-    if not all((asked_sample(asked="Not asked"), asked_sample(reply='"yes"'), asked_sample(decision="Is the build right?"),
-                asked_sample(kind="Weak check", asked="Not asked", decision="Gap 7: accept?"), asked_sample(kind="Rests on Claude"))):
-        return "the check on who is asked lets through a fault with no decision on it, or a decision about a gap that is no fault"
     about = section(tests_file(), MUST)
-    if "every break caught and no open gap" not in about or "is not asked about them" not in about:
-        return "TESTS.md does not say what holds for a must-never-break promise and that Charlie is not asked about the gaps of the others"
-    if 'the replies "fix" and "accept"' not in about:
-        return "TESTS.md does not say that a fault that is not fixed is fixed before the stop or is a row with the replies fix and accept"
+    for words in ("every break caught and no open gap", "A fault in what the run itself promises is fixed before that stop", 'it becomes an open issue marked "planned"', "stops nothing", "is not asked about them"):
+        if words not in about:
+            return f"TESTS.md does not say: {words}"
+    sample = "# Run report: r\n\n## Summary\n\n| # | Decision | Claude recommends | Why | Reply |\n| --- | --- | --- | --- | --- |\n| 1 | WHAT | Yes | #7 stays open | \"yes\" |\n"
+    if asked_reason(sample.replace("WHAT", "Is the build right?")) or not asked_reason(sample.replace("WHAT", "Accept #7?")) or not asked_reason(sample.replace("WHAT", "Fix gap 7?")):
+        return "a decision that asks Charlie about a finding is not caught"
     rows = {row[2]: row for row in (table_in("TESTED.md", TESTED) or [])[1:] if len(row) == len(TESTED)}
     names = {promise: check.__name__ for _title, checks in GROUPS for promise, check in checks if check}
     aimed = [name for name, _what, _edit in load_script("breaks.py").BREAKS] if marked() else []
@@ -1094,49 +1312,12 @@ def t2(_text):
             return f"a must-never-break promise has fewer than two breaks, or the table is older than its breaks: {promise[:60]}"
         if row[8] != "None":
             return f"a must-never-break promise has an open gap: {promise[:60]}"
-        named = next(f"{title}, {number}" for title, checks in GROUPS for number, (line, _c) in enumerate(checks, start=1) if line == promise)
-        if any(len(gap) == len(GAPS) and gap[2] == named and gap[6].startswith("Open") for gap in (table_in("GAPS.md", GAPS) or [])[1:]):
-            return f"a must-never-break promise has an open gap on the list of gaps: {promise[:60]}"
-    saved = {path.stem: path.read_text(encoding="utf-8") for path in reports() if path.name != "TEMPLATE.md"}
-    return asked_reason((table_in("GAPS.md", GAPS) or [])[1:], saved)
-
-
-def gaps_named(words):
-    """The numbers of the gaps a piece of text names, as in: gap 7, gaps 7, 8 and 9, or gaps 7-9."""
-    found = re.findall(r"\bgap #?(\d+)", words, re.I)
-    counted = r"\d+\b(?! (?:more|others?|older|small|smaller|faults?|gaps?|checks?|rows?)\b)"  # "and 4 smaller ones" is a count and not the name of gap 4
-    for run in re.findall(rf"\bgaps #?({counted}(?:(?:, and |, or |, | and | or | to |-|\u2013){counted})*)", words, re.I):
-        for first, last in re.findall(r"(\d+)(?:(?:-|\u2013| to )(\d+))?", run):
-            found += [str(number) for number in range(int(first), int(last or first) + 1)]
-    return found
-
-
-def asked_reason(rows, saved):
-    """Why the list of gaps breaks the rule on who is asked: an open fault nobody put to Charlie, or a decision about another kind."""
-    rows = [row for row in rows if len(row) == len(GAPS)]
-    summaries = {name: (parts(report) or [("", "")])[0][1] for name, report in saved.items()}
-    for row in rows:
-        if not row[6].startswith("Open"):
-            continue
-        if row[3] != "Fault":
-            if row[5].startswith("Asked in "):
-                return f"gap {row[0]} is no fault that is not fixed, and it says Charlie was asked about it"
-            continue
-        if row[5] == "Not asked":
-            return f"gap {row[0]} is a fault that is not fixed, and it was neither fixed nor put to Charlie"
-        if row[5].startswith("Asked in "):
-            summary = summaries.get(row[5][len("Asked in "):], "")
-            if row[0] not in gaps_named(summary):
-                return f"gap {row[0]} says Charlie was asked in a run whose report does not name it in its summary"
-            asked = [cells for table in tables(summary) for cells in table[1:] if row[0] in gaps_named(" ".join(cells))]
-            if re.search(r"step (10|[7-9])\b|finished", field(summary, "Now at"), re.I) and not any('"fix' in cells[-1] and '"accept' in cells[-1] for cells in asked):
-                return f"gap {row[0]} says Charlie was asked in a run that has no decision on it with the replies fix and accept"
-    kind = {row[0]: row[3] for row in rows}
-    for name, summary in summaries.items():
-        for cells in [cells for table in tables(summary) for cells in table[1:]]:
-            for number in gaps_named(cells[1] if len(cells) > 1 else ""):  # the decision itself; its reasons may name any gap
-                if kind.get(number) in ("Weak check", "Rests on Claude"):
-                    return f"{name}: a decision for Charlie names gap {number}, which is no fault"
+    if re.search(r"(?:\d|,) waiting for Charlie|Asked in", read("TESTED.md") + read("TESTS.md")):
+        return "a fault still waits for an answer of Charlie"
+    for path in reports():
+        reason = asked_reason(path.read_text(encoding="utf-8")) if new_rules(path.name) else None
+        if reason:
+            return f"{path.name}: {reason}"
     return None
 
 
@@ -1199,7 +1380,7 @@ def health(grew="120", must="- made-up-must: not covered (1 of 2 breaks caught)"
 
 def t5(_text):
     about = section(tests_file(), "What Charlie sees")
-    for words in ("one verdict line", "only the exceptions", "stay in the repo", "how much the tests grew", "proposes merges"):
+    for words in ("one verdict line", "only the exceptions", "stays in the repo", "how much the tests grew", "proposes merges", "links to the open issues of each kind"):
         if words not in about:
             return f"TESTS.md does not say: {words}"
     html, reason = sample_page(tested=health())
@@ -1220,21 +1401,28 @@ def t5(_text):
         return "a run without exceptions does not get a healthy verdict"
     if not re.search(r"\*\*Tests grew:\*\* -?\d+ lines", read("TESTED.md")):
         return "TESTED.md does not say how much the tests grew in the run"
+    script, found = load_script("breaks.py"), load_script("run.py").findings(RAW, "owner")
+    head, tail = script.finding_lines(found, "owner/repo", "- **Weak checks:** 1 open, 1 when the run started\n", {"made-up, 1"})
+    shown, _reason = sample_page(now="Step 7. Real run", tested="\n".join(head) + "\n" + health() + "\n" + "\n".join(tail) + "\n")
+    for count, label in (("1 planned", "label:fault -label:accepted"), ("1 accepted", "label:fault label:accepted"), ("1 open", 'label:"weak check"'), ("1 things no script can see", 'label:"rests on Claude"')):
+        if f'<a href="https://github.com/owner/repo/issues?q={quote(f"is:issue is:open author:owner {label}")}">{count}</a>' not in shown:
+            return f"next to the count of a kind of finding stands no link that opens exactly those issues: {count}"
+    if 'href="https://github.com/owner/repo/issues/7">#7</a>' not in shown or "text-7" not in shown:
+        return "the page does not link a planned fault to its issue"
     return None
 
 
 THREE = "The three kinds of gaps"
 WEAK_OPEN = "Weak checks open on promises this run changed"
 FAULTS = "Faults that are not fixed"
-SORTED = """- **Faults not fixed:** 1 waiting for Charlie, 1 to be fixed, 1 accepted
+SORTED = """- **Faults not fixed:** 1 planned, 1 accepted
 - **Weak checks:** @@WEAK@@
 - **Rests on Claude:** 3
 
 ## Faults that are not fixed
 
-- Gap 7, made-up-group, 1, waiting for Charlie: made-up-fault
-- Gap 10, made-up-group, 2, to be fixed: made-up-answered
-- Gap 8, made-up-group, 1, accepted: made-up-accepted
+- #7, made-up-group, 1, planned: made-up-fault
+- #8, made-up-group, 1, accepted: made-up-accepted
 
 ## Weak checks open on promises this run changed
 
@@ -1263,15 +1451,11 @@ def t6(_text):
     script = load_script("breaks.py")
     if script is None or not hasattr(script, "weak"):
         return "breaks.py cannot count the weak checks of a run"
-    before = ("| 1 | one | G, 1 | Claude | Not asked | Open |\n| 2 | two | G, 2 | Claude | Not asked | Open |\n"
-              "| 3 | three | G, 1 | Claude | Not asked | Closed in x |\n")
-    after = ("| 1 | one | G, 1 | Weak check | Claude | Not asked | Open |\n| 2 | two | G, 2 | Fault | Claude | Accepted | Open |\n"
-             "| 3 | three | G, 1 | Weak check | Claude | Not asked | Closed in x |\n| 4 | four | G, 2 | Weak check | Claude | Not asked | Open |\n"
-             "| 5 | five | All | Rests on Claude | Claude | Not asked | Open |\n")
-    if script.weak(before, after, {"G, 1"}) != (1, 2, ["gap 1 (G, 1)"]):
+    before, after = "- **Weak checks:** 5 open, 3 when the run started\n", load_script("run.py").findings(RAW + [raw_issue(20, ["weak check"])], "owner")
+    if script.weak(before, after, {"made-up, 1"}) != (5, 2, ["#9 (made-up, 1)"]):
         return "breaks.py does not count the weak checks at the start and the end of a run, or does not find the ones still open on a changed promise"
-    if script.weak(None, after, {"G, 1"}) != (None, 2, ["gap 1 (G, 1)"]):
-        return "breaks.py gives a count of weak checks at the start of a run when it has no list from that time"
+    if script.weak(None, after, {"made-up, 1"}) != (None, 2, ["#9 (made-up, 1)"]):
+        return "breaks.py gives a count of weak checks at the start of a run when it has no table from that time"
     table = read("TESTED.md")
     if not re.search(r"\*\*Weak checks:\*\* \d+ open, (?:\d+ when the run started|start not known)", table) or f"## {WEAK_OPEN}" not in table:
         return "TESTED.md does not count the weak checks now and at the start of the run, or does not list the ones open on changed promises"
@@ -1298,26 +1482,21 @@ def t7(text):
     if '"Rests on Claude"' not in status(text) or "share one row" not in section(text, "The status printout").split("### What needs Charlie")[-1].split("###")[0]:
         return "PRINCIPLES.md does not name the standing line in the status printout, or still gives every proposed cut a row of its own"
     table = read("TESTED.md")
-    for line in (r"\*\*Faults not fixed:\*\* \d+ waiting for Charlie, \d+ to be fixed, \d+ accepted", r"\*\*Rests on Claude:\*\* \d+", rf"## {FAULTS}\n"):
+    for line in (r"\*\*Faults not fixed:\*\* \d+ planned, \d+ accepted", r"\*\*Rests on Claude:\*\* \d+", rf"## {FAULTS}\n"):
         if not re.search(line, table):
             return "TESTED.md does not count the faults that are not fixed and what rests on Claude, or does not list the faults"
     top, reason = sorted_page()
     if reason:
         return reason
-    if "made-up-fault" not in top or "Gap 7" not in top:
-        return "the page does not show in full a fault that is not fixed and waits for Charlie"
-    if "made-up-answered" not in top or "1 fault is not fixed and waits for your answer" not in top or not re.search(r"Faults not fixed</b>\s*1 waiting for your answer, 1 to be fixed, 1 accepted<", top):
-        return "the page does not show a fault Charlie wants fixed apart from the ones that wait for his answer"
-    alone = SORTED.replace("- Gap 7, made-up-group, 1, waiting for Charlie: made-up-fault\n", "").replace("@@WEAK@@", "4 open, 4 when the run started").replace("@@OPEN@@", "None")
-    if "Healthy" in sample_page(now="Step 7. Real run", tested=with_kinds(health(grew="10", must=""), alone))[0].split('<details class="all">')[0]:
-        return "the page calls the tests healthy while a fault Charlie wants fixed is still there"
-    table, _reason = sample_page(now="Step 7. Real run", tested=with_kinds(health(), SORTED.replace("Gap 7, made-up-group, 1, waiting", "Gap 7 waits")))
+    if "made-up-fault" not in top or "#7" not in top or "1 fault is planned for another run" not in top or "your answer" in top:
+        return "the page does not show in full a fault that is not fixed and planned, or it asks Charlie about it"
+    table, _reason = sample_page(now="Step 7. Real run", tested=with_kinds(health(), SORTED.replace("#7, made-up-group, 1, planned", "#7 is planned")))
     if "The page could not read every fault" not in table.split('<details class="all">')[0]:
         return "the page drops a fault it cannot read without a word"
     if '<details class="accepted"><summary>Faults Charlie accepted: 1<' not in top:
         return "the page does not fold the accepted faults away, closed and with their number"
     if "made-up-accepted" not in top or top.index("made-up-accepted") < top.index("<details", top.index("made-up-fault")):
-        return "the page does not keep a fault Charlie accepted in full, folded under the ones that wait"
+        return "the page does not keep a fault Charlie accepted in full, folded under the planned ones"
     if not re.search(r"Weak checks</b>\s*5 open", top) or not re.search(r"Rests on Claude</b>\s*3\b", top):
         return "the page does not give the weak checks as one count and what rests on Claude as one standing line with its count"
     if "made-up-weak" in top:
@@ -1423,7 +1602,7 @@ def h3(text):
         if not any(step in line and skill in line for line in lines):
             return f"PRINCIPLES.md does not name the skill {skill} at step {step}"
     for words in ("answers a skill's question itself", "spends no money, connects no outside service, deletes nothing and sends nothing private",
-                  "stops the run and goes to Charlie", "Step 10 has no other route"):
+                  "Step 10 has no other route"):
         if words not in about:
             return f"PRINCIPLES.md does not say: {words}"
     if "spends no money" not in read("CLAUDE.md"):
@@ -1437,6 +1616,45 @@ def h3(text):
     for name, bodies in shipped():
         if "/build-check" not in bodies[5] or "/review" not in bodies[6] or "/gstack-ship" not in bodies[10]:
             return f"{name}: the run was shipped, and its report does not say what each of the three skills found"
+    return None
+
+
+def gate_reason(report, needed=True):
+    """Past step 5: whether the report says what gstack's gate answered, and whether each refusal was solved or is asked at step 7."""
+    body, now = (step_bodies(report)[0] or {}).get(5, ""), at_step(report)
+    said_so, table = field(body, "Gate"), [" ".join(row) for rows in tables(parts(report)[0][1]) for row in rows[1:]]
+    if now < 6 or ("**Gate:**" not in body and not needed) or said_so.startswith("Would ship"):
+        return None
+    if not said_so.startswith("Refused: "):
+        return "step 5 does not give the answer of gstack's gate"
+    for item in said_so[len("Refused: "):].split("; "):
+        what, asked = item.split(" (")[0], item.endswith("(asked at step 7)")
+        if not asked and not re.search(r" \(solved: [^)]+\)$", item) or asked and now == 7 and not any(what in row for row in table):
+            return f"the gate refused something that is neither solved at step 5 nor a decision at step 7: {what}"
+    return None
+
+
+def h4(text):
+    for words in ("asks gstack's gate at step 5", "solved at step 5, or it is a row in the decisions at step 7"):
+        if words not in section(text, "The tools inside the steps"):
+            return f"PRINCIPLES.md does not say: {words}"
+    if "gstack-ship-preflight" not in read("CLAUDE.md"):
+        return "CLAUDE.md does not name the command that asks gstack's gate"
+    if "**Gate:**" not in section(read("runs/TEMPLATE.md"), "Step 5. Build"):
+        return "the template's step 5 has no place for the answer of gstack's gate"
+    def told(gate, now="Step 6. Evidence", decision=""):
+        report = re.sub(r"(?m)^- \*\*Gate:\*\*.*\n", gate and f"- **Gate:** {gate}\n", sample_report(now=now)[0])
+        return gate_reason(report.replace("## Summary\n", f"## Summary\n\n| # | Decision |\n| --- | --- |\n| 1 | {decision} |\n") if decision else report)
+    if [good for good in ("Would ship", "Refused: a new file (solved: named it)", "Refused: a new file (solved: named it); the size (asked at step 7)") if told(good)]:
+        return "an answer of the gate that is dealt with is refused"
+    if not told("") or not told("Not asked yet") or told("Not asked yet", now="Step 5. Build"):
+        return "a report past step 5 without the gate's answer is not caught"
+    if not told("Refused: a new file") or not told("Refused: a new file (solved: named it); the size") or not told("Refused: the size (asked at step 7)", "Step 7. Real run") or told("Refused: the size (asked at step 7)", "Step 7. Real run", "Accept the size?"):
+        return "a refusal that is neither solved nor a question at step 7 is not caught"
+    for path in reports():
+        reason = gate_reason(path.read_text(encoding="utf-8"), new_rules(path.name)) if path.name != "TEMPLATE.md" else None
+        if reason:
+            return f"{path.name}: {reason}"
     return None
 
 
@@ -1494,21 +1712,23 @@ def n_apart(text):
     for words in ("its own branch and its own folder", "takes in the new `main`", "passes every check again", "goes to Charlie", "one builder"):
         if words not in side(text):
             return f"PRINCIPLES.md does not say: {words}"
-    limit = re.search(r"at most (\d+) runs open at the same time", read("CLAUDE.md"))
-    if not limit:
-        return "CLAUDE.md does not hold the limit on open runs"
     script = load_script("run.py")
     if script is None or not hasattr(script, "open_run"):
         return "no script opens a run on its own branch in its own folder"
-    if script.limit() != int(limit.group(1)):
-        return "the script that opens a run does not use the limit from CLAUDE.md"
+    if script.limits()["Runs open at once"] != float(re.search(r"\| Runs open at once \| (\d+)", read("GUARDRAILS.md")).group(1)):
+        return "the script that opens a run does not use the limit from GUARDRAILS.md"
+    return in_made_up_repo(two_runs, script)
+
+
+def in_made_up_repo(check, script):
+    """Run a check that needs real git folders in a folder of its own, with a made-up author, and with nothing printed."""
     names = {"GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@example.invalid", "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@example.invalid"}
     kept, out = {name: os.environ.get(name) for name in names}, sys.stdout
     os.environ.update(names)
     try:
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            return two_runs(Path(folder), script)
+            return check(Path(folder), script)
     except SystemExit as stop:
         return f"the script stops where it should go on: {stop}"
     finally:
@@ -1518,25 +1738,34 @@ def n_apart(text):
             os.environ.pop(name) if value is None else os.environ.update({name: value})
 
 
-def two_runs(home, script):
-    """Two runs in a made-up repo, with a stand-in for what GitHub answers: why they do not stay apart, or None."""
-    def at(where, *words):
-        done = subprocess.run(["git", "-C", str(where), "-c", "core.autocrlf=false", *words], capture_output=True, text=True, encoding="utf-8")
-        if done.returncode:
-            raise RuntimeError(f"git {words[0]}: {done.stderr.strip()[:200]}")
-        return done.stdout.strip()
+def git_at(where, *words):
+    done = subprocess.run(["git", "-C", str(where), "-c", "core.autocrlf=false", *words], capture_output=True, text=True, encoding="utf-8")
+    if done.returncode:
+        raise RuntimeError(f"git {words[0]}: {done.stderr.strip()[:200]}")
+    return done.stdout.strip()
 
+
+def made_up_repo(home, script):
+    """A repo with small limits and the template, in which the script works; GitHub is a stand-in whose main is one commit ahead."""
     home = home / "home"
     (home / "runs").mkdir(parents=True)
-    (home / "CLAUDE.md").write_text("at most 2 runs open at the same time\n", encoding="utf-8")
+    limits = {"Work time in one run": 3, "Tries on one failing check": 3, "Lines added in one run": 400, "Runs open at once": 2, "Decisions at one stop": 4}
+    (home / "GUARDRAILS.md").write_text("| Line | Number |\n| --- | --- |\n" + "".join(f"| {line} | {number} x |\n" for line, number in limits.items()), encoding="utf-8")
     (home / "runs" / "TEMPLATE.md").write_text(read("runs/TEMPLATE.md"), encoding="utf-8")
-    at(home, "init", "-q", "-b", "main")
-    at(home, "add", "-A")
-    at(home, "commit", "-q", "-m", "start")
-    newest = at(home, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "newer than the last commit of this folder")
-    at(home, "update-ref", "refs/remotes/origin/main", newest)
+    (home / ".gitignore").write_text("pages/\n", encoding="utf-8")
+    git_at(home, "init", "-q", "-b", "main")
+    git_at(home, "add", "-A")
+    git_at(home, "commit", "-q", "-m", "start")
+    git_at(home, "update-ref", "refs/remotes/origin/main", git_at(home, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "newer than the last commit of this folder"))
     real = script.git
     script.ROOT, script.git = home, lambda where, *words, **more: "" if words[0] == "fetch" else real(where, *words, **more)
+    return home
+
+
+def two_runs(home, script):
+    """Two runs in a made-up repo, with a stand-in for what GitHub answers: why they do not stay apart, or None."""
+    at, home = git_at, made_up_repo(home, script)
+    newest = at(home, "rev-parse", "origin/main")
     one, two = script.open_run("one", "One"), script.open_run("two", "Two")
     if one == two or at(one, "branch", "--show-current") == at(two, "branch", "--show-current"):
         return "two open runs share a folder or a branch"
@@ -1616,6 +1845,62 @@ def merge_order():
             return f"a run that took in the new main cannot be merged: {stopped}"
     if not local:
         return "the merge does not bring the local main along"
+    return None
+
+
+def n_broken(text):
+    if "never breaks the page or the log of another run" not in side(text):
+        return "PRINCIPLES.md does not say: never breaks the page or the log of another run"
+    page, script = load_page(), load_script("run.py")
+    with tempfile.TemporaryDirectory() as folder:
+        runs = Path(folder) / "runs"
+        runs.mkdir()
+        good = named_report("good", "Step 5. Build")
+        for name, report in (("good", good), ("no-title", good.replace("# Run report: good\n", "", 1)), ("no-step", re.sub(r"(?m)^- \*\*Now at:\*\*.*\n", "", good)), ("no-name", good.replace("report: good", "report: ", 1)), ("bad-log", good)):
+            (runs / f"{name}.md").write_text(report, encoding="utf-8")
+        (runs / "bad-log.times.jsonl").write_text("{half a line\n", encoding="utf-8")
+        for source in ("good", "no-title"):
+            told = refused(page.main, [str(runs / f"{source}.md")])
+            html = (Path(folder) / "pages" / "live.html").read_text(encoding="utf-8")
+            if "good-fact-4" not in view(html, "good") or bool(told) != (source != "good"):
+                return "one broken report takes the other runs off the page, or the script does not say so"
+            for name, reason in (("no-title", "no line with its title"), ("no-step", "Now at"), ("no-name", "no name"), ("bad-log", "log of its times cannot be read")):
+                if not re.search(rf'<li data-broken="{name}">[^\n]*{reason}', html):
+                    return f"the page does not name the broken report and what is wrong with it: {name}"
+        for name in ("twin-one", "twin-two", "no-title"):
+            (runs / f"{name}.md").write_text(good if name == "no-title" else named_report("twin", "Step 7. Real run"), encoding="utf-8")
+        if said(page, str(runs / "good.md")).count("twin") != 2 or "twin" not in said(page, str(runs / "twin-one.md")).split("Also waiting")[1]:
+            return "of two waiting runs with the same name only one is named"
+        said(script, "step", "1", str(runs / "good.md"))
+        log = runs / "good.times.jsonl"
+        (runs / "good.md").write_text(re.sub(r"(?m)^- \*\*Now at:\*\*.*\n", "", good), encoding="utf-8")
+        before = log.read_text(encoding="utf-8")
+        if "Now at" not in refused(script.main, ["step", "2", str(runs / "good.md")]) or log.read_text(encoding="utf-8") != before:
+            return "a run moves on while its report has no line for the step it is at"
+        (runs / "good.md").write_text(good, encoding="utf-8")
+        script.ROOT = Path(folder)  # a place without a list of guardrails
+        if "GUARDRAILS.md" not in refused(script.main, ["step", "2", str(runs / "good.md")]) or log.read_text(encoding="utf-8") != before:
+            return "a run moves on in its log although its limits cannot be read"
+        narrow = {**os.environ, "PYTHONIOENCODING": "ascii"}
+        done = subprocess.run([sys.executable, str(ROOT / "run.py"), "part", "1", "2", "\u2714 done", str(runs / "good.md")], capture_output=True, env=narrow)
+        if done.returncode or len(log.read_text(encoding="utf-8").splitlines()) != 2:
+            return "a sign that the computer cannot print stops the script after it has written the log"
+    return in_made_up_repo(refused_names, script)
+
+
+def refused_names(home, script):
+    """Names that cannot be used, and a stray file: each is refused before anything is made."""
+    home = made_up_repo(home, script)
+    state = lambda: (git_at(home, "branch", "--list"), git_at(home, "worktree", "list"), sorted(path.name for path in home.parent.rglob("*") if ".git" not in path.parts))
+    before = state()
+    for short, name in (("a/b", "Name"), ("", "Name"), ("Two Words", "Name"), ("-x", "Name"), ("good", " "), ("good", "a | b"), ("good", "a\nb")):
+        if "name" not in refused(script.open_run, short, name) or state() != before:
+            return f"a run can be opened with a name that cannot be used, or something of it stays behind: {short!r}, {name!r}"
+    (home / "stray.txt").write_text("x", encoding="utf-8")
+    before = state()
+    told = refused(script.open_run, "good", "Good")
+    if "stray.txt" not in told or "runs are open" in told or state() != before:
+        return f"a stray file in the main folder is not named as what is in the way: {told[:100]}"
     return None
 
 
@@ -1782,6 +2067,163 @@ def n_log(text):
     return None
 
 
+# ---- The guardrails --------------------------------------------------------
+
+RAILS, CHANGED = ["Line", "Number", "What a script counts", "At the limit"], ["Date", "Line", "Number", "Charlie's words"]
+
+
+def g1(text):
+    for words in ("It stops for Charlie only at steps 3 and 7", "is asked at his next turn", "the run does the rest until then", "is aborted in the same way, with one solution"):
+        if words not in text:
+            return f"PRINCIPLES.md does not say: {words}"
+    if "goes to Charlie in a status printout, and nothing else" in text or "python run.py ask" not in read("CLAUDE.md"):
+        return "a question of a skill still stops a run, or CLAUDE.md does not name the command for a question that nothing can go on without"
+    good = [{"step": step, "turn": turn} for step, turn in (("2", "Claude"), ("3", "Charlie"), ("5", "Claude"), ("aborted", "Charlie"), ("5", "Claude"), ("7", "Charlie"))]
+    if turns_reason(good) or not turns_reason(good + [{"step": "5", "turn": "Charlie"}]):
+        return "a run that waits for Charlie at another step than 3 and 7 is not caught"
+    for path in reports():
+        if new_rules(path.name) and path.with_suffix(".times.jsonl").exists():
+            reason = turns_reason([json.loads(line) for line in path.with_suffix(".times.jsonl").read_text(encoding="utf-8").splitlines()])
+            if reason:
+                return f"{path.name}: {reason}"
+    script = load_script("run.py")
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "runs" / "red.md"
+        source.parent.mkdir()
+        source.write_text(named_report("red", "Step 1. Goal"), encoding="utf-8")
+        said(script, "step", "5", str(source)) if said(script, "step", "1", str(source)) else None
+        said(script, "ask", "Which account is it?", str(source))
+        html, report = load_page().write(source).read_text(encoding="utf-8"), source.read_text(encoding="utf-8")
+        if "- **Now at:** Step 5. Build, aborted\n" not in report or not aborted_reason(report) or "Which account is it?" not in html:
+            return "a question that nothing can go on without does not abort the run, or the page does not show it"
+        for words in (("step", "6"), ("part", "1", "2", "x"), ("wait",), ("step", "finished")):
+            if "aborted" not in refused(script.main, [*words, str(source)]):
+                return "a run goes on after it was aborted, without an answer of Charlie"
+    return None
+
+
+def turns_reason(rows):
+    wrong = [row["step"] for row in rows if row.get("turn") == "Charlie" and row["step"] not in ("3", "7", "aborted")]
+    return f"the run waited for Charlie at step {wrong[0]}, which is no turn of his" if wrong else None
+
+
+def aborted_reason(report):
+    """An aborted run that does not say why, or that brings no solution."""
+    summary = (parts(report) or [("", "")])[0][1]
+    if not field(summary, "Now at").endswith("aborted"):
+        return None
+    missing = [name for name in ("Why it was aborted", "Solution") if not field(summary, name) or field(summary, name).startswith("<")]
+    return f"the run was aborted and the summary does not say: {missing[0]}" if missing else None
+
+
+def rails_reason(text, counted):
+    """Why the list of guardrails does not hold: a line that no script counts, or a number that is not the last one Charlie gave."""
+    numbers = next((rows[1:] for rows in tables(text) if rows[0] == RAILS), [])
+    changes = next((rows[1:] for rows in tables(text) if rows[0] == CHANGED), [])
+    if sorted(row[0] for row in numbers) != sorted(counted):
+        return "GUARDRAILS.md does not hold exactly the lines that the script counts"
+    if any(len(row) != 4 or not re.fullmatch(r"\d{4}-\d\d-\d\d", row[0]) or not QUOTE.search(row[3]) for row in changes):
+        return "a change of a guardrail has no date or no words of Charlie"
+    latest = {row[1]: row[2] for row in changes}
+    wrong = [row[0] for row in numbers if latest.get(row[0]) != row[1]]
+    return f"a guardrail was changed without Charlie's words: {wrong[0]}" if wrong else None
+
+
+def g2(_text):
+    rules, script = read("GUARDRAILS.md"), load_script("run.py")
+    if not rules or not hasattr(script, "limits"):
+        return "there is no list of guardrails, or no script that reads it"
+    for words in ("Charlie keeps this list", "only on his words", "saved on its branch", "every other run goes on", "one solution"):
+        if words not in rules:
+            return f"GUARDRAILS.md does not say: {words}"
+    line = "| Work time in one run | 3 hours |"
+    if rails_reason(rules, script.COUNTED):
+        return rails_reason(rules, script.COUNTED)
+    if not rails_reason(rules.replace(line, "| Work time in one run | 9 hours |", 1), script.COUNTED) or not rails_reason(re.sub(r'"[^"\n]+" \|$', "he agreed |", rules, count=1, flags=re.M), script.COUNTED):
+        return "a limit that changed without Charlie's words is not caught"
+    if re.search(r"at most \d", read("CLAUDE.md")) or "GUARDRAILS.md" not in read("CLAUDE.md"):
+        return "CLAUDE.md still holds a limit of its own, or does not name the guardrails"
+    sample = sample_report(now="Step 5. Build, aborted")[0]
+    full = sample.replace("- **Now at:**", "- **Why it was aborted:** x\n- **Solution:** y\n- **Now at:**")
+    if aborted_reason(full) or not aborted_reason(full.replace("- **Solution:** y\n", "")) or not aborted_reason(full.replace("aborted:** x", "aborted:** <why>")):
+        return "an abort without a reason or without a solution is not caught"
+    for path in reports():
+        if aborted_reason(path.read_text(encoding="utf-8")):
+            return f"{path.name}: {aborted_reason(path.read_text(encoding='utf-8'))}"
+    return in_made_up_repo(limits_hold, script)
+
+
+def limits_hold(home, script):
+    """A run just under each limit goes on. At the limit only that run is aborted, with its work saved on its own branch."""
+    from datetime import datetime, timedelta
+    home = made_up_repo(home, script)
+    one, two = script.open_run("one", "One"), script.open_run("two", "Two")
+    mine, other = next((one / "runs").glob("*one.md")), next((two / "runs").glob("*two.md"))
+    log, main = script.log_of(mine), git_at(home, "rev-parse", "main", "origin/main")
+    count_lines, script.added = script.added, lambda _home: 0  # asking git takes time, and only the last part is about lines
+    def worked(minutes, *more):  # the log of a run on which Claude worked this long
+        start = datetime.now().astimezone() - timedelta(minutes=minutes)
+        log.write_text("".join(json.dumps({"at": start.isoformat(), "turn": "Claude", "step": "5", **row}) + "\n" for row in ({}, *more)), encoding="utf-8")
+    last = lambda: script.read_log(log)[-1]
+    worked(179)
+    script.main(["part", "1", "9", "x", str(mine)])
+    if last()["step"] != "5":
+        return "a run is aborted before it reaches its limit on time"
+    head = git_at(one, "rev-parse", "HEAD")
+    worked(180)
+    (one / "work.txt").write_text("work\n", encoding="utf-8")
+    script.main(["part", "1", "9", "x", str(mine)])
+    if last()["step"] != "aborted" or last()["limit"] != "Work time in one run":
+        return "a run that reaches its limit on time is not aborted"
+    report = mine.read_text(encoding="utf-8")
+    if script.git(one, "status", "--porcelain") or git_at(one, "rev-parse", "HEAD~1") != head or "work.txt" not in git_at(one, "show", "--name-only", "HEAD") or git_at(home, "rev-parse", "main", "origin/main") != main:
+        return "after an abort the work is not saved on the branch of the run, or main has moved"
+    if "**Why it was aborted:** <" not in report or "**Solution:** <" not in report or script.place(script.read_log(log)) != "Step 5. Build, aborted":
+        return "after an abort the report does not ask Claude for the reason and one solution"
+    script.main(["step", "2", str(other)])
+    if script.read_log(script.log_of(other))[-1]["step"] != "2" or script.open_run("three", "Three") == one:
+        return "another run does not go on after an abort, or a new one takes the folder of the aborted run"
+    page = load_page()
+    page.script = lambda _name: script
+    mine.write_text(re.sub(r"\*\*Solution:\*\* <[^\n]*", "**Solution:** answer-one", re.sub(r"aborted:\*\* <[^\n]*", "aborted:** reason-one", report)), encoding="utf-8")
+    html = page.write(other).read_text(encoding="utf-8")
+    red, calm = view(html, mine.stem), view(html, other.stem)
+    if 'class="gbox stop"' not in red or [words for words in ("reason-one", "answer-one", "leave it", "3 more hours", "Aborted at step 5 of 10") if words not in red] or 'class="gbox stop"' in calm or not page.waits(mine.read_text(encoding="utf-8")):
+        return "the page does not show an aborted run with the reason, the solution and the replies, or shows it for another run"
+    if [int(share) for share in re.findall(r'data-share="(\d+)"', calm)][1:4:2] != [0, 100] or calm.count("data-share") != 5:
+        return "the page does not show how close a run is to each of the five limits"
+    if "limit" not in refused(script.main, ["go", "go on", str(mine)]):
+        return "an aborted run goes on while as many runs are open as the limit allows"
+    script.main(["stop", str(next(path for path in home.parent.glob("*/runs/*three.md")))])
+    if not refused(script.main, ["go", " ", str(mine)]):
+        return "an aborted run goes on without words of Charlie"
+    script.main(["go", "one more time", str(mine)])
+    if last()["step"] != "5" or last().get("go") != "one more time" or "**Solution:**" in mine.read_text(encoding="utf-8") or "answer-one" not in mine.read_text(encoding="utf-8"):
+        return "after Charlie's answer the run does not go on, or the report forgets why it was aborted"
+    now = datetime.now().astimezone().isoformat()
+    worked(190, {"at": now, "step": "aborted", "turn": "Charlie", "limit": "Work time in one run"}, {"at": now, "go": "one more time"})
+    script.main(["part", "2", "9", "x", str(mine)])
+    if last()["step"] != "5":
+        return "after Charlie's answer the run does not get a full new allowance"
+    answers = iter([False, False, True, False, False, False])
+    script.passes = lambda _home, _where: next(answers)
+    for wanted in ("5", "5", "5", "5", "5", "aborted"):
+        script.main(["try", "made-up, 1", str(mine)])
+        if last()["step"] != wanted:
+            return "tries on a failing check are not counted one by one, or a pass does not start the count again"
+    worked(1)
+    script.added = count_lines
+    (one / "long.txt").write_text("x\n" * (400 - script.added(one) - 2), encoding="utf-8")
+    script.main(["part", "1", "9", "x", str(mine)])
+    if last()["step"] != "5":
+        return "a run is aborted before it reaches its limit on lines"
+    (one / "more.txt").write_text("x\n" * 9, encoding="utf-8")
+    script.main(["part", "2", "9", "x", str(mine)])
+    if last().get("limit") != "Lines added in one run":
+        return "a run that adds too many lines is not aborted, or a new file is not counted"
+    return None
+
+
 GROUPS = [
     ("The principles file", [
         ("One file holds principle 1 and nothing else.", p1),
@@ -1801,10 +2243,10 @@ GROUPS = [
     ]),
     ("The status printout", [
         ("Every time Claude stops for Charlie, the message ends with a status printout.", s1),
-        ("Every stop shows the whole loop as a flowchart: both lanes, all ten steps and every way back, with the finished steps and the current step marked.", s2),
+        ("Every stop shows the whole loop as one picture of a system: Charlie, Claude inside the guardrails, and GitHub, with all ten steps, every way back, the finished steps and the current step marked. The picture holds names and icons only. It is part of the one artifact page and is never sent as a picture of its own. A tap on a step shows what happened there in this run: the goal in Charlie's words, the promises, his yes, the tests and how they failed and passed, what was built, what the checker found, the verdict, the corrections and the cuts.", s2),
         ("What needs Charlie is a table with one row per decision: the decision, Claude's recommendation, the reason, and the reply that accepts it.", s3),
-        ("At step 3 each promise is drawn as a small flowchart: when it applies, what must happen and what must never happen. Each is marked new, changed, unchanged or dropped, and a changed one shows its old wording. From step 3 on the page shows the promises of the run this way.", s4),
-        ("Each step in the flowchart shows what happened at that step in this run: the goal in Charlie's words, the promises, his yes, the tests and how they failed and passed, what was built, what the checker found, the verdict, the corrections and the cuts.", s_facts),
+        ("At step 3 each promise shows when it applies, what must happen and what must never happen. Each is marked new, changed, unchanged or dropped, and a changed one shows its old wording. From step 3 on the page shows the promises of the run this way.", s4),
+        ("The artifact page has, in the view of each run, a section with pictures of that run only, in the same style as the picture of the loop. The promises are drawn as what happens in the system, and promises that belong together share one picture. Each test case and each finding of the run is a number at the place in the picture that it is about, with one line under the picture that says what it is. From step 3 on the section shows the promises and the planned test cases; at step 7 it also shows the results and the findings. The words of each promise, and at step 7 what was built, what is not covered, the totals and the reasons for and against, stay as short lists under the pictures.", s_pictures),
         ("After a way back, the flowchart shows which way back was taken. A finished step shows what each pass did, and a step that is open again is shown empty until it is done again.", s_back),
         ("The flowchart is one artifact page for the whole repo, always at the same link. It holds every run: Charlie switches between the runs by name, and it opens on the run that waits for him. Claude updates it every time a run moves to another step or finishes a part of one, not only at a stop. Where no artifact can be made, it is a text flowchart in chat.", s_page),
         ("A stop asks for at most four decisions; the number is a setting under the guardrails.", s6),
@@ -1812,35 +2254,42 @@ GROUPS = [
         ("Nothing shown to Charlie has a round number. A run is named by its goal, and there can be any number of runs.", s8),
         ("Each update of the page marks what is new since the update before: the steps and the lines that changed are highlighted, and one line at the top says what changed.", s_new),
         ("Each run has its own view on the page: a step that has not happened is empty, and nothing is carried over from another run.", s_fresh),
-        ("At step 7 the printout and the page have a part \"What was delivered\", above the decisions: for each promise of the run, what was built for it, the new checks in plain words with what each would catch, their result, and what is still not covered. The new test cases come first, and the page draws each promise as a small flowchart. It ends with the totals and with Claude's reasons for and against accepting the build.", s_delivered),
+        ("At step 7 the printout and the page have a part \"What was delivered\", above the decisions: for each promise of the run, what was built for it, the new checks in plain words with what each would catch, their result, and what is still not covered. The new test cases come first. It ends with the totals and with Claude's reasons for and against accepting the build.", s_delivered),
     ]),
     ("What is tested", [
         ("One table shows every promise with the checks that prove it, their last result, and how each check was shown able to fail.", w1),
         ("A script breaks each promise on purpose, one break at a time, and the table shows how many of the breaks the checks caught.", w2),
-        ("Everything the checks cannot see is on one list of gaps in the repo, in plain words, with its kind, who found it and whether Charlie accepted it. A gap has one of three kinds: a fault that is not fixed, a check that is too weak, or something no script can see. Nothing a checker finds is left only in a run report.", w3),
+        ("Everything the checks cannot see is an open issue on the repo's GitHub page, in plain words, with who found it, the promise it belongs to and whether Charlie accepted it. Each issue has one of three labels: a fault that is not fixed, a check that is too weak, or something no script can see. The issue is closed with a word on what closed it. Nothing a checker finds is left only in a run report.", w3),
         ("A checker with a clean context reads the result at step 6, and once more after the last fix. When that second reading did not happen, the page says so.", w4),
         ("The page of a run has a part \"What is tested\" under the flowchart: three numbers (promises with a check, breaks caught, open gaps) and the table of promises and checks. It fills in at every stop, and Charlie judges it at step 7.", w5),
         ("At step 7 Claude proposes checks to cut or merge: a check that proves no promise, catches no break, or catches only what another check catches. At step 9 it makes the approved cuts and shows that as many breaks are caught as before.", w6),
+        ("When a run is merged and faults are planned, Claude opens one run for them, drafts its promises and stops at step 3. It builds nothing there before Charlie's yes. A fault that is found later joins that run until its promises are approved.", w7),
     ]),
     ("The tests", [
         ("Charlie marks which promises must never break. All other promises are ordinary.", t1),
-        ("Before Claude stops at step 6, a must-never-break promise has every break caught and no open gap. A fault that is not fixed is fixed before that stop, or it is a row in the decisions with the replies \"fix\" and \"accept\". An ordinary promise may carry weak checks and things no script can see, and Charlie is not asked about them.", t2),
+        ("Before Claude stops at step 6, a must-never-break promise has every break caught and no open gap. A fault in what the run itself promises is fixed before that stop. Every other fault stops nothing: it becomes an open issue marked \"planned\" for another run, and the page shows it in full at step 7. An ordinary promise may carry weak checks and things no script can see, and Charlie is not asked about them.", t2),
         ("When new work makes an older check fail, Claude fixes the new work. An older check is changed or removed only when Charlie changes or drops the promise it guards, and the page lists every older check that changed in the run.", t3),
         ("A fault that Charlie finds and the checks missed becomes a failing check before it is fixed.", t4),
-        ("The part of the page on tests opens with one verdict line and shows only the exceptions. The full table and the list of gaps stay in the repo for Claude. It also shows how much the tests grew in the run, and clean-up proposes merges when the tests grew more than what they test.", t5),
+        ("The part of the page on tests opens with one verdict line and shows only the exceptions. The full table stays in the repo for Claude, and the page links to the open issues of each kind. It also shows how much the tests grew in the run, and clean-up proposes merges when the tests grew more than what they test.", t5),
         ("A run closes the weak checks on the promises it changes before it adds new ones. At step 7 the page names every weak check that is still open on a promise the run changed, and it says so, with both counts, when more weak checks are open than when the run started.", t6),
         ("At step 7 a fault that is not fixed is shown in full. The weak checks are one count, and what no script can see is one standing line, \"Rests on Claude\", with its count. Neither of the two is listed row by row for Charlie.", t7),
     ]),
     ("Shipping", [
         ("The loop has a tenth step, Ship, after the clean-up: Claude runs /gstack-ship, which pushes the run's own branch to the public GitHub repo and opens a pull request. Nothing is deployed anywhere else.", h1),
         ("When Charlie says \"right\" at step 7, Claude cleans up, ships and merges the pull request into main without another word from him. Nothing is pushed or merged before that verdict or after \"not right\", and Claude merges only when the test command passes on the commit it merges.", h2),
-        ("Claude runs /build-check at step 5, /review at step 6 and /gstack-ship at step 10. Claude answers a skill's question itself with the choice that spends no money, connects no outside service, deletes nothing and sends nothing private, and the report records the question and the answer. A question with no such choice stops the run and goes to Charlie. A shipped run's report says what each skill found.", h3),
+        ("Claude runs /build-check at step 5, /review at step 6 and /gstack-ship at step 10. Claude answers a skill's question itself with the choice that spends no money, connects no outside service, deletes nothing and sends nothing private, and the report records the question and the answer. A shipped run's report says what each skill found.", h3),
+        ("Claude asks gstack's gate at step 5 whether it would let the run ship. What the gate refuses is solved at step 5, or it is a row in the decisions at step 7.", h4),
     ]),
     ("Runs side by side", [
         ("Every message about a run opens with the name of the run and its step, in the same words as the page. A stop asks about one run only, and Charlie's answer counts for that run only. Other runs that wait are named in one line.", n_named),
         ("Several runs can be open at the same time in one session. Each has its own branch and its own folder, and no run changes the files of another. After one run is merged, every other open run takes in the new main and passes every check again before it is merged. A clash between the promises of two runs goes to Charlie.", n_apart),
         ("The page opens each run with its status: when it started, how long it has been running, a progress bar over the ten steps that also moves inside a step, and when it is expected to be done. The estimate says what it is based on, leaves out the time spent waiting for Charlie, and says so when it has passed or when there is nothing to base it on.", n_status),
         ("Every run keeps a log of its times, written by a script from the computer's clock: when each step and each part of a step began and ended, whose turn it was, and every estimate. When the run is finished, the page shows the first estimate next to the time it took.", n_log),
+        ("One broken report, a bad name or a stray file in one run never breaks the page or the log of another run. The script says in plain words what is wrong and leaves nothing half done.", n_broken),
+    ]),
+    ("The guardrails", [
+        ("A run goes on by itself. It stops for Charlie only at steps 3 and 7. A guardrail that is reached aborts it. A question that only Charlie can answer is asked at his next turn, and the run does the rest until then; when nothing can go on without the answer, the run is aborted in the same way, with one solution.", g1),
+        ("The guardrails are one list in the repo that Charlie keeps, and every line is a number that a script counts. Claude changes a line only on his words, and the page shows how close the run is to each limit. A run that reaches a limit on its time, its tries or its size is aborted: its work is saved on its branch, main stays as it is, and every other run goes on. The page and the message then say what happened and why, and give one solution that Claude recommends. The run goes on when Charlie answers.", g2),
     ]),
 ]
 
@@ -1853,7 +2302,7 @@ def main():
         for number, (promise, check) in enumerate(checks, start=1):
             try:
                 reason = "PRINCIPLES.md is missing" if not text else check(text) if check else "this promise has no check yet"
-            except Exception as crash:  # one crashing check must not hide the results of the others
+            except (Exception, SystemExit) as crash:  # one crashing check must not hide the results of the others
                 reason = f"the check crashed: {type(crash).__name__}: {crash}"
             total += 1
             failed += bool(reason)
@@ -1913,5 +2362,16 @@ def merge():
     return 0
 
 
+def after_merge():
+    """The last words of a merge: how many faults are planned, and the command that opens one run for them."""
+    try:
+        faults = load_script("run.py").planned()
+        print(f"{len(faults)} {'fault is' if len(faults) == 1 else 'faults are'} planned. Open a run for them, or see which one they join: python run.py next")
+    except SystemExit as stop:  # the merge itself is done
+        print(f"nobody counted the planned faults: {stop}. Try later: python run.py next")
+    return 0
+
+
 if __name__ == "__main__":
-    sys.exit(merge() if sys.argv[1:] == ["merge"] else main())
+    sys.stdout.reconfigure(errors="replace")  # a sign the computer cannot print stops nothing
+    sys.exit(merge() or after_merge() if sys.argv[1:] == ["merge"] else main())

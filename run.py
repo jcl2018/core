@@ -1,17 +1,28 @@
-"""Open a run, move it from step to step, and keep the log of its times.
+"""Open a run, move it from step to step, keep the log of its times and its limits, and keep the findings.
 
     python run.py open short-name "Name of the run"      a new run on its own branch, in its own folder
     python run.py step 4 runs/REPORT.md                  the run is at step 4 now (or: finished)
     python run.py part 2 5 "the page" runs/REPORT.md     part 2 of 5 of the current step is finished
     python run.py wait runs/REPORT.md                    the run waits for Charlie in a step of Claude's
     python run.py stop runs/REPORT.md                    Charlie stopped the run before its end
+    python run.py try "Shipping, 3" runs/REPORT.md       a fix is made: does the check of that promise pass now?
+    python run.py ask "the question" runs/REPORT.md      nothing can go on without Charlie's answer: abort the run
+    python run.py go "Charlie's words" runs/REPORT.md    he answered: an aborted run goes on
+    python run.py find KIND "Shipping, 3" "Checker in RUN" "Title" words.md    a finding becomes an open issue
+    python run.py close 7 "what closed it"               close the issue of a finding
+    python run.py next                                   open one run for the planned faults, or name the one they join
 
 Every time comes from the computer's clock. The log lies next to the report, as
 runs/REPORT.times.jsonl, one line for each move. The estimate of the work that is
 left comes from the logs of finished runs, and it leaves out waiting for Charlie.
+The limits are the numbers in GUARDRAILS.md. The findings are the open issues of the
+repo on GitHub, read and written with gh.
 """
+import contextlib
+import importlib.util
 import itertools
 import json
+import os
 import re
 import statistics
 import subprocess
@@ -25,6 +36,10 @@ STEPS = {"1": "Goal", "2": "Promises", "3": "Yes", "4": "Tests fail first", "5":
 CHARLIES = ("3", "7")  # the steps at which a run waits for his answer
 STRAIGHT = [step for step in STEPS if step != "8"]  # the way of a run that he calls right the first time
 OVER = ("finished", "stopped")
+COUNTED = TIME, TRIES, LINES, OPEN, ASKED = ("Work time in one run", "Tries on one failing check", "Lines added in one run", "Runs open at once", "Decisions at one stop")
+KINDS = {"fault": ("What goes wrong", "A check in `test.py` fails on it first, and the fix then makes that check pass."),
+         "weak check": ("What nobody would notice", "`breaks.py` plants a fault of this kind and `python test.py` catches it."),
+         "rests on Claude": ("What no script can see", "A script can see it after all, or it can no longer happen.")}
 
 
 # ---- the log ---------------------------------------------------------------
@@ -38,7 +53,10 @@ def read_log(path):
 
 
 def finished_logs(folder):
-    logs = [read_log(path) for path in sorted(Path(folder).glob("*.times.jsonl"))]
+    logs = []
+    for path in sorted(Path(folder).glob("*.times.jsonl")):
+        with contextlib.suppress(ValueError):  # the broken log of another run is left out
+            logs.append(read_log(path))
     return [log for log in logs if log and log[-1]["step"] == "finished"]
 
 
@@ -56,16 +74,21 @@ def minutes(log, turn, until=None):
     return spent
 
 
+def last_step(log):
+    """The step a run is at. An aborted run is still at the step where it was aborted."""
+    return [row["step"] for row in log if row["step"] != "aborted"][-1]
+
+
 def one_pass(log, step):
     """Minutes of Claude's work in a step of a past run, for one pass through it: a run that went back did some steps more than once."""
-    passes = sum(row["step"] == step and (n == 0 or log[n - 1]["step"] != step) for n, row in enumerate(log))
+    passes = sum(row["step"] == step and (n == 0 or log[n - 1]["step"] not in (step, "aborted")) for n, row in enumerate(log))
     return minutes(log, "Claude").get(step, 0) / max(1, passes)
 
 
 def this_visit(log):
     """The rows since the run came to the step it is at now."""
     start = len(log) - 1
-    while start and log[start - 1]["step"] == log[start]["step"]:
+    while start and log[start - 1]["step"] in (last_step(log), "aborted"):
         start -= 1
     return log[start:]
 
@@ -74,7 +97,7 @@ def left(log, history, now):
     """Minutes of Claude's work that are left, from the finished runs, or None when there is no finished run."""
     if not history or not log:
         return None
-    step = log[-1]["step"]
+    step = last_step(log)
     if step in OVER:
         return 0
     usual = {name: statistics.median(one_pass(past, name) for past in history) for name in STEPS}
@@ -94,18 +117,18 @@ def left(log, history, now):
 # ---- moving a run ------------------------------------------------------------
 
 def place(log):
-    """The words of the report's summary for where a run is: its step, and whether it waits for Charlie inside it or was stopped."""
+    """The words of the report's summary for where a run is: its step, and whether it waits for Charlie inside it, was stopped or was aborted."""
     if log[-1]["step"] == "finished":
         return "Finished"
     last = [row for row in log if row["step"] in STEPS][-1]
-    note = ", stopped" if log[-1]["step"] == "stopped" else ", waits for Charlie" if last["turn"] == "Charlie" and last["step"] not in CHARLIES else ""
+    note = f", {log[-1]['step']}" if log[-1]["step"] in ("stopped", "aborted") else ", waits for Charlie" if last["turn"] == "Charlie" and last["step"] not in CHARLIES else ""
     return f"Step {last['step']}. {STEPS[last['step']]}{note}"
 
 
-def move(report, step, done=None, of=None, what=None, wait=False):
+def move(report, step, done=None, of=None, what=None, wait=False, **more):
     """Write one line in the log of a run, with the time from the clock, and bring the report to the same step."""
     report, now = Path(report), datetime.now().astimezone()
-    if step not in OVER and step not in STEPS:
+    if step not in (*OVER, "aborted") and step not in STEPS:
         sys.exit(f"refused: there is no step {step}")
     if of is not None and not 0 < done <= of:
         sys.exit(f"refused: part {done} of {of} is not a part")
@@ -117,20 +140,114 @@ def move(report, step, done=None, of=None, what=None, wait=False):
         sys.exit("refused: this run has no log, and only step 1 starts one")
     if log and (log[-1]["step"] == "stopped" or (step in OVER and log[-1]["step"] in OVER)):
         sys.exit(f"refused: this run is over: {log[-1]['step']}")
+    if log and log[-1]["step"] == "aborted" and step != "stopped" and not more.get("go"):
+        sys.exit('refused: this run is aborted. When Charlie answers, it goes on with: python run.py go "his words"')
+    text = report.read_text(encoding="utf-8")
+    if not re.search(r"(?m)^- \*\*Now at:\*\* .*$", text):  # before anything is written: the log and the report move together or not at all
+        sys.exit(f"refused: {report.name} has no line '- **Now at:** ...' in its summary, so the report would stay behind")
     row = {"at": now.isoformat(timespec="seconds"), "step": step}
     if step not in OVER:
-        row["turn"] = "Charlie" if wait or step in CHARLIES else "Claude"
+        row["turn"] = "Charlie" if wait or step in (*CHARLIES, "aborted") else "Claude"
+    row.update(more)
     if of:
         row.update(done=done, of=of, what=what)
     history = finished_logs(report.parent)
     estimate = left(log + [row], history, now)
     if estimate is not None and step not in OVER:
         row.update(left=round(estimate), runs=len(history))
+    reached = None  # the limits hold while Claude works, and never while a run waits for Charlie. They are read before the log is written.
+    if row.get("turn") == "Claude":
+        try:
+            reached = next(((line, f"{allowed:g} {UNITS[line]}") for line, count, allowed in counts(report, log + [row], now) if count >= allowed), None)
+        except (LookupError, OSError) as fault:
+            sys.exit(f"refused: the limits of GUARDRAILS.md cannot be read: {fault}")
     with path.open("a", encoding="utf-8", newline="\n") as out:
         out.write(json.dumps(row, ensure_ascii=False) + "\n")
-    text = report.read_text(encoding="utf-8")
     report.write_text(re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** {place(log + [row])}", text, count=1), encoding="utf-8", newline="\n")
+    if reached:
+        abort(report, *reached)
     return row
+
+
+# ---- the limits ----------------------------------------------------------------
+
+UNITS = {TIME: "hours of work", TRIES: "tries on one failing check", LINES: "added lines"}
+
+
+def limits():
+    """The numbers of GUARDRAILS.md, by the name of their line."""
+    text = (ROOT / "GUARDRAILS.md").read_text(encoding="utf-8")
+    found = {line: re.search(rf"(?m)^\| {line} \| ([\d.]+) ", text) for line in COUNTED}
+    if None in found.values():
+        raise LookupError("GUARDRAILS.md has no number for: " + ", ".join(line for line in found if not found[line]))
+    return {line: float(number.group(1)) for line, number in found.items()}
+
+
+def added(home):
+    """The lines a run added since its branch left main, new files included; 0 outside a git folder."""
+    if not (home / ".git").exists():
+        return 0
+    start = git(home, "merge-base", "HEAD", "origin/main")
+    known = sum(int(line.split("\t")[0]) for line in git(home, "diff", "--numstat", start).splitlines() if line[0].isdigit())
+    new = [home / name for name in git(home, "ls-files", "-z", "--others", "--exclude-standard").split("\0") if name]
+    return known + sum(path.read_bytes().count(b"\n") for path in new if path.is_file())
+
+
+def tried(log):
+    """The most fixes in a row after which one check still failed. A pass starts its count again, and so does Charlie's word after an abort for it."""
+    failed = {}
+    for row, before in zip(log, [{}] + log):
+        if row.get("go") and before.get("limit") == TRIES:
+            failed = {}
+        elif "check" in row:
+            failed[row["check"]] = 0 if row["passed"] else failed.get(row["check"], 0) + 1
+    return max(failed.values(), default=0)
+
+
+def counts(report, log, now):
+    """How close a run is to the three limits that abort it: the line, the count, and what it is allowed after every time Charlie let it go on."""
+    numbers = limits()
+    again = lambda line: 1 + sum(bool(row.get("go")) and before.get("limit") == line for row, before in zip(log[1:], log))
+    return [(TIME, sum(minutes(log, "Claude", now).values()) / 60, numbers[TIME] * again(TIME)), (TRIES, tried(log), numbers[TRIES]),
+            (LINES, added(report.resolve().parent.parent), numbers[LINES] * again(LINES))]
+
+
+def abort(report, line, count):
+    """End the work on one run: log it, ask Claude for the reason and one solution in the report, and save the work on the branch of the run."""
+    report = Path(report)
+    move(report, "aborted", limit=line, count=count)
+    text = re.sub(r"(?m)^(- \*\*Now at:\*\* .*)$", rf"\1\n- **Why it was aborted:** <why, after {count}, the work is not done>\n- **Solution:** <the one solution that Claude recommends>",
+                  report.read_text(encoding="utf-8"), count=1)
+    report.write_text(text, encoding="utf-8", newline="\n")
+    home = report.resolve().parent.parent
+    print(f"aborted: {count}. Write why and one solution in the summary of {report.name}. Every other run goes on.")
+    if (home / ".git").exists():
+        if git(home, "branch", "--show-current") != f"run/{report.stem}":
+            sys.exit("the work is not saved: this folder is not on the branch of the run")
+        git(home, "add", "-A")
+        git(home, "commit", "-q", "-m", f"Save the work of an aborted run: {count}")
+
+
+def go(report, words):
+    """Charlie answered: an aborted run goes on at its step, and the report keeps why it was aborted."""
+    report = Path(report)
+    log = read_log(log_of(report))
+    if not log or log[-1]["step"] != "aborted" or not words.strip():
+        sys.exit("refused: only an aborted run goes on, and only on Charlie's words")
+    if len(taken(folders())) >= limits()[OPEN]:
+        sys.exit("refused: as many runs are open as the limit allows")
+    text = report.read_text(encoding="utf-8")
+    told = r"(?m)^- \*\*Why it was aborted:\*\* (.*)\n- \*\*Solution:\*\* (.*)$"
+    report.write_text(re.sub(told, lambda found: f"- **Aborted before:** {log[-1]['count']}. Why: {found.group(1)} Solution: {found.group(2)} Charlie: \"{words}\"", text), encoding="utf-8", newline="\n")
+    return move(report, last_step(log), go=words)
+
+
+def passes(home, where):
+    """Whether the check of one promise passes now, from what the test command of a folder prints."""
+    group, _, number = where.rpartition(", ")
+    out = subprocess.run([sys.executable, str(home / "test.py")], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"}).stdout
+    found = re.search(rf"(?m)^{re.escape(group)}\n(?:  .*\n)*?  (pass|FAIL)  {re.escape(number)}\. ", out)
+    return found.group(1) == "pass" if found else sys.exit(f"refused: the test command prints no promise {where}")
 
 
 # ---- opening a run -----------------------------------------------------------
@@ -140,11 +257,6 @@ def git(where, *words, check=True):
     if check and done.returncode:
         sys.exit(f"refused: git {' '.join(words)} failed: {done.stderr.strip()}")
     return done.stdout.strip() if check else done.returncode
-
-
-def limit():
-    found = re.search(r"at most (\d+) runs open at the same time", (ROOT / "CLAUDE.md").read_text(encoding="utf-8"))
-    return int(found.group(1)) if found else 1
 
 
 def folders():
@@ -159,21 +271,33 @@ def free(folder):
 
 
 def halted(folder, branch):
-    """True when the run of a folder was stopped: it keeps its folder, because nothing is deleted without Charlie, and takes no place."""
+    """True when the run of a folder was stopped: it keeps its folder, because nothing is deleted without Charlie, and takes no place. The same holds for an aborted run."""
     log = read_log(folder / "runs" / f"{branch.removeprefix('run/')}.times.jsonl")
-    return bool(log) and log[-1]["step"] == "stopped"
+    return bool(log) and log[-1]["step"] in ("stopped", "aborted")
+
+
+def taken(known):
+    """The folders of the runs that take a place: not merged, and neither stopped nor aborted."""
+    return [folder for folder, branch in known.items() if branch.startswith("run/") and folder.exists() and not halted(folder, branch) and not free(folder)]
 
 
 def open_run(short, name):
-    """Start a run from the newest main: a branch and a folder of its own, its report and its log."""
+    """Start a run from the newest main: a branch and a folder of its own, its report and its log. It refuses before it makes anything."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", short):
+        sys.exit(f"refused: the short name {short!r} cannot be used. Take small letters, numbers and hyphens.")
+    if not name.strip() or re.search(r"[|<>\r\n]|@@", name):
+        sys.exit(f"refused: the name {name!r} cannot be used. Take a line of words without | < > and @@.")
     git(ROOT, "fetch", "-q", "origin", "main")
     known = folders()
     first = next(iter(known))
     # only the folders of runs, and the first folder while it is on main; any other folder is somebody else's work
     ours = [folder for folder, branch in known.items() if folder.exists() and (branch.startswith("run/") or (folder == first and branch == "main"))]
     empty = [folder for folder in ours if free(folder)]
-    still = [folder for folder in ours if folder not in empty and not halted(folder, known[folder])]
-    if len(still) >= limit():
+    if known[first] == "main" and first in ours and first not in empty:
+        there = ", ".join(line[3:] for line in git(first, "status", "--porcelain").splitlines()) or "a commit that GitHub's main does not have"
+        sys.exit(f"refused: the main folder {first} holds something that belongs to no run: {there}. Move it to the run it belongs to, and try again.")
+    still = taken(known)
+    if len(still) >= limits()[OPEN]:
         sys.exit(f"refused: {len(still)} runs are open, and that is the limit")
     title = f"{datetime.now():%Y-%m-%d}-{short}"
     if git(ROOT, "cat-file", "-e", f"origin/main:runs/{title}.md", check=False) == 0:
@@ -199,7 +323,109 @@ def step_of(report):
     return log[-1]["step"] if log else sys.exit(f"refused: there is no log of {report}")
 
 
+# ---- the findings: the open issues of the repo ----------------------------------
+
+def repo():
+    """The repo on GitHub, as owner/name."""
+    found = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?$", git(ROOT, "remote", "get-url", "origin"))
+    return found.group(1) if found else sys.exit("refused: this repo has no home on GitHub")
+
+
+def gh(path, data=None, method="POST"):
+    """What GitHub answers. Without data it reads every page of a list."""
+    words = ["--paginate", "--slurp"] if data is None else ["--method", method, "--input", "-"]
+    try:
+        done = subprocess.run(["gh", "api", path, *words], input=json.dumps(data or {}), capture_output=True, text=True, encoding="utf-8")
+    except OSError as fault:
+        sys.exit(f"refused: gh cannot be started: {fault}")
+    if done.returncode:
+        sys.exit(f"refused: GitHub did not answer: {done.stderr.strip()[:200]}")
+    answer = json.loads(done.stdout)
+    return [item for page in answer for item in page] if data is None else answer
+
+
+def findings(raw, owner):
+    """The findings among the open issues: the ones the owner of the repo opened with one of the three labels. Comments are never read."""
+    found = []
+    for issue in raw:
+        labels, body = {label["name"] for label in issue["labels"]}, issue.get("body") or ""
+        if "pull_request" in issue or issue["user"]["login"].lower() != owner.lower() or len(labels & set(KINDS)) != 1:
+            continue
+        kind, where = (labels & set(KINDS)).pop(), re.search(r"\*\*The promise it belongs to\*\* \(([^)\n]*)\)", body)
+        text = re.match(r"\s*\*\*[^\n]*\*\*\s+(.*?)\s*(?=\n\*\*The promise|\Z)", body, re.S)
+        found.append({"number": issue["number"], "title": issue["title"], "kind": kind, "where": where.group(1) if where else "All",
+                      "state": "open" if kind != "fault" else "accepted" if "accepted" in labels else "planned",
+                      "text": " ".join((text.group(1) if text else issue["title"]).split())})
+    return sorted(found, key=lambda one: one["number"])
+
+
+def open_findings():
+    return findings(gh(f"repos/{repo()}/issues?state=open&per_page=100"), repo().split("/")[0])
+
+
+def planned():
+    return [one for one in open_findings() if one["state"] == "planned"]
+
+
+PRIVATE = {"an e-mail address": r"[\w.+-]+@[\w-]+\.\w", "a path in somebody's home folder": r"(?i)[a-z]:[\\/]+users[\\/]|/(?:users|home|c/users)/\w",
+           "something like a key": r"(?i)\b(?:sk|gh[a-z]|github_pat|xox[a-z]|akia|aiza)[-_]?[a-z0-9_-]{12,}|-----BEGIN|(?:password|token|secret|api[ _-]?key)\s*[:=]\s*\S{6,}|\b(?=\w*\d)(?=\w*[a-z])\w{32,}\b"}
+
+
+def public(*texts):
+    """Refuse words that may not go into a public issue."""
+    for what, pattern in PRIVATE.items():
+        if any(re.search(pattern, text) for text in texts):
+            sys.exit(f"refused: the issue is public and the text holds {what}")
+
+
+def find(kind, where, finder, title, words):
+    """Open an issue for a finding, written so that somebody who does not know the run can follow it."""
+    spec = importlib.util.spec_from_file_location("checks", Path(__file__).with_name("test.py"))
+    checks = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(checks)
+    known = {f"{group}, {n}": promise for group, rows in checks.GROUPS for n, (promise, _check) in enumerate(rows, start=1)} | {"All": "It touches every promise."}
+    if kind not in KINDS or where not in known or not re.match(r"(Claude|Checker|Charlie|Break script) in \S", finder) or not title.strip() or not words.strip():
+        sys.exit(f"refused: a finding has one of the kinds {', '.join(KINDS)}, a promise as the test command prints it, such as \"Shipping, 3\", or All, a finder such as \"Checker in RUN\", a title and a text")
+    public(finder, title, words)
+    head, close_when = KINDS[kind]
+    body = (f"**{head}**\n\n{words.strip()}\n\n**The promise it belongs to** ({where})\n\n> {known[where]}\n\n**When this can be closed**\n\n{close_when} Close it with one line on what solved it.\n\n---\n\n"
+            f"- Found by: {finder}\n- Charlie: was not asked{'; it is planned for another run' if kind == 'fault' else ''}\n- Before you work on it, read `PRINCIPLES.md` and `TESTS.md`. A promise changes only with Charlie's yes.\n")
+    made = gh(f"repos/{repo()}/issues", {"title": title, "body": body, "labels": [kind] + (["planned"] if kind == "fault" else [])})
+    print(f"#{made['number']}: {title}")
+
+
+def close(number, words):
+    """Close the issue of a finding, with a word on what closed it."""
+    if not words.strip() or number not in [str(one["number"]) for one in open_findings()]:
+        sys.exit(f"refused: #{number} is no open finding, or nothing says what closed it")
+    public(words)
+    gh(f"repos/{repo()}/issues/{number}/comments", {"body": f"Closed: {words}"})
+    gh(f"repos/{repo()}/issues/{number}", {"state": "closed", "state_reason": "completed"}, "PATCH")
+    print(f"#{number} is closed: {words}")
+
+
+def next_run():
+    """One run for all planned faults: open it, or name the open one they join while its promises are not approved. It never moves a run."""
+    faults = planned()
+    if not faults:
+        return print("no fault is planned")
+    known, wanted = folders(), r"run/([\d-]+)-planned-faults(?:-(\d+))?"
+    listed = "\n".join(f"  #{one['number']} ({one['where']}): {one['title']}" for one in faults)
+    for folder, branch in known.items():
+        log = read_log(folder / "runs" / f"{branch.removeprefix('run/')}.times.jsonl") if re.fullmatch(wanted, branch) else []
+        if log and log[-1]["step"] not in OVER:
+            step = last_step(log)
+            told = "each of these joins it, if it is not there yet" if int(step) <= 3 else "its promises are approved, so faults that are not in it wait for the next one"
+            return print(f"the run {branch} is open at step {step}: {told}\n{listed}")
+    today = [int(found.group(2) or 1) for branch in known.values() if (found := re.fullmatch(wanted, branch)) and found.group(1) == f"{datetime.now():%Y-%m-%d}"]
+    open_run(f"planned-faults-{max(today) + 1}" if today else "planned-faults", "Planned faults")
+    print(f"draft its promises from these issues and stop at step 3\n{listed}")
+
+
 def main(words):
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")  # a sign the computer cannot print stops nothing
     if len(words) == 3 and words[0] == "open":
         open_run(words[1], words[2])
     elif len(words) == 3 and words[0] == "step":
@@ -210,6 +436,20 @@ def main(words):
         print(move(words[1], step_of(words[1]), wait=True))
     elif len(words) == 2 and words[0] == "stop":
         print(move(words[1], "stopped"))
+    elif len(words) == 3 and words[0] == "try":
+        step, passed = step_of(words[2]), passes(Path(words[2]).resolve().parent.parent, words[1])
+        print("it passes" if passed else "it still fails")
+        print(move(words[2], step, check=words[1], passed=passed))
+    elif len(words) == 3 and words[0] == "ask":
+        abort(words[2], "A question only Charlie can answer", words[1])
+    elif len(words) == 3 and words[0] == "go":
+        print(go(words[2], words[1]))
+    elif len(words) == 6 and words[0] == "find":
+        find(*words[1:5], Path(words[5]).read_text(encoding="utf-8"))
+    elif len(words) == 3 and words[0] == "close":
+        close(words[1], words[2])
+    elif words == ["next"]:
+        next_run()
     else:
         sys.exit(__doc__)
 
