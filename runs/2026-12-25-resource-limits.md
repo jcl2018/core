@@ -173,8 +173,8 @@ Promises: 4
 ## Step 7. Real run
 
 - **Who:** Charlie reads the status printout and the real output, and gives the verdict
-- **In short:** Charlie: "riht", which means right
-- **What happened:** Charlie read the message with what was delivered and answered the one decision with "riht".
+- **In short:** Charlie: "right" (typed as "riht")
+- **What happened:** Charlie read the message with what was delivered and answered the one decision. The message asked for the word "right", and Charlie typed "riht".
 - **Evidence:** The page and the message in the chat.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
