@@ -20,6 +20,7 @@ from pathlib import Path
 ROOT = named_report = MADE = None  # the folder under test, the made-up report of test.py, and the made-up world to copy
 OWNER = "owner@example.invalid"
 SCRIPT = "loop/scripts/adopt.py"
+FAKE = "FAKE0fake" * 4  # every key in these checks is made up from this when they run, so no file holds one
 GOOD = {"gstack": "9999.0", "Claude Code": "9999.0", "Python": "9999.0", "GitHub's command line tool": "9999.0"}
 
 
@@ -144,9 +145,33 @@ def ship(core, number):
     return refused(merger.merge)
 
 
+def done_report(old, new=""):
+    """A real finished report of core, which stands at the clean-up with Charlie's verdict in it, with one thing in it changed."""
+    text = (ROOT / "runs" / "2026-12-25-findings-become-runs.md").read_text(encoding="utf-8")
+    assert old in text
+    return text.replace(old, new)
+
+
+def told_by(call, *words):
+    """What a script prints, and what it says when it refuses."""
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        stop = refused(call, *words)
+    return out.getvalue() + stop
+
+
+def merge(script, folder):
+    """The merge of a run in another repo, as the ship step does it: pushed first, then merged by the shipped core."""
+    commit(folder)
+    git(folder, "merge", "-q", "origin/main")
+    git(folder, "push", "-q", "origin", "HEAD")
+    merger = load(script / "test.py")
+    merger.ROOT = folder
+    return told_by(merger.merge)
+
+
 # ---- the checks, one for each promise -------------------------------------------
 
-CHECKS = ["a_adopt", "a_drive", "a_work", "a_page", "a_own", "a_version", "a_tools"]
+CHECKS = ["a_adopt", "a_first", "a_drive", "a_work", "a_safe", "a_page", "a_own", "a_version", "a_tools"]
 
 
 @functools.cache
@@ -225,6 +250,82 @@ def a_adopt(_text):
     return None
 
 
+def a_first(_text):
+    """More of test case 5: an empty repo, from adopting to its first run on main. Its result counts for a_adopt."""
+    if f"python {SCRIPT} merge PATH" not in (ROOT / "CLAUDE.md").read_text(encoding="utf-8"):
+        return "CLAUDE.md does not name the command that brings the lines to main after his yes"
+    with world() as home:
+        script, repo = adoption(home / "core"), home / "empty"
+        git(home, "init", "-q", "empty")
+        git(home, "init", "-q", "--bare", "github-empty")
+        script.main(["repo", str(repo)])
+        if "no remote" not in refused(script.main, ["merge", str(repo), "yes"]):
+            return "a repo without a remote gets no plain word when its lines are to be merged"
+        git(repo, "remote", "add", "origin", "../github-empty")
+        early = refused(runner(home / "core-shipped").main, ["open", "first", "The first", str(repo)])
+        if "his yes" not in early or "fatal" in early:
+            return "a run before the yes, in a repo without a main, is refused with git's own words"
+        for words in ("", "no, not yet"):
+            if "yes" not in refused(script.main, ["merge", str(repo), words]) or git(repo, "ls-remote", "origin"):
+                return "the lines get to main without Charlie's yes"
+        reason = refused(script.main, ["merge", str(repo), "yes, do it"])
+        if reason or git(repo, "ls-remote", "origin", "refs/heads/main").split()[0] != git(repo, "rev-parse", "adopt-core"):
+            return f"after his yes the lines of an empty repo do not get to main: {reason[:150]}"
+        if not (repo / "CLAUDE.md").exists() or git(repo, "status", "--porcelain", "--branch") != "## main":
+            return "after the first merge the folder of an empty repo is not at main"
+        kept = state(repo)
+        if refused(script.main, ["merge", str(repo), "yes"]) or state(repo) != kept:
+            return "merging the lines a second time changes something"
+        git(home / "newsletter", "commit", "-q", "--allow-empty", "-m", "only here")
+        script.main(["repo", str(home / "newsletter")])
+        if "behind" not in told_by(script.main, ["merge", str(home / "newsletter"), "Yes"]) or "adopt-core" not in git(home / "newsletter", "log", "-1", "--format=%s", "origin/main"):
+            return "a repo that has a main does not get the lines, or nobody is told that its folder is behind"
+        return first_run(home, repo)
+
+
+def first_run(home, repo):
+    """The first run of a repo that was empty: its tests, a folder called pages, its planted faults, its open issues on the page, and the merge."""
+    shared = home / "core-shipped"
+    script = runner(shared)
+    folder = script.main(["open", "first", "The first", str(repo)]) or home / "empty-2"
+    report = next((folder / "runs").glob("*first.md"))
+    write(folder / "pages" / "home.txt", "hello\n")
+    write(folder / "check.py", "import sys\nsys.exit('hello' not in open('pages/home.txt').read())\n")
+    with (folder / "CLAUDE.md").open("a", encoding="utf-8", newline="\n") as out:
+        out.write("\n<!-- gstack:verify: python check.py -->\n")
+    raw = [{"number": 7, "title": "No end", "user": {"login": "owner"}, "labels": [{"name": "fault"}, {"name": "planned"}], "body": "**A fault.**\n\nThe page has no end.\n\n**The promise it belongs to** (The page, 1)"}]
+    breaker, asked = load(shared / "breaks.py"), []
+    findings = lambda *_words: setattr(script, "HOME", None) or script
+    script.gh, script.repo = lambda path, *_more: asked.append(path) or raw, lambda: "owner/empty" if script.HOME == repo else "owner/core"
+    breaker.load = findings
+    if "faults.json" not in refused(breaker.main, str(folder)):
+        return "a repo without a list of faults gets no plain word"
+    write(folder / "tests" / "faults.json", json.dumps([{"what": "no greeting", "where": "The page, 1", "file": "pages/home.txt", "old": "hello", "new": "bye"}]))
+    reason = refused(breaker.main, str(folder))
+    if reason:
+        return f"a repo with a folder called pages cannot plant its faults: {reason[:100]}"
+    table = (folder / "TESTED.md").read_text(encoding="utf-8") if (folder / "TESTED.md").exists() else ""
+    if "1 of 1" not in table or "no greeting" not in table or "The page has no end" not in table or "repos/owner/core" in str(asked):
+        return "the planted faults and the open issues of another repo are not written in that repo"
+    raw[0]["body"] = raw[0]["body"].replace("has no end", "has no start")  # what is open now, not what was open then
+    page, real = load(shared / "page.py"), load(shared / "page.py").script
+    page.script = lambda name: breaker if name == "breaks" else real(name)
+    told = told_by(page.main, [str(report)])
+    html = (home / "core" / "pages" / "live.html").read_text(encoding="utf-8")
+    if "The page has no start" not in html or "1 planned" not in html or "no greeting" not in html:
+        return "the page does not show the tests and the open faults of another repo"
+    write(report, done_report("# Run report: Findings become runs", "# Run report: The first"))
+    if "merged" not in merge(shared, folder) or git(folder, "rev-parse", "origin/main^{tree}") != git(folder, "rev-parse", "HEAD^{tree}"):
+        return "the first run of a repo that was empty is not merged"
+    if git(repo, "rev-parse", "HEAD") != git(repo, "rev-parse", "origin/main") or not (repo / "check.py").exists():
+        return "after a merge the first folder of the repo is not at the new main"
+    write(repo / "check.py", "somebody's work\n")
+    write(folder / "more.txt", "more\n")
+    if "behind" not in merge(shared, folder) or (repo / "check.py").read_text(encoding="utf-8") != "somebody's work\n":
+        return "a first folder that somebody works in is changed by a merge, or nobody is told that it is behind"
+    return None
+
+
 @apart
 def a_drive(_text):
     """Test cases 1 and 2: the same refusals in every repo, and one limit over all of them. Then the parts of the loop that work on the repo of a run."""
@@ -282,32 +383,68 @@ def working(home, script, report, folder):
     faults = [{"what": "no greeting", "file": "letter.txt", "old": "hello", "new": "bye"}, {"what": "a longer greeting", "file": "letter.txt", "old": "hello", "new": "hello all"}]
     write(folder / "tests" / "faults.json", json.dumps(faults[:1]))
     breaker = load(shared / "breaks.py")
+    breaker.load, script.gh, script.repo = lambda _name: script, lambda *_words: [], lambda: "owner/newsletter"
     if refused(breaker.main, str(folder)):
         return "a planted fault that the tests of another repo catch is not counted as caught"
     write(folder / "tests" / "faults.json", json.dumps(faults))
     if "a longer greeting" not in refused(breaker.main, str(folder)) or "bye" in (folder / "letter.txt").read_text(encoding="utf-8"):
         return "a planted fault that the tests of another repo miss is not named, or it stays in the repo"
-    def merge(wanted):
-        commit(folder)
-        git(folder, "merge", "-q", "origin/main")
-        git(folder, "push", "-q", "origin", "HEAD")
-        merger = load(shared / "test.py")
-        merger.ROOT = folder
-        told = refused(merger.merge)
-        return (wanted in told if wanted else not told) and (git(folder, "rev-parse", "origin/main^{tree}") == git(folder, "rev-parse", "HEAD^{tree}")) != bool(wanted)
+    def merges(wanted):
+        told = merge(shared, folder)
+        return (f"refused: {wanted}" in told if wanted else "refused" not in told) and (git(folder, "rev-parse", "origin/main^{tree}") == git(folder, "rev-parse", "HEAD^{tree}")) != bool(wanted)
+    verdict = re.search(r"(?ms)^## Step 7\..*?(?=^## )", done_report("## Step 7.", "## Step 7.")).group(0)
+    template = report.read_text(encoding="utf-8")
+    for text in (template, done_report("Step 9. Clean-up", "Step 5. Build"), done_report("Step 9. Clean-up", "Step 9. Clean-up, aborted"), done_report(verdict, verdict.replace('"', "'")),
+                 done_report("- **Files and lines:** ", "- **Files and lines:** <each file with its line count> ")):
+        write(report, text)
+        if not merges("the run is not finished"):
+            return "a run in another repo is merged before its report is filled in, with Charlie's verdict in it"
+    write(report, done_report("# Run report: Findings become runs", "# Run report: The letter"))
     write(folder / "letter.txt", "bye\n")
-    if not merge("fails"):
+    if not merges("the test command fails"):
         return "a run in another repo is merged although the tests of that repo fail"
     write(folder / "letter.txt", "hello again\n")
-    if not merge("") or git(folder, "tag"):
+    if not merges("") or git(folder, "tag"):
         return "a run in another repo whose tests pass is not merged, or gets a version of core"
-    write(folder / "key.txt", "ghp" + "_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8\n")
-    if not merge("a key"):
+    write(folder / "key.txt", f"ghp_{FAKE}\n")
+    if not merges("something like a key"):
         return "a run in another repo is merged with a key in it"
-    write(folder / "new.txt", "ghp" + "_b1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8\n")
+    write(folder / "new.txt", f"ghp_{FAKE}2\n")
     head = git(folder, "rev-parse", "HEAD")
     if "not saved" not in refused(script.main, ["ask", "Which one?", str(report)]) or git(folder, "rev-parse", "HEAD") != head:
         return "an abort commits a key"
+    return None
+
+
+def a_safe(_text):
+    """More of test cases 1 and 2: a private finding never goes to core, and one damaged folder stops nothing else. Its result counts for a_drive."""
+    with world() as home:
+        core, repo, shared = home / "core", home / "newsletter", home / "core-shipped"
+        for name in ("newsletter", "trading"):
+            adoption(core).main(["repo", str(home / name)])
+            git(home / name, "push", "-q", "origin", "adopt-core:main")
+        report = at_step(repo, "2026-12-26-letter", "5")
+        write(home / "words.md", "The letter has no end.\n")
+        find = lambda core, finder, *more, text="No end": refused(core.main, ["find", "fault", "All", finder, text, str(home / "words.md"), *more])
+        here, there, sent = runner(core), runner(shared), []
+        for one in (here, there):
+            one.gh, one.repo = lambda path, *_more: sent.append(path) or {"number": 7}, lambda: "owner/x"
+        if "core-shipped" not in find(there, "Claude in a chat") or "core-shipped" not in refused(there.main, ["close", "7", "solved"]):
+            return "a finding from core-shipped without the path of a repo goes to core's public issues"
+        for finder, text in (("Checker in 2026-12-26-letter", "x"), ("Claude in the run 2026-12-26-Letter", "x"), ("Claude in letter", "x"), ("Claude in a chat", "seen in 2026-12-26-letter")):
+            if "newsletter" not in find(here, finder, text=text) or "newsletter" not in find(there, finder, str(home / "trading"), text=text) or sent:
+                return "a finding that names a run of one repo goes to another repo"
+        if find(there, "Checker in 2026-12-26-letter", str(repo)) or find(here, "Claude in a chat") or len(sent) != 2:
+            return "a finding is refused although it goes to the repo of its run"
+        (home / "trading" / ".git" / "HEAD").rename(home / "trading" / ".git" / "HEAD-lost")
+        for core_or_shared, words in ((shared, ["part", "1", "2", "a part", str(report)]), (core, ["open", "more", "More"])):
+            one = runner(core_or_shared)
+            told = told_by(lambda: (one.adoption().settle(), one.main(words)))
+            if "refused" in told:
+                return f"one damaged folder stops the work on every other repo: {told[:150]}"
+        told = told_by(load(shared / "page.py").main, [str(report)])
+        if "trading" not in told or "trading" not in (core / "pages" / "live.html").read_text(encoding="utf-8").split('class="versions"', 1)[-1][:900]:
+            return "a damaged repo is not named on the page and in the message"
     return None
 
 
@@ -329,6 +466,10 @@ def a_page(_text):
                 if not button or its not in button.group(1) or not re.search(rf'<(?:main|template)[^>]*data-run="[^"]*{name}"', html):
                     return f"the page does not show the run of {its} with the name of its repo"
             told = re.search(rf'<(?:main|template)[^>]*data-run="[^"]*red"[^>]*>(.*?)</(?:main|template)>', html, re.S).group(1)
+            line = f"Run: {'Red in newsletter' if report == other else 'Blue'}. Now at step {3 if report == other else 5} of 10"
+            said = told_by(page.main, [str(report)])
+            if line not in said or line not in re.sub(r"<[^>]+>", "", html) or ("Red in newsletter" not in said and "red in newsletter" not in said):
+                return "the lines for the chat do not name the repo of a run that is not core's"
             if "Run in newsletter" not in told or "red" not in re.search(r"<main[^>]*data-run=[^>]*>", html).group(0):
                 return "the view of a run does not name its repo, or the page does not open on the run that waits, in whichever repo"
         if "claude.ai/" in git(repo, "show", "adopt-core:CLAUDE.md"):
@@ -341,8 +482,11 @@ def a_own(_text):
     """Test case 14: a key, the owner's own e-mail address and a copy of the loop are refused."""
     if missing(SCRIPT, "x"):
         return "nothing refuses a key, an e-mail address or a copy of the loop in a commit"
-    key, long = "ghp" + "_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8", "a1b2c3d4e5f6g7h8"
-    bad = {"a key": {"a.txt": f"use {key} here\n", "b.pem": "-----BEGIN RSA " + "PRIVATE KEY-----\n", "c.py": f'api_key = "{long}"\n', ".env": f"MAIL_TOKEN={long}\n"},
+    key, long = f"ghp_{FAKE}", FAKE[:18]
+    bad = {"a key": {"a.txt": f"use {key} here\n", "b.pem": "-----BEGIN RSA " + "PRIVATE KEY-----\n", "c.py": f'api_key = "{long}"\n', ".env": f"MAIL_TOKEN={'FAKE' * 5}\n",
+                     "sendgrid.txt": f"SG.{FAKE[:22]}.{FAKE}\n", "mailchimp.txt": "fa4e" * 8 + "-us21\n", "resend.txt": f"re_{FAKE[:8]}_{FAKE[:24]}\n", "stripe.txt": f"use sk_live_{FAKE[:24]}\n",
+                     "slack.txt": f"https://hooks.slack.com/services/T{FAKE[:8]}/B{FAKE[:8]}/{FAKE[:24]}\n", "smtp.txt": f"smtp://owner:{long}@mail.example.com:587\n",
+                     "set.sh": f"export X_API_KEY={long}\n", "indented.txt": f"    MAIL_TOKEN={long}\n", "settings.py": f'SECRET_KEY = "{long}"\n', "lower.ini": f"mail_password={long}\n", "app.yaml": f"mail:\n  api_token: {long}\n"},
            "e-mail address": {"d.txt": f"write to {OWNER.upper()}\n"},
            "copy of the loop": {"tools/start.py": (ROOT / "run.py").read_text(encoding="utf-8").replace("Charlie", "The owner"), "rules.md": (ROOT / "PRINCIPLES.md").read_text(encoding="utf-8")}}
     with world() as home:
@@ -357,6 +501,10 @@ def a_own(_text):
         git(repo, "switch", "-q", "-c", "run/x", "adopt-core")
         write(repo / "runs" / "2026-12-26-x.md", (ROOT / "runs" / "TEMPLATE.md").read_text(encoding="utf-8").replace("<name of the run>", "X"))
         write(repo / "fine.py", 'token = get_token("v2_of_the_name_of_it")\nlock = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"\nmail = "somebody@example.com"\n')
+        write(repo / "reads.py", 'import os\nAPI_KEY=os.environ["X_API_KEY"]\ntoken = os.environ["X_API_KEY"]\nsend(\n    token=token_from_file_v2,\n    API_KEY=os.environ["X_API_KEY"])\nurl = f"smtp://{user}:{password}@mail"\n')
+        write(repo / ".env.example", "X_API_KEY=\nMAIL_TOKEN=\nmail_password=\nSMTP_URL=\n")
+        write(repo / "send.sh", 'export X_API_KEY="${X_API_KEY}"\nexport MAIL_TOKEN=$OTHER_MAIL_TOKEN\nAPI_KEY=os.environ["X_API_KEY"] python send.py\n')
+        write(repo / "work.yml", "with:\n  api_token: ${{ secrets.X_API_KEY }}\n  key: linux-pip-3-12-cache\n  max_tokens: 100000000000\n")
         git(repo, "add", "-A")
         told = refused(script.main, ["check", str(repo)])
         if told:
@@ -380,7 +528,7 @@ def a_own(_text):
         for what, name in [(what, name) for what, files in bad.items() for name in files]:
             if not [line for line in told if what in line and f"in {name}," in line]:
                 return f"{what} in {name} is not refused before the commit"
-        if len(told) != 7 or key in str(told) or OWNER in str(told).lower():
+        if len(told) != sum(map(len, bad.values())) or key in str(told) or OWNER in str(told).lower():
             return "a file with nothing private in it is refused, or the private words are printed"
     return None
 
@@ -438,16 +586,26 @@ def a_version(_text):
             return "a file of another repo changes with a new version"
         known = script.folders(repo)
         script.adopted, script.folders = lambda: [repo], lambda _repo: known
-        for step, held in (("4", True), ("10", True), ("finished", False), ("stopped", False), ("aborted", False), ("2", False)):
-            at_step(repo, "red", step)
+        for step, held in (("4", True), ("10", True), ("finished", False), ("stopped", False), ("2", False), ("3 aborted", False), ("5 aborted", True)):
+            at_step(repo, "red", step.split()[0], "Claude", *([{"step": "aborted", "turn": "Charlie"}] if " " in step else []))
             if bool(script.building()) != held:
                 return f"a run at step {step} {'does not hold' if held else 'holds'} a new version back"
+        if "red in newsletter, which was aborted" not in " ".join(script.building()):
+            return "nobody is told that the run a new version waits for was aborted"
         write(shared / "PRINCIPLES.md", "changed by hand\n")
         if refused(script.settle) or "by hand" not in " ".join(script.notes()):
             return "a shipped version that was changed by hand stops the loop, or nobody is told"
         runner(core).main(["step", "2", str(own)])
         if "**Made with:** core 1.1.0, gstack 9999.0" not in own.read_text(encoding="utf-8"):
             return "a run report does not name the version of core and of gstack"
+        def made(step, version):
+            runner(core, gstack=version).main(["step", step, str(own)])
+            return re.findall(r"(?m)^- \*\*Made with:\*\* (.*)$", own.read_text(encoding="utf-8"))
+        own = at_step(core, "green", "3", "Charlie")
+        write(own, own.read_text(encoding="utf-8").replace('with his words in quotes: "..."', "").replace("## Step 3. Yes\n", '## Step 3. Yes\n\nCharlie: "yes"\n'))
+        made("3", "1.0")
+        if made("4", "2.0") != ["core 1.1.0, gstack 2.0"] or made("5", "2.0") != ["core 1.1.0, gstack 2.0"] or made("6", "3.0") != ["core 1.1.0, gstack 2.0; from step 6: core 1.1.0, gstack 3.0"] or len(made("7", "3.0")[0].split(";")) != 2:
+            return "the version a run was built with is written over by a later one"
     return None
 
 
@@ -494,7 +652,7 @@ if __name__ == "__main__":
             asked = {name: start(name, ROOT, made) for name in CHECKS}
             told = {name: one.communicate() for name, one in asked.items()}
         told = {name: json.loads(out) if out else "the check crashed: " + (fault.strip().splitlines() or ["no word"])[-1] for name, (out, fault) in told.items()}
-        print(json.dumps({**told, "a_drive": told["a_drive"] or told["a_work"]}))
+        print(json.dumps({**told, "a_adopt": told["a_adopt"] or told["a_first"], "a_drive": told["a_drive"] or told["a_work"] or told["a_safe"]}))
     else:
         name, MADE, sys.argv = sys.argv[1], sys.argv[3], ["test.py", str(ROOT)]
         named_report = load(Path(__file__).resolve().parents[1] / "test.py").named_report

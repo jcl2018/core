@@ -1,6 +1,7 @@
 """Let other repos on this computer use the loop, and keep all of them on the last shipped version of core.
 
     python loop/scripts/adopt.py repo PATH      the repo adopts core: a few lines in its CLAUDE.md, on the branch adopt-core
+    python loop/scripts/adopt.py merge PATH "his words"   after Charlie's yes: bring those lines to main of the repo
     python loop/scripts/adopt.py check PATH     refuse a key, the owner's own e-mail address or a copy of the loop in a commit
     python loop/scripts/adopt.py tools          compare the tools on this computer with loop/tools.md
     python loop/scripts/adopt.py settle         move all repos to the newest shipped version, unless something is being built in one
@@ -9,6 +10,7 @@ Other repos never use the folder core is built in. They use a folder of its own 
 the last version that has a tag on main. The list of repos that adopted core is in git's own settings of core on this
 computer (loop.repo), so it is in no commit.
 """
+import contextlib
 import functools
 import json
 import re
@@ -21,9 +23,15 @@ CORE = Path(__file__).resolve().parents[2]
 LOOP = ["PRINCIPLES.md", "TESTS.md", "GUARDRAILS.md", "CLAUDE.md", "run.py", "page.py", "test.py", "breaks.py", "runs/TEMPLATE.md", "loop"]
 VERSION = r"\d+\.\d+\.\d+(?:\.\d+)?"
 MARK, BRANCH = "<!-- core: the loop of this repo -->", "adopt-core"
-KEYS = [r"\b(?:sk-[\w-]{20,}|gh[a-z]_\w{30,}|github_pat_\w{20,}|xox[a-z]-[\w-]{10,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,})", r"-----BEGIN [A-Z ]*PRIVATE KEY",
-        r"(?i)(?:password|token|secret|api[_-]?key)[\"']?\s*[:=]\s*[\"'](?=[^\"'\s]*\d)(?=[^\"'\s]*[a-z])[^\"'\s]{12,}[\"']",
-        r"^[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)[A-Z0-9_]*=(?![$<{])\S{12,}"]
+CODE = r"(?![\"']?[$<{]|(?:process\.env|import\.meta|os\.environ|env|config|settings|secrets)\.|[A-Za-z_][\w.]*[(\[])"  # a value that is only read by its name
+KEYS = [r"\b(?:sk-[\w-]{20,}|(?:sk|rk)_(?:live|test)_\w{10,}|whsec_\w{16,}|re_\w{8,}_\w{16,}|SG\.[\w-]{16,}\.[\w-]{16,}|[0-9a-f]{32}-us\d{1,2}\b|eyJ[\w-]{10,}\.eyJ[\w-]{10,}|gh[a-z]_\w{30,}|github_pat_\w{20,}|xox[a-z]-[\w-]{10,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,})", r"-----BEGIN [A-Z ]*PRIVATE KEY",
+        r"hooks\.slack\.com/\w+/\w+/\w+", r"://[^\s/:@\"'`]*:(?![$<{*%]|pass(?:word)?@)[^\s/@\"'`]{3,}@",
+        r"(?i)(?:password|token|secret|(?:api|access|private|secret|auth)[_-]?key)[\"']?\s*[:=]\s*[\"'](?=[^\"'\s]*\d)(?=[^\"'\s]*[a-z])[^\"'\s]{12,}[\"']",
+        rf"^[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)[A-Z0-9_]*={CODE}\S{{12,}}"]
+# without quotes a value is a name in a file of code, so these hold for every other file
+PLAIN = [rf"^[ \t]*(?:-[ \t]+)?(?:export[ \t]+)?[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)[A-Z0-9_]*={CODE}\S{{12,}}",
+         rf"(?i)^[ \t]*(?:-[ \t]+)?(?:export[ \t]+)?[\"']?[\w.-]*(?:(?:api|access|private|secret|auth)[_-]?key|token|secret|password|passwd)[\"']?[ \t]*[:=][ \t]*{CODE}(?=\S*\d)(?=\S*[a-z])[\w+/=~!@#%^&*-]{{12,}}[\"']?,?[ \t]*(?:#.*)?$"]
+SOURCE = (".py", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".svelte", ".go", ".rs", ".rb", ".php", ".java", ".kt", ".swift", ".cs", ".c", ".h", ".cpp")
 
 
 def git(where, *words, check=True, raw=False, **more):
@@ -124,24 +132,41 @@ def made_with():
     return f"core {top_of(changelog.read_text(encoding='utf-8'))[0] if changelog.exists() else 'without a version'}, gstack {version_of(gstack) or 'missing'}"
 
 
+def listed(core=CORE):
+    """Every repo that adopted core, also one that is damaged or gone."""
+    return [Path(line) for line in git(core, "config", "--get-all", "loop.repo", check=False).splitlines()]
+
+
+def sound(repo):
+    return repo.is_dir() and git(repo, "worktree", "list", "--porcelain", check=False).startswith(f"worktree {repo.as_posix()}\n")
+
+
 def adopted(core=CORE):
-    """The repos on this computer that adopted core."""
-    return [Path(line) for line in git(core, "config", "--get-all", "loop.repo", check=False).splitlines() if Path(line).exists()]
+    """The repos on this computer that adopted core and can be read."""
+    return [repo for repo in listed(core) if sound(repo)]
+
+
+def damaged():
+    """A line for each repo that adopted core and cannot be read. Its runs count nowhere, and every other repo goes on."""
+    return [f"The repo {repo.name} cannot be read by git. Its runs are not shown and not counted until its folder is whole again." for repo in listed() if not sound(repo)]
 
 
 def building():
-    """The runs of other repos in which something is being built: from step 4 on, until they are over. A log that cannot be read counts too."""
+    """The runs of other repos in which something is being built: from step 4 on, until they are over, also while they are aborted. A log that cannot be read counts too."""
     held = []
     for repo in adopted():
         for folder, name in folders(repo).items():
             log = folder / "runs" / f"{name}.times.jsonl"
             if log.exists():
+                note = ""
                 try:
-                    step = json.loads(log.read_text(encoding="utf-8").strip().splitlines()[-1])["step"]
+                    steps = [json.loads(line)["step"] for line in log.read_text(encoding="utf-8").strip().splitlines()]
+                    note = ", which was aborted" if steps[-1] == "aborted" else ""
+                    step = [step for step in steps if step != "aborted"][-1]
                 except (ValueError, LookupError, TypeError):
                     step = "10"
                 if step in ("4", "5", "6", "7", "8", "9", "10"):
-                    held.append(f"the run {name} in {repo.name}")
+                    held.append(f"the run {name} in {repo.name}{note}")
     return held
 
 
@@ -160,7 +185,7 @@ def settle():
 
 def notes():
     """What the page says of the versions: the one all repos use, the one that waits, and the tools that are newer than the tested ones."""
-    lines, now, repos = [], in_use(), adopted()
+    lines, now, repos = damaged(), in_use(), adopted()
     if now and repos:
         lines.append(f"Every other repo works with core {now[1:]}: {', '.join(repo.name for repo in repos)}.")
         if (new := newest()) != now:
@@ -195,14 +220,14 @@ def loop_files():
     return {path.relative_to(CORE).as_posix(): {line.strip() for line in path.read_text(encoding="utf-8", errors="replace").splitlines() if len(line.strip()) > 20} for path in paths}
 
 
-def problems(repo):
-    """What may not go into a commit: in what is staged, and in the commits of the branch that main does not have. It names the place and never the words."""
+def problems(repo, branch="HEAD"):
+    """What may not go into a commit: in what is staged, and in the commits of the branch that main does not have; for another branch only its commits. It names the place and never the words."""
     known = lambda name: git(repo, "rev-parse", "-q", "--verify", name, check=False)
-    since = ["HEAD", *(["^refs/remotes/origin/main"] if known("refs/remotes/origin/main") else [])] if known("HEAD") else []
+    since = [branch, *(["^refs/remotes/origin/main"] if known("refs/remotes/origin/main") else [])] if known(branch) else []
     how = ["-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"]
     commits = [part.split("\1") for part in git(repo, "log", "-p", *how, "--format=%x00%h%x01%ae %ce%x01%B%x01", *since).split("\0")[1:]] if since else []
     author = " ".join(git(repo, "var", name, check=False) for name in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"))
-    looked = [("what is staged", author, added_lines(git(repo, "diff", "--cached", *how)))]
+    looked = [("what is staged", author, added_lines(git(repo, "diff", "--cached", *how)))] if branch == "HEAD" else []
     looked += [(f"commit {short}", people, {"its message": message.splitlines(), **added_lines("\1".join(patch))}) for short, people, message, *patch in commits]
     mine, loop, is_core, found = own_addresses(repo), loop_files(), first_of(repo) == first_of(CORE), []
     for where, people, files in looked:
@@ -210,7 +235,7 @@ def problems(repo):
             found.append(f"the owner's own e-mail address as the author of {where}")
         for name, lines in files.items():
             text = "\n".join(lines)
-            if any(re.search(key, text, re.M) for key in KEYS):
+            if any(re.search(key, text, re.M) for key in KEYS + ([] if name.endswith(SOURCE) else PLAIN)):
                 found.append(f"something like a key in {name}, {where}")
             if any(address in text.lower() for address in mine):
                 found.append(f"the owner's own e-mail address in {name}, {where}")
@@ -308,14 +333,56 @@ def adopt(path):
         head = f"commit refs/heads/{BRANCH}\nauthor {author}\ncommitter {committer}\ndata {len(said)}\n".encode() + said + (f"from {base}\n".encode() if base else b"")
         # git takes this as one whole: the files somebody works on and what they have staged stay as they are
         git(repo, "fast-import", "--quiet", "--done", input=head + f"M {row[0][:6] if row else '100644'} inline {row[1] if row else 'CLAUDE.md'}\ndata {len(new)}\n".encode() + new + b"\ndone\n")
-    if repo not in adopted():
+    if repo not in listed():
         git(CORE, "config", "--add", "loop.repo", repo.as_posix())
-    print(f"{repo.name}: " + ("it has adopted core already, and nothing in it changed" if done else f"the lines are on the branch {BRANCH}. Main gets them after Charlie's yes."))
+    print(f"{repo.name}: " + ("it has adopted core already, and nothing in it changed" if done else f"the lines are on the branch {BRANCH}. Main gets them after Charlie's yes: python loop/scripts/adopt.py merge PATH \"his words\""))
+
+
+def merge(path, words):
+    """After Charlie's yes: bring the lines to main of the repo, also when it has no main yet."""
+    repo = first_of(Path(path).resolve())
+    if repo not in listed():
+        sys.exit(f"refused: {path} has not adopted core")
+    if not re.match(r"\W*(yes|right)\b", words, re.I):
+        sys.exit("refused: the lines get to main only after Charlie's yes. Give his words, which begin with yes or right.")
+    if "origin" not in git(repo, "remote").split():
+        sys.exit(f"refused: {repo.name} has no remote called origin. Make an empty repo for it on GitHub, and connect it: git remote add origin ADDRESS")
+    git(repo, "fetch", "-q", "origin")
+    base, branch = (git(repo, "rev-parse", "-q", "--verify", name, check=False) for name in ("refs/remotes/origin/main", f"refs/heads/{BRANCH}"))
+    if base and MARK.encode() in claude_md(repo, base)[1]:
+        print(f"{repo.name}: main has the lines already")
+    elif not branch:
+        sys.exit(f"refused: {repo.name} has no branch {BRANCH}. This makes it: python loop/scripts/adopt.py repo PATH")
+    elif base and git(repo, "merge-base", base, branch, check=False) != base:
+        sys.exit(f"refused: main of {repo.name} has moved on. Merge it into {BRANCH} first.")
+    else:
+        found = problems(repo, BRANCH)
+        if found:
+            sys.exit("refused: " + "\n".join(found))
+        new = git(repo, "commit-tree", f"{branch}^{{tree}}", "-p", base, "-p", branch, "-m", f"Merge {BRANCH} into main") if base else branch
+        git(repo, "push", "-q", "origin", f"{new}:refs/heads/main")
+        print(f"{repo.name}: the lines are on main, and its first run can open")
+    bring(functools.partial(git, repo))
+
+
+def bring(at):
+    """Bring the first folder of a repo to the new main when that loses nothing, and say so when it stays behind. Git is asked through `at`."""
+    first = re.match(r"worktree (.*)", at("worktree", "list", "--porcelain"))
+    if not first:
+        return
+    with contextlib.suppress(SystemExit):  # git refuses to write over a file it does not know
+        if at("-C", first[1], "symbolic-ref", "-q", "--short", "HEAD") == "main" and not at("-C", first[1], "status", "--porcelain", "--untracked-files=no"):
+            at("-C", first[1], "merge", "-q", "--ff-only", "origin/main")
+        if at("-C", first[1], "rev-parse", "-q", "--verify", "HEAD") == at("rev-parse", "origin/main"):
+            return
+    print(f"The folder {first[1]} is behind main, because it is not on main or holds work of its own. It was left as it is.")
 
 
 def main(words):
     if len(words) == 2 and words[0] == "repo":
         adopt(words[1])
+    elif len(words) == 3 and words[0] == "merge":
+        merge(words[1], words[2])
     elif len(words) == 2 and words[0] == "check":
         found = problems(Path(words[1]))
         sys.exit("refused: " + "\n".join(found)) if found else print("nothing private and no copy of the loop")

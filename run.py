@@ -187,8 +187,11 @@ def move(report, step, done=None, of=None, what=None, **more):
             sys.exit(f"refused: the limits of GUARDRAILS.md cannot be read: {fault}")
     with path.open("a", encoding="utf-8", newline="\n") as out:
         out.write(json.dumps(row, ensure_ascii=False) + "\n")
+    made, made_now = re.search(r"(?m)^- \*\*Made with:\*\* (.*)\n", text), adoption().made_with()
+    if made and any(old["step"] in STEPS and int(old["step"]) >= 4 for old in log):  # the version a run was built with stays, and a later one is added
+        made_now = made[1] if re.sub(r"^from step \d+: ", "", made[1].split("; ")[-1]) == made_now else f"{made[1]}; from step {last_step(log + [row])}: {made_now}"
     text = re.sub(r"(?m)^- \*\*Made with:\*\* .*\n", "", text)
-    report.write_text(re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** {place(log + [row])}\n- **Made with:** {adoption().made_with()}", text, count=1), encoding="utf-8", newline="\n")
+    report.write_text(re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** {place(log + [row])}\n- **Made with:** {made_now}", text, count=1), encoding="utf-8", newline="\n")
     if reached:
         abort(report, *reached)
     return row
@@ -288,7 +291,9 @@ def folders(repo=None):
 
 def free(folder):
     """A folder is free when everything in it is merged: no file differs from the commit, and main holds the commit."""
-    return not git(folder, "status", "--porcelain") and git(folder, "merge-base", "--is-ancestor", "HEAD", "origin/main", check=False) == 0
+    with contextlib.suppress(SystemExit):  # a folder that git cannot read is not free, and it stops no other run
+        return not git(folder, "status", "--porcelain") and git(folder, "merge-base", "--is-ancestor", "HEAD", "origin/main", check=False) == 0
+    return False
 
 
 def halted(folder, branch):
@@ -318,9 +323,9 @@ def open_run(short, name):
         sys.exit(f"refused: the name {name!r} cannot be used. Take a line of words without | < > and @@.")
     adoption().need_tools()
     here = HOME or ROOT
-    git(here, "fetch", "-q", "origin", "main")
-    if HOME and adoption().MARK.encode() not in adoption().claude_md(HOME, "origin/main")[1]:
-        sys.exit(f"refused: the lines of core are not on main of {HOME.name} yet. They get there after his yes.")
+    fetched = git(here, "fetch", "-q", "origin", "main", check=not HOME)
+    if HOME and (fetched or adoption().MARK.encode() not in adoption().claude_md(HOME, "origin/main")[1]):
+        sys.exit(f"refused: {'main of ' + HOME.name + ' cannot be read on GitHub' if fetched else 'the lines of core are not on main of ' + HOME.name + ' yet'}. They get there after his yes: python loop/scripts/adopt.py merge PATH \"his words\"")
     known = folders()
     first = next(iter(known))
     # only the folders of runs, and the first folder of core while it is on main; any other folder is somebody else's work
@@ -348,7 +353,7 @@ def open_run(short, name):
     text = re.sub(r"(?s)<!--.*?-->\n\n?", "", text, count=1).replace("<name of the run>", name)
     report.write_text(text, encoding="utf-8", newline="\n")
     move(report, "1")
-    print(f"{name}: branch run/{title}, folder {folder}")
+    print("\n".join([f"{name}: branch run/{title}, folder {folder}", *(adoption().damaged() if (ROOT / ".git").exists() else [])]))
     return folder
 
 
@@ -412,6 +417,25 @@ def public(*texts):
             sys.exit(f"refused: the issue is public and the text holds {what}")
 
 
+def names_of(repo):
+    """What a finding can call the runs of a repo: the name of the report, and in small letters its short name and its title."""
+    reports = {path for folder in folders(repo) if folder.exists() for path in (folder / "runs").glob("2*.md")}
+    return {path.stem for path in reports}, {name.lower() for path in reports for name in (path.stem[11:], path.read_text(encoding="utf-8", errors="replace").split("\n")[0].partition(": ")[2])}
+
+
+def at_home(finder, *texts):
+    """Refuse a finding that names a run of another repo than the one it goes to: that repo may be private."""
+    if not (ROOT / ".git").exists():
+        return
+    said, run = " ".join([finder, *texts]).lower(), re.sub(r"^the run ", "", finder.partition(" in ")[2].strip().lower())
+    target = adoption().first_of(HOME or ROOT)
+    mine = names_of(target)
+    for repo in [adoption().first_of(ROOT), *adoption().adopted(ROOT)]:
+        stems, others = names_of(repo) if repo != target else (set(), set())
+        if [stem for stem in stems - mine[0] if stem.lower() in said] or run in others - mine[1]:
+            sys.exit(f"refused: this names a run of {repo.name}, so it goes to the issues of {repo.name} and nowhere else")
+
+
 def find(kind, where, finder, title, words):
     """Open an issue for a finding, written so that somebody who does not know the run can follow it."""
     spec = importlib.util.spec_from_file_location("checks", Path(__file__).with_name("test.py"))
@@ -423,6 +447,7 @@ def find(kind, where, finder, title, words):
     if kind not in KINDS or where not in known or not re.match(r"(Claude|Checker|Charlie|Break script) in \S", finder) or not title.strip() or not words.strip():
         sys.exit(f"refused: a finding has one of the kinds {', '.join(KINDS)}, a promise as the test command prints it, such as \"Shipping, 3\", or All, a finder such as \"Checker in RUN\", a title and a text")
     public(finder, title, words)
+    at_home(finder, title, words)
     head, close_when = KINDS[kind]
     body = (f"**{head}**\n\n{words.strip()}\n\n**The promise it belongs to** ({where})\n\n> {known[where]}\n\n**When this can be closed**\n\n{close_when} Close it with one line on what solved it.\n\n---\n\n"
             f"- Found by: {finder}\n- Charlie: was not asked{'; it is planned for another run' if kind == 'fault' else ''}\n- Before you work on it, read `PRINCIPLES.md` and `TESTS.md`. A promise changes only with Charlie's yes.\n")
@@ -469,6 +494,8 @@ def main(words):
     HOME = adoption().repo_for_run(place) if place and (more or (place / ".git").exists()) and adoption().first_of(place) != adoption().first_of(ROOT) else None
     if more == len(words):
         words = words[:-1] if HOME else sys.exit(f"refused: {place} is no other repo")
+    elif words and words[0] in ("find", "close") and (ROOT / ".git").exists() and ROOT.resolve() == adoption().shared():
+        sys.exit("refused: core-shipped works for other repos, and the issues of core are public. Give the path of the repo as the last word, or use the scripts of core for a finding about core.")
     if len(words) == 3 and words[0] == "open":
         open_run(words[1], words[2])
     elif len(words) == 3 and words[0] == "step":

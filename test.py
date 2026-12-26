@@ -2430,9 +2430,30 @@ def other_repo(root):
     return rules().repo_for_run(root) if (Path(root) / ".git").exists() and Path(root).resolve() != Path(__file__).resolve().parent else None
 
 
+def unfinished(root):
+    """Why the run of another repo is not finished: its report has to hold what every saved report of core holds, and Charlie's verdict."""
+    name = git("branch", "--show-current").removeprefix("run/")
+    path = Path(root) / "runs" / f"{name}.md"
+    if not path.exists():
+        return f"there is no report runs/{name}.md"
+    report = path.read_text(encoding="utf-8")
+    left = re.search(r"<[^<>\n]+>", report)
+    if left:
+        return f"its report still holds a placeholder: {left.group(0)[:40]}"
+    checks = (summary_reason, steps_reason, fields_reason, promises_reason, quotes_reason, pictures_reason, drawings_reason, delivered_reason, asked_reason, gate_reason, link_reason)
+    reason = next((reason for check in checks if (reason := check(report))), None)
+    if reason:
+        return reason
+    if at_step(report) < 9 or field(parts(report)[0][1], "Now at").endswith(("aborted", "stopped")):
+        return "its report does not stand at step 9 or later"
+    return None if said_right(step_bodies(report)[0][7]) else "step 7 of its report does not quote Charlie's verdict as right"
+
+
 def blocked(root):
     """Why the commit in a folder may not be merged, or None when the test command passes on it."""
     other = other_repo(root)
+    if other and (reason := unfinished(root)):
+        return f"the run is not finished: {reason}"
     done = subprocess.run(rules().test_command(root) if other else [sys.executable, str(Path(root) / "test.py")], shell=bool(other), cwd=root, capture_output=True, text=True,
                           encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     if done.returncode == 0:
@@ -2476,6 +2497,7 @@ def merge():
     if git("merge-base", "--is-ancestor", "main", merged, check=False) == 0:  # the local main holds nothing that the merge lacks
         git("branch", "-f", "main", merged, check=False)  # git refuses this when another folder has main open; that folder then stays as it is
     print(f"merged {head[:7]} into main as {merged[:7]}; every check passed on it")
+    rules().bring(git)
     return 0
 
 

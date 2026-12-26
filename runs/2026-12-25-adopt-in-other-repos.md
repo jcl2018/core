@@ -6,7 +6,7 @@
 - **Result:** Charlie approved the six promises, one session first with a package later, and one limit of open runs for all repos. The build runs next to the run "Findings become runs"; what both changed is put together before this run ships.
 - **Files and lines:** Counted at step 7.
 - **Needs Charlie:** Nothing until step 7. Unchecked: whether Claude follows the rules in another repo as well as here will rest on Claude.
-- **Now at:** Step 5. Build
+- **Now at:** Step 6. Evidence
 - **Aborted before:** 3 hours of work. Why: about 110 minutes in which nobody worked were counted as work, while this run waited for the run "Findings become runs" (issue #116). Solution: go on; the build is finished and waits for its full run of planted faults. Charlie: "Like this building run limit, building time limit, idle hour. Should be a warning."
 - **Made with:** core without a version number (this run brings the first one), gstack 1.114.1.0
 - **Ways back taken:** no: back to 2 (2 times)
@@ -99,12 +99,12 @@
 ## Step 6. Evidence
 
 - **Who:** Claude, with a checker that has a clean context
-- **In short:** -
-- **What happened:** Not started.
-- **Evidence:** None yet.
-- **What changed:** Nothing.
-- **Problems and fixes:** None.
-- **Still open:** Nothing.
+- **In short:** a checker walked an empty made-up repo from adopting to its merge; promises 1, 3 and 6 were met, 2, 4 and 5 partly; its ten findings are fixed
+- **What happened:** A checker with a clean context walked an empty made-up repo from adopting core to the merge of its first run. The normal path worked. It found ten faults in what this run promises, and all ten are fixed. Each fix has a check that failed first and at least one planted fault. The checker has not read the fixes yet.
+- **Evidence:** Before the fixes the new checks failed, among them: "a run in another repo is merged before its report is filled in, with Charlie's verdict in it", "a finding from core-shipped without the path of a repo goes to core's public issues" and "a run at step 5 aborted does not hold a new version back". After them `python test.py` says "55 of 56 promises pass"; the one that fails is the table in `TESTED.md`, which only the full run of planted faults writes. The 21 new planted faults are caught; one was missed at first, because it was planted in the wrong place. Five older ones no longer fitted the changed code and one had become too weak; all six were aimed again and are caught.
+- **What changed:** `loop/scripts/adopt.py`, `run.py`, `page.py`, `test.py`, `breaks.py`, `tests/adopt.py` and `CLAUDE.md`.
+- **Problems and fixes:** (1) An unfinished run of another repo was merged: now its report has to pass core's checks on a report, stand at the clean-up or later, and quote Charlie's verdict. (2) Keys of common services, a password in the address of a mail server, and keys that are indented, exported or in small letters passed: they are refused now, and code that only reads a key by its name is not. (3) One damaged repo stopped every other one: it is named on the page and in the message, and the others go on. (4) After an abort the rules could change in the middle of a build: an aborted build holds a new version back, and the version a run was built with stays in its report. (5) A folder called `pages` was left out when faults were planted, and a missing list of faults gave a traceback: both are solved. (6) The page showed no test results and no open faults of another repo: `breaks.py PATH` writes them in that repo, and the page shows them as they are now. (7) The first merge into an empty repo had no command: `adopt.py merge PATH "his words"` does it, only after his yes. (8) The lines for the chat name the repo. (9) After a merge the first folder of the repo is brought to the new main when nothing is lost; otherwise one line says that it is behind. (10) A finding from `core-shipped` without the path of a repo is refused, and one that names a run goes only to the repo of that run.
+- **Still open:** The second look of the checker, `/review`, the full run of planted faults, and the scripts that stay at the top of core, which is a question for Charlie at step 7.
 
 ## Step 7. Real run
 
