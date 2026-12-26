@@ -1,0 +1,239 @@
+# Run report: Two kinds of guardrails
+
+## Summary
+
+- **Goal:** "I want to add a guardrail so that regarding the number of test cases and testing time, because you want to do a tracking, right? [...] Second thing is I want to put the guardrail like 2 levels. One is like cannot do, like it will fail. [...] but other things should be like a warning."
+- **Result:** Charlie approved the six promises, with 30 minutes for standing still. The build has started.
+- **Files and lines:** Counted at step 7.
+- **Needs Charlie:** Nothing until step 7.
+- **Now at:** Step 4. Tests fail first
+- **Ways back taken:** None
+- **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
+- **Checker:** Not read yet
+- **Skill questions:** None
+
+## The promises of this run
+
+| # | When | What must happen | What must never happen | Mark | Old wording |
+| --- | --- | --- | --- | --- | --- |
+| 1 | The list of guardrails is read | It has two kinds. A hard limit stops or refuses: 3 tries on one failing check, 4 open runs, 4 decisions at a stop. A warning only warns: work time, standing still, number of promises, number of planted faults, and the time of both | A number or a kind that changes without Charlie's words, or a run that is stopped with its work not saved and nobody told | Changed | The guardrails are one list in the repo that Charlie keeps, and every line is a number that a script counts. Claude changes a line only on his words, and the page shows how close the run is to each limit. A run that reaches a limit on its time or its tries is aborted: its work is saved on its branch, main stays as it is, and every other run goes on. The page and the message then say what happened and why, and give one solution that Claude recommends. The run goes on when Charlie answers. |
+| 2 | A run passes a warning | It goes on. The page and the message at step 7 say which number was passed and by how much | A run that is aborted because of its time, or a warning that nobody sees | Changed | A run goes on by itself. It stops for Charlie only at steps 3 and 7. A guardrail that is reached aborts it. A question that only Charlie can answer is asked at his next turn, and the run does the rest until then; when nothing can go on without the answer, the run is aborted in the same way, with one solution. |
+| 3 | The checks or the planted faults have run | Their number and their time are kept for each run, and the page shows how they grew from run to run | A time that was taken while the computer was full, or a number that Claude types | New | - |
+| 4 | A warning about the tests is passed | At step 7 Claude names a few promises to merge, to drop, or to fix because they are no longer valid, each with the reason | A promise or a check that goes without Charlie's yes | Changed | At step 7 Claude proposes checks to cut or merge: a check that proves no promise, catches no break, or catches only what another check catches. At step 9 it makes the approved cuts and shows that as many breaks are caught as before. |
+| 5 | A run waits, or shows no sign of work for the minutes in the list | The page says what it waits for and since when. That time is not work time, and it goes on as soon as the code it needs is settled | A run that stands still while the page says it is being built, or one that waits for a merge or a verdict it does not need | New | - |
+| 6 | Claude stops at step 7 | The message in the chat has one line for each kind of open issue, with the count and a link: faults, weak checks, and what rests on Claude | A stop where Charlie has to ask for them, or a count that is not the one on the page | Changed | At step 7 a fault that is not fixed is shown in full. The weak checks are one count, and what no script can see is one standing line, "Rests on Claude", with its count. Neither of the two is listed row by row for Charlie. |
+
+## The pictures of this run
+
+### Stop, or only warn
+
+Promises: 1, 2
+
+| Place | Icon | Name | Note | Look |
+| --- | --- | --- | --- | --- |
+| a1 | list | Your list | two kinds | you |
+| a2 | gate | Hard limit | tries, runs, asks | claude |
+| a3 | stop | It stops | work is saved | bad |
+| b2 | bulb | Warning | time, tests | claude |
+| b3 | play | It goes on | never aborted | claude |
+| c3 | page | The page | what was passed | claude |
+
+| From | To | Word | Look |
+| --- | --- | --- | --- |
+| a1 | a2 | - | good |
+| a1 | b2 | - | good |
+| a2 | a3 | - | bad |
+| b2 | b3 | - | good |
+| b3 | c3 | - | good |
+
+| Mark | Where | What it says | Result |
+| --- | --- | --- | --- |
+| 1 | a1 | A number or a kind that changes without your words fails. | planned |
+| 2 | a2>a3 | A third failed fix of one check still aborts the run. | planned |
+| 3 | b2>b3 | A run that has worked for 4 hours goes on. | planned |
+| 4 | b3>c3 | The page and the message at step 7 name the warning: 4 of 3 hours. | planned |
+| 5 | a3 | An abort in the middle of a merge, or by hand, never says "saved" when it is not. | planned |
+| #117 | a3 | An abort during a merge saves the clash as solved. | fault |
+| #118 | b3 | A run that you let go on can be aborted again at once. | fault |
+| #123 | a2 | A run can be marked as aborted without its work being saved. | fault |
+
+### The tests in numbers
+
+Promises: 3, 4
+
+| Place | Icon | Name | Note | Look |
+| --- | --- | --- | --- | --- |
+| a1 | flask | Checks run | in every run | claude |
+| a2 | count | Four numbers | count and time | claude |
+| a3 | page | The page | from run to run | claude |
+| b2 | bulb | Short list | merge, drop, fix | claude |
+| b3 | person | Your yes | or it stays | you |
+
+| From | To | Word | Look |
+| --- | --- | --- | --- |
+| a1 | a2 | - | good |
+| a2 | a3 | - | good |
+| a2 | b2 | passed | good |
+| b2 | b3 | - | good |
+
+| Mark | Where | What it says | Result |
+| --- | --- | --- | --- |
+| 6 | a1>a2 | Each run keeps its own numbers, and none is typed by hand. | planned |
+| 7 | a2 | A time taken on a full computer does not count. | planned |
+| 8 | a2>a3 | The page shows the numbers of this run next to those of the runs before. | planned |
+| 9 | a2>b2 | With 61 promises, step 7 without a short list fails. | planned |
+| 10 | b2>b3 | A promise that is gone without your words fails. | planned |
+
+### A run that waits
+
+Promises: 5
+
+| Place | Icon | Name | Note | Look |
+| --- | --- | --- | --- | --- |
+| a1 | blocks | A run | needs other code | claude |
+| a2 | stop | It waits | why, since when | bad |
+| a3 | play | It goes on | code is settled | claude |
+| b1 | eye | No sign | for 30 minutes | bad |
+| b2 | page | The page | warns you | claude |
+
+| From | To | Word | Look |
+| --- | --- | --- | --- |
+| a1 | a2 | - | good |
+| a2 | a3 | - | good |
+| a1 | b1 | - | bad |
+| b1 | b2 | - | good |
+| a2 | b2 | - | good |
+
+| Mark | Where | What it says | Result |
+| --- | --- | --- | --- |
+| 11 | a2 | An hour of waiting adds nothing to the work time. | planned |
+| 12 | b1>b2 | 31 minutes without a sign of work: the page says so. | planned |
+| 13 | a2>a3 | When the other run's code is settled, the page says that this run can go on. | planned |
+| #116 | b1 | A run can stand still without anybody noticing. | fault |
+
+Not drawn: 6, because it is a message in the chat. Its test case: 14, a report at step 7 without the three lines, or with a count that is not the page's, fails.
+
+## What was delivered
+
+| Promise | New test case | It would catch | Result |
+| --- | --- | --- | --- |
+
+| # | Promise | What was built | Not covered |
+| --- | --- | --- | --- |
+
+- **Totals:** Not yet
+- **For accepting:** Not yet
+- **Against accepting:** Not yet
+
+## Step 1. Goal
+
+- **Who:** Charlie
+- **In short:** two kinds of guardrails: some stop a run, some only warn; numbers for the tests; a run that stands still
+- **What happened:** Charlie asked for a guardrail on the number of test cases and their time, "because you want to do a tracking", and for two levels: "One is like cannot do, like it will fail. [...] but other things should be like a warning." He added: "It can be like a number of all the promises as well. For example, we should consider merging some of the promises, or even drop it, or fix it if it's no longer valid." To the kinds and the numbers that Claude proposed he said: "Yes, let's do that." When three runs had stood still for almost two hours, he put that here too: "add it to the 2 guardrails [...] Like this building run limit, building time limit, idle hour. Should be a warning."
+- **Evidence:** Charlie's messages in the chat of 2026-12-25.
+- **What changed:** Nothing.
+- **Problems and fixes:** None.
+- **Still open:** Nothing.
+
+## Step 2. Promises
+
+- **Who:** Claude
+- **In short:** six promises, four of them change one that exists; 14 test cases; four faults that this run would fix
+- **What happened:** Claude drafted six promises. The kinds and the numbers were agreed before: hard limits for 3 tries, 4 open runs and 4 decisions; warnings for 3 hours of work, 60 promises, 400 planted faults, 30 seconds for all checks and 30 minutes for all planted faults. New is the number for standing still. Claude proposes to fix here the four planned faults about limits and aborts: #116, #117, #118 and #123.
+- **Evidence:** Promises over the last six runs: 28, 36, 39, 41, 45, 50. Planted faults: 68, 100, 139, 171, 233, 311. With the three runs that are being built there will be about 66 promises and more than 500 planted faults, so both warnings are passed from the start.
+- **What changed:** Nothing.
+- **Problems and fixes:** None.
+- **Still open:** Whether a quiet run is really standing still: a script sees only that its folder and its log do not change.
+
+| # | Promise | Script | Checker |
+| --- | --- | --- | --- |
+| 1 | The guardrails are one list in the repo that Charlie keeps, and every line is a number that a script counts and one of two kinds. A hard limit stops the run or refuses the next one; a warning only warns. Claude changes a number or a kind only on his words. A run that reaches a hard limit is aborted: its work is saved on its branch, or the page says that it is not saved and why, main stays as it is, and every other run goes on. The page and the message then say what happened and why, and give one solution that Claude recommends. The run goes on when Charlie answers. | not built yet | not read yet |
+| 2 | A run goes on by itself. It stops for Charlie only at steps 3 and 7. A hard limit that is reached aborts it. A warning that is passed does not: the run goes on, and the page and the message at step 7 say which number was passed and by how much. A question that only Charlie can answer is asked at his next turn, and the run does the rest until then; when nothing can go on without the answer, the run is aborted in the same way, with one solution. | not built yet | not read yet |
+| 3 | The number of promises, the number of planted faults and the time that each takes to run are kept for every run by a script, and the page shows how they grew. A time that was taken while the computer was at its limit does not count. | not built yet | not read yet |
+| 4 | At step 7 Claude proposes checks to cut or merge: a check that proves no promise, catches no break, or catches only what another check catches. When a warning about the tests is passed, Claude also names a few promises to merge, to drop, or to fix because they are no longer valid, each with the reason. Nothing changes without Charlie's yes. At step 9 it makes the approved cuts and shows that as many breaks are caught as before. | not built yet | not read yet |
+| 5 | A run that waits says so in its log and on the page: for what and since when. A run at Claude's turn that shows no sign of work for the minutes in the list counts as standing still, and the page warns. Neither time counts as work. A run waits only for code that is not settled, never for the merge or the verdict of another run, and goes on as soon as it can. | not built yet | not read yet |
+| 6 | At step 7 the message in the chat and the page show the open issues by kind, with the same counts and links. A fault that is not fixed is shown in full. The weak checks are one count, and what no script can see is one standing line, "Rests on Claude", with its count. Neither of the two is listed row by row for Charlie. | not built yet | not read yet |
+
+## Step 3. Yes
+
+- **Who:** Charlie
+- **In short:** "yes" to the six promises; a run stands still after 30 minutes without a sign of work
+- **What happened:** Claude showed the six promises with three pictures and 14 test cases and asked two things: approve them, and after how many quiet minutes a run counts as standing still (30 recommended). Charlie answered: "yes, approve the six promises and 30 minutes".
+- **Evidence:** Charlie's message in the chat of 2026-12-25.
+- **What changed:** Nothing.
+- **Problems and fixes:** None.
+- **Still open:** Nothing.
+
+## Step 4. Tests fail first
+
+- **Who:** Claude
+- **In short:** -
+- **What happened:** Waiting for Charlie's yes at step 3.
+- **Evidence:** None yet.
+- **What changed:** Nothing.
+- **Problems and fixes:** None.
+- **Still open:** Nothing.
+
+## Step 5. Build
+
+- **Who:** Claude
+- **In short:** -
+- **What happened:** Waiting for step 4.
+- **Evidence:** None yet.
+- **Gate:** Not asked yet
+- **What changed:** Nothing.
+- **Problems and fixes:** None.
+- **Still open:** Nothing.
+
+## Step 6. Evidence
+
+- **Who:** Claude, with a checker that has a clean context
+- **In short:** -
+- **What happened:** Waiting for step 5.
+- **Evidence:** None yet.
+- **What changed:** Nothing.
+- **Problems and fixes:** None.
+- **Still open:** Nothing.
+
+## Step 7. Real run
+
+- **Who:** Charlie reads the status printout and the real output, and gives the verdict
+- **In short:** -
+- **What happened:** Waiting for step 6.
+- **Evidence:** None yet.
+- **What changed:** Nothing.
+- **Problems and fixes:** None.
+- **Still open:** Nothing.
+
+## Step 8. Correction
+
+- **Who:** Charlie says what is wrong; Claude goes back to step 4 or step 2
+- **In short:** -
+- **What happened:** Waiting for step 7.
+- **Evidence:** None yet.
+- **What changed:** Nothing.
+- **Problems and fixes:** None.
+- **Still open:** Nothing.
+
+## Step 9. Clean-up
+
+- **Who:** Charlie approves the cuts at step 7; Claude deletes what he approved, brings this report up to date and commits the run on its branch
+- **In short:** -
+- **What happened:** Waiting for step 7.
+- **Evidence:** None yet.
+- **What changed:** Nothing.
+- **Problems and fixes:** None.
+- **Still open:** Nothing.
+- **Proposed deletions:** None yet.
+- **Breaks caught:** None yet.
+
+## Step 10. Ship
+
+- **Who:** Claude, after Charlie's "right" at step 7
+- **In short:** -
+- **What happened:** Waiting for step 9.
+- **Evidence:** None yet.
+- **What changed:** Nothing.
+- **Problems and fixes:** None.
+- **Still open:** Nothing.
+- **Pull request:** None yet.
