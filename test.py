@@ -1800,7 +1800,7 @@ def made_up_repo(home, script):
     """A repo with small limits and the template, in which the script works; GitHub is a stand-in whose main is one commit ahead."""
     home = home / "home"
     (home / "runs").mkdir(parents=True)
-    limits = {"Work time in one run": 3, "Tries on one failing check": 3, "Runs open at once": 2, "Decisions at one stop": 4, "Private things going to GitHub": 0}
+    limits = {"Work time in one run": 3, "Tries on one failing check": 3, "Runs open at once": 2, "Decisions at one stop": 4, "Private things going to GitHub": 0, "Processor in use": 80, "Memory in use": 70}
     (home / "GUARDRAILS.md").write_text("| Line | Number |\n| --- | --- |\n" + "".join(f"| {line} | {number} x |\n" for line, number in limits.items()), encoding="utf-8")
     (home / "runs" / "TEMPLATE.md").write_text(read("runs/TEMPLATE.md"), encoding="utf-8")
     (home / ".gitignore").write_text("pages/\n", encoding="utf-8")
@@ -2125,7 +2125,7 @@ def n_log(text):
             rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
             if [row["at"] for row in rows] != [row["at"] for row in sorted(rows, key=lambda row: datetime.fromisoformat(row["at"]))]:
                 return f"{log.name}: the times do not follow each other"
-            if any(row["step"] in script.STEPS and row.get("turn") not in ("Charlie", "Claude") for row in rows):
+            if any(row["step"] in script.STEPS and row.get("turn") not in ("Charlie", "Claude", script.COMPUTER) for row in rows):
                 return f"{log.name}: a line does not say whose turn it was"
             now = field(parts(path.read_text(encoding="utf-8"))[0][1], "Now at")
             if script.place(rows) != now:
@@ -2264,8 +2264,8 @@ def limits_hold(home, script):
     red, calm = view(html, mine.stem), view(html, other.stem)
     if 'class="gbox stop"' not in red or [words for words in ("reason-one", "answer-one", "leave it", "3 more hours", "Aborted at step 5 of 10") if words not in red] or 'class="gbox stop"' in calm or not page.waits(mine.read_text(encoding="utf-8")):
         return "the page does not show an aborted run with the reason, the solution and the replies, or shows it for another run"
-    if [int(share) for share in re.findall(r'data-share="(\d+)"', calm)][1:3] != [0, 100] or calm.count("data-share") != 4:
-        return "the page does not show how close a run is to each of the four limits"
+    if [int(share) for share in re.findall(r'data-share="(\d+)"', calm)][1:3] != [0, 100] or calm.count("data-share") != 5:
+        return "the page does not show how close a run is to each of the five limits"
     if "limit" not in refused(script.main, ["go", "go on", str(mine)]):
         return "an aborted run goes on while as many runs are open as the limit allows"
     script.main(["stop", str(next(path for path in home.parent.glob("*/runs/*three.md")))])
@@ -2313,6 +2313,28 @@ def other_repos():
 
 
 begin_others, a_adopt, a_drive, a_page, a_own, a_version, a_private = other_repos()
+
+
+# ---- This computer ---------------------------------------------------------
+
+def this_computer():
+    """The checks on the limits for this computer, from tests/machine.py next to this file."""
+    spec = importlib.util.spec_from_file_location("machine_checks", Path(__file__).with_name("tests") / "machine.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    vars(module).update({name: globals()[name] for name in ("ROOT", "load_script", "read", "side", "in_made_up_repo", "named_report", "rails_reason", "refused", "said", "view")})
+    return module.m_limits, module.m_waits, module.m_told, module.m_side
+
+
+m_limits, m_waits, m_told, m_side = this_computer()
+
+
+def ask_for_room(*words):
+    """Running all checks is heavy work, so it waits while the computer is at a limit."""
+    try:
+        load_script("run.py").room(*words)
+    except (Exception, SystemExit) as fault:  # the checks still run, and say what is broken
+        print(f"{words[0]}: start without a look at the computer: {type(fault).__name__}: {fault}")
 
 
 GROUPS = [
@@ -2390,12 +2412,18 @@ GROUPS = [
         ("A repo that adopted core holds only what is its own: a few lines in `CLAUDE.md`, its promises and tests, its run reports and the product. The rules, the scripts, the report form and the guardrails live in core and are never copied. The page is built and not committed, and findings are issues on the GitHub page of the repo they are about.", a_own),
         ("Every other repo works with the last shipped version of core, never with one that is being built. All of them move to a new version together, as soon as nothing is being built in another repo, and nothing in those repos has to be changed for it. A run that only waits for Charlie's yes does not hold a new version back. The page shows the version that all repos use, and a newer one that waits with the run it waits for. Each shipped change to the loop gets a version number, a tag and a short note, and each run report names the version of core and of gstack it was done with.", a_version),
     ]),
+    ("This computer", [
+        ("The guardrails hold two lines for this computer: the processor in use and the memory in use, each with a number that Charlie gave. A script measures both from the computer itself, over all programs and not only Claude's.", m_limits),
+        ("Heavy work starts only while both are under their limits. Heavy work is a run of all checks, the planted faults, a browser or a new builder. At a limit it waits, and it starts by itself when both have been under for ten seconds.", m_waits),
+        ("Waiting for the computer is logged and does not count as work time. The page shows how much of each is in use, what waits and since when.", m_told),
+        ("The planted faults are tried side by side, as many at once as the limits allow, and they give way to Charlie's own programs. The result is the same as one after the other.", m_side),
+    ]),
 ]
 
 
 def main():
-    begin_others()
     text = read("PRINCIPLES.md")
+    begin_others() if text else None
     total = failed = 0
     for title, checks in GROUPS:
         print(f"\n{title}")
@@ -2456,7 +2484,7 @@ def blocked(root):
     other = other_repo(root)
     if other and (reason := unfinished(root)):
         return f"the run is not finished: {reason}"
-    done = subprocess.run(rules().test_command(root) if other else [sys.executable, str(Path(root) / "test.py")], shell=bool(other), cwd=root, capture_output=True, text=True,
+    done = subprocess.run(rules().test_command(root) if other else [sys.executable, str(Path(root) / "test.py"), str(root)], shell=bool(other), cwd=root, capture_output=True, text=True,
                           encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     if done.returncode == 0:
         found = rules().problems(root) if (Path(root) / ".git").exists() else []  # nothing private, and no copy of the loop
@@ -2518,4 +2546,8 @@ def after_merge():
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(errors="replace")  # a sign the computer cannot print stops nothing
+    if len(sys.argv) == 1:  # not for a copy, as breaks.py gives it
+        ask_for_room("all checks")
+    elif sys.argv[1:2] == ["merge"]:  # it waits itself, where it can be seen and ended, and writes nothing in a log: a changed file stops a merge
+        ask_for_room("the checks of the merge", "")
     sys.exit(merge() or after_merge() if sys.argv[1:2] == ["merge"] else main())

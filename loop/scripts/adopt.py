@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 CORE = Path(__file__).resolve().parents[2]
-LOOP = ["PRINCIPLES.md", "TESTS.md", "GUARDRAILS.md", "CLAUDE.md", "run.py", "page.py", "test.py", "breaks.py", "runs/TEMPLATE.md", "loop"]
+LOOP = ["PRINCIPLES.md", "TESTS.md", "GUARDRAILS.md", "CLAUDE.md", "run.py", "page.py", "machine.py", "test.py", "breaks.py", "runs/TEMPLATE.md", "loop"]
 VERSION = r"\d+\.\d+\.\d+(?:\.\d+)?"
 MARK, BRANCH = "<!-- core: the loop of this repo -->", "adopt-core"
 CODE = r"(?![\"']?[$<{]|(?:process\.env|import\.meta|os\.environ|env|config|settings|secrets)\.|[A-Za-z_][\w.]*[(\[])"  # a value that is only read by its name

@@ -49,6 +49,8 @@ def first_world(home):
     write(home / "core" / "CHANGELOG.md", "# Changelog\n\n## 1.0.0\n\nThe first version.\n")
     rails = (home / "core" / "GUARDRAILS.md").read_text(encoding="utf-8")
     write(home / "core" / "GUARDRAILS.md", re.sub(r"(?m)^(\| Runs open at once \| )\d+", r"\g<1>2", rails))  # a small limit keeps the check short
+    machine = (home / "core" / "machine.py").read_text(encoding="utf-8")
+    write(home / "core" / "machine.py", machine + "\n\ndef measure(_sleep=None):\n    return 50, 50\n")  # there is always room, and no look at this computer
     write(home / "newsletter" / "check.py", "import sys\nsys.exit('hello' not in open('letter.txt').read())\n")
     write(home / "newsletter" / "CLAUDE.md", "# Newsletter\n\n<!-- gstack:verify: python check.py -->\nNo line at the end of this file: keep it so.\r\nmine")
     write(home / "newsletter" / "letter.txt", "hello\n")
@@ -396,9 +398,12 @@ def working(home, script, report, folder):
     faults = [{"what": "no greeting", "file": "letter.txt", "old": "hello", "new": "bye"}, {"what": "a longer greeting", "file": "letter.txt", "old": "hello", "new": "hello all"}]
     write(folder / "tests" / "faults.json", json.dumps(faults[:1]))
     breaker = load(shared / "breaks.py")
+    waited, script.room = [], lambda *words: waited.append(words)
     breaker.load, script.gh, script.repo = lambda _name: script, lambda *_words: [], lambda: "owner/newsletter"
     if refused(breaker.main, str(folder)):
         return "a planted fault that the tests of another repo catch is not counted as caught"
+    if waited != [("the planted faults", report)]:
+        return "the planted faults of another repo do not wait for room on this computer"
     write(folder / "tests" / "faults.json", json.dumps(faults))
     if "a longer greeting" not in refused(breaker.main, str(folder)) or "bye" in (folder / "letter.txt").read_text(encoding="utf-8"):
         return "a planted fault that the tests of another repo miss is not named, or it stays in the repo"
@@ -496,7 +501,8 @@ def a_page(_text):
 @apart
 def a_own(_text):
     """Test case 12: a copy of the loop in another repo is refused."""
-    copies = {"tools/start.py": (ROOT / "run.py").read_text(encoding="utf-8").replace("Charlie", "The owner"), "rules.md": (ROOT / "PRINCIPLES.md").read_text(encoding="utf-8")}
+    copies = {"tools/start.py": (ROOT / "run.py").read_text(encoding="utf-8").replace("Charlie", "The owner"), "rules.md": (ROOT / "PRINCIPLES.md").read_text(encoding="utf-8"),
+              "tools/room.py": (ROOT / "machine.py").read_text(encoding="utf-8").replace("Charlie", "The owner")}
     with world() as home:
         script, repo = adoption(home / "core"), home / "newsletter"
         script.main(["repo", str(repo)])
@@ -716,7 +722,7 @@ def ways_out(home, key):
     commit(core)
     told = refused(script.main, ["step", "10", str(report)])
     shown = lambda: (told_by(page.main, [str(report)]), (core / "pages" / "live.html").read_text(encoding="utf-8"))
-    if told or 'data-private="0"' not in shown()[1]:
+    if told or 'data-share="0"><b>Private things' not in shown()[1]:
         return f"a run with nothing private in it does not go to step 10, or the page does not show the count: {told[:100]}"
     script.main(["step", "9", str(report)])
     commit(core)
@@ -728,7 +734,7 @@ def ways_out(home, key):
         told = refused(script.main, ["step", step, str(report)])
         if "something like a key in both.txt" not in told or key in told or report.read_text(encoding="utf-8") != before:
             return f"a run with a key in it goes to step {step}, or the message does not name the place"
-    if [text for text in shown() if "something like a key in both.txt" not in text or key in text] or 'data-private="1"' not in shown()[1]:
+    if [text for text in shown() if "something like a key in both.txt" not in text or key in text] or 'data-share="100"><b>Private things' not in shown()[1]:
         return "the page or the lines for the chat do not name the place of a key, or they show the key"
     script.main(["part", "1", "2", "the rest", str(report)])
     commit(core)
