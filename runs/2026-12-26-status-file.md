@@ -3,7 +3,7 @@
 ## Summary
 
 - **Goal:** "i want to mainly relly on the duet and the artifact [...] duet should give me all the progress update when needed" [...] "then, this core build run status can be a 15min task in that schedular"
-- **Result:** Started again from scratch with a new design. Core gets one small script that answers in a fixed form, and the core scheduler brings that to you. Nothing of the new design is built.
+- **Result:** The run "Core scheduler" takes over the whole job in a repo of its own, so nothing is left to build in core. The promises below are from the design before that.
 - **Files and lines:** None yet. The build of the first design stays on this branch until the new one is approved.
 - **Needs Charlie:** The decision below.
 - **Now at:** Step 3. Yes
@@ -14,7 +14,7 @@
 
 | # | Decision | Claude recommends | Why | Reply |
 | --- | --- | --- | --- | --- |
-| 1 | The new design: four promises for core, and the scheduler, the records, the emails and the channel in core-scheduler | Approve | Core gets smaller and does one thing. Everything you see comes from one place and in one form | "yes", or what to change |
+| 1 | End this run without a merge? The new repo core-scheduler takes over the whole job, and it has two more questions on the page | Yes | You made it smaller: one repo, one task, and Claude Duet reads the email. So nothing is left to build in core. The work stays saved on its branch | "yes", or "keep it" |
 
 ## The promises of this run
 
