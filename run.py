@@ -3,7 +3,6 @@
     python run.py open short-name "Name of the run"      a new run on its own branch, in its own folder
     python run.py step 4 runs/REPORT.md                  the run is at step 4 now (or: finished)
     python run.py part 2 5 "the page" runs/REPORT.md     part 2 of 5 of the current step is finished
-    python run.py wait runs/REPORT.md                    the run waits for Charlie in a step of Claude's
     python run.py stop runs/REPORT.md                    Charlie stopped the run before its end
     python run.py try "Shipping, 3" runs/REPORT.md       a fix is made: does the check of that promise pass now?
     python run.py ask "the question" runs/REPORT.md      nothing can go on without Charlie's answer: abort the run
@@ -36,7 +35,7 @@ STEPS = {"1": "Goal", "2": "Promises", "3": "Yes", "4": "Tests fail first", "5":
 CHARLIES = ("3", "7")  # the steps at which a run waits for his answer
 STRAIGHT = [step for step in STEPS if step != "8"]  # the way of a run that he calls right the first time
 OVER = ("finished", "stopped")
-COUNTED = TIME, TRIES, LINES, OPEN, ASKED = ("Work time in one run", "Tries on one failing check", "Lines added in one run", "Runs open at once", "Decisions at one stop")
+COUNTED = TIME, TRIES, OPEN, ASKED = ("Work time in one run", "Tries on one failing check", "Runs open at once", "Decisions at one stop")
 KINDS = {"fault": ("What goes wrong", "A check in `test.py` fails on it first, and the fix then makes that check pass."),
          "weak check": ("What nobody would notice", "`breaks.py` plants a fault of this kind and `python test.py` catches it."),
          "rests on Claude": ("What no script can see", "A script can see it after all, or it can no longer happen.")}
@@ -49,13 +48,20 @@ def log_of(report):
 
 
 def read_log(path):
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()] if path.exists() else []
+    """The rows of a log. It refuses a log with a row that nothing can be read from."""
+    try:
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()] if path.exists() else []
+        if all(row["step"] in (*STEPS, *OVER, "aborted") and when(row).tzinfo and ("turn" in row or row["step"] in OVER) and (not row.get("done") or row["of"] and row["what"]) for row in rows):
+            return rows
+    except (LookupError, TypeError, ValueError, OSError):
+        pass
+    sys.exit(f"refused: the log of its times cannot be read: {path.name}")
 
 
 def finished_logs(folder):
     logs = []
     for path in sorted(Path(folder).glob("*.times.jsonl")):
-        with contextlib.suppress(ValueError):  # the broken log of another run is left out
+        with contextlib.suppress(SystemExit):  # the broken log of another run is left out
             logs.append(read_log(path))
     return [log for log in logs if log and log[-1]["step"] == "finished"]
 
@@ -117,15 +123,15 @@ def left(log, history, now):
 # ---- moving a run ------------------------------------------------------------
 
 def place(log):
-    """The words of the report's summary for where a run is: its step, and whether it waits for Charlie inside it, was stopped or was aborted."""
+    """The words of the report's summary for where a run is: its step, and whether it was stopped or aborted there."""
     if log[-1]["step"] == "finished":
         return "Finished"
     last = [row for row in log if row["step"] in STEPS][-1]
-    note = f", {log[-1]['step']}" if log[-1]["step"] in ("stopped", "aborted") else ", waits for Charlie" if last["turn"] == "Charlie" and last["step"] not in CHARLIES else ""
+    note = f", {log[-1]['step']}" if log[-1]["step"] in ("stopped", "aborted") else ""
     return f"Step {last['step']}. {STEPS[last['step']]}{note}"
 
 
-def move(report, step, done=None, of=None, what=None, wait=False, **more):
+def move(report, step, done=None, of=None, what=None, **more):
     """Write one line in the log of a run, with the time from the clock, and bring the report to the same step."""
     report, now = Path(report), datetime.now().astimezone()
     if step not in (*OVER, "aborted") and step not in STEPS:
@@ -138,7 +144,7 @@ def move(report, step, done=None, of=None, what=None, wait=False, **more):
     log = read_log(path)
     if not log and step != "1":
         sys.exit("refused: this run has no log, and only step 1 starts one")
-    if log and (log[-1]["step"] == "stopped" or (step in OVER and log[-1]["step"] in OVER)):
+    if log and (log[-1]["step"] == "stopped" or (step in (*OVER, "aborted") and log[-1]["step"] in OVER)):
         sys.exit(f"refused: this run is over: {log[-1]['step']}")
     if log and log[-1]["step"] == "aborted" and step != "stopped" and not more.get("go"):
         sys.exit('refused: this run is aborted. When Charlie answers, it goes on with: python run.py go "his words"')
@@ -147,7 +153,7 @@ def move(report, step, done=None, of=None, what=None, wait=False, **more):
         sys.exit(f"refused: {report.name} has no line '- **Now at:** ...' in its summary, so the report would stay behind")
     row = {"at": now.isoformat(timespec="seconds"), "step": step}
     if step not in OVER:
-        row["turn"] = "Charlie" if wait or step in (*CHARLIES, "aborted") else "Claude"
+        row["turn"] = "Charlie" if step in (*CHARLIES, "aborted") else "Claude"
     row.update(more)
     if of:
         row.update(done=done, of=of, what=what)
@@ -155,8 +161,8 @@ def move(report, step, done=None, of=None, what=None, wait=False, **more):
     estimate = left(log + [row], history, now)
     if estimate is not None and step not in OVER:
         row.update(left=round(estimate), runs=len(history))
-    reached = None  # the limits hold while Claude works, and never while a run waits for Charlie. They are read before the log is written.
-    if row.get("turn") == "Claude":
+    reached = None  # the limits hold for Claude's work, also at the moment it goes to Charlie, and never while a run waits for him. They are read before the log is written.
+    if step in STEPS and "Claude" in (row["turn"], log[-1].get("turn") if log else ""):
         try:
             reached = next(((line, f"{allowed:g} {UNITS[line]}") for line, count, allowed in counts(report, log + [row], now) if count >= allowed), None)
         except (LookupError, OSError) as fault:
@@ -171,7 +177,7 @@ def move(report, step, done=None, of=None, what=None, wait=False, **more):
 
 # ---- the limits ----------------------------------------------------------------
 
-UNITS = {TIME: "hours of work", TRIES: "tries on one failing check", LINES: "added lines"}
+UNITS = {TIME: "hours of work", TRIES: "tries on one failing check"}
 
 
 def limits():
@@ -181,16 +187,6 @@ def limits():
     if None in found.values():
         raise LookupError("GUARDRAILS.md has no number for: " + ", ".join(line for line in found if not found[line]))
     return {line: float(number.group(1)) for line, number in found.items()}
-
-
-def added(home):
-    """The lines a run added since its branch left main, new files included; 0 outside a git folder."""
-    if not (home / ".git").exists():
-        return 0
-    start = git(home, "merge-base", "HEAD", "origin/main")
-    known = sum(int(line.split("\t")[0]) for line in git(home, "diff", "--numstat", start).splitlines() if line[0].isdigit())
-    new = [home / name for name in git(home, "ls-files", "-z", "--others", "--exclude-standard").split("\0") if name]
-    return known + sum(path.read_bytes().count(b"\n") for path in new if path.is_file())
 
 
 def tried(log):
@@ -205,27 +201,28 @@ def tried(log):
 
 
 def counts(report, log, now):
-    """How close a run is to the three limits that abort it: the line, the count, and what it is allowed after every time Charlie let it go on."""
+    """How close a run is to the two limits that abort it: the line, the count, and what it is allowed after every time Charlie let it go on."""
     numbers = limits()
     again = lambda line: 1 + sum(bool(row.get("go")) and before.get("limit") == line for row, before in zip(log[1:], log))
-    return [(TIME, sum(minutes(log, "Claude", now).values()) / 60, numbers[TIME] * again(TIME)), (TRIES, tried(log), numbers[TRIES]),
-            (LINES, added(report.resolve().parent.parent), numbers[LINES] * again(LINES))]
+    return [(TIME, sum(minutes(log, "Claude", now).values()) / 60, numbers[TIME] * again(TIME)), (TRIES, tried(log), numbers[TRIES])]
 
 
 def abort(report, line, count):
     """End the work on one run: log it, ask Claude for the reason and one solution in the report, and save the work on the branch of the run."""
     report = Path(report)
     move(report, "aborted", limit=line, count=count)
-    text = re.sub(r"(?m)^(- \*\*Now at:\*\* .*)$", rf"\1\n- **Why it was aborted:** <why, after {count}, the work is not done>\n- **Solution:** <the one solution that Claude recommends>",
-                  report.read_text(encoding="utf-8"), count=1)
-    report.write_text(text, encoding="utf-8", newline="\n")
+    note = lambda words: report.write_text(re.sub(r"(?m)^- \*\*Now at:\*\* .*$", lambda found: found.group(0) + words, report.read_text(encoding="utf-8"), count=1), encoding="utf-8", newline="\n")
+    note(f"\n- **Why it was aborted:** <why, after {count}, the work is not done>\n- **Solution:** <the one solution that Claude recommends>")
     home = report.resolve().parent.parent
     print(f"aborted: {count}. Write why and one solution in the summary of {report.name}. Every other run goes on.")
     if (home / ".git").exists():
-        if git(home, "branch", "--show-current") != f"run/{report.stem}":
-            sys.exit("the work is not saved: this folder is not on the branch of the run")
-        git(home, "add", "-A")
-        git(home, "commit", "-q", "-m", f"Save the work of an aborted run: {count}")
+        fault = "this folder is not on the branch of the run" if git(home, "branch", "--show-current") != f"run/{report.stem}" else ""
+        if not fault:
+            print("New files that are saved with it:", git(home, "ls-files", "--others", "--exclude-standard").replace("\n", ", ") or "none")
+            fault = "git did not take the commit" if git(home, "add", "-A", check=False) or git(home, "commit", "-q", "-m", f"Save the work of an aborted run: {count}", check=False) else ""
+        if fault:
+            note(f"\n- **Not saved:** {fault}")
+            sys.exit(f"the work is not saved: {fault}")
 
 
 def go(report, words):
@@ -234,12 +231,14 @@ def go(report, words):
     log = read_log(log_of(report))
     if not log or log[-1]["step"] != "aborted" or not words.strip():
         sys.exit("refused: only an aborted run goes on, and only on Charlie's words")
+    told = r"(?m)^(?:- \*\*Not saved:\*\* .*\n)?- \*\*Why it was aborted:\*\* ([^<\n].*)\n- \*\*Solution:\*\* ([^<\n].*)$"
+    if not re.search(told, report.read_text(encoding="utf-8")):
+        sys.exit("refused: the report does not say why the run was aborted, and then one solution")
     if len(taken(folders())) >= limits()[OPEN]:
         sys.exit("refused: as many runs are open as the limit allows")
-    text = report.read_text(encoding="utf-8")
-    told = r"(?m)^- \*\*Why it was aborted:\*\* (.*)\n- \*\*Solution:\*\* (.*)$"
-    report.write_text(re.sub(told, lambda found: f"- **Aborted before:** {log[-1]['count']}. Why: {found.group(1)} Solution: {found.group(2)} Charlie: \"{words}\"", text), encoding="utf-8", newline="\n")
-    return move(report, last_step(log), go=words)
+    row = move(report, last_step(log), go=words)
+    report.write_text(re.sub(told, lambda found: f"- **Aborted before:** {log[-1]['count']}. Why: {found.group(1)} Solution: {found.group(2)} Charlie: \"{words}\"", report.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+    return row
 
 
 def passes(home, where):
@@ -271,9 +270,12 @@ def free(folder):
 
 
 def halted(folder, branch):
-    """True when the run of a folder was stopped: it keeps its folder, because nothing is deleted without Charlie, and takes no place. The same holds for an aborted run."""
-    log = read_log(folder / "runs" / f"{branch.removeprefix('run/')}.times.jsonl")
-    return bool(log) and log[-1]["step"] in ("stopped", "aborted")
+    """True when the run of a folder was stopped: it keeps its folder, because nothing is deleted without Charlie, and takes no place. The same holds for an aborted run, and for a merged one with something left in its folder."""
+    with contextlib.suppress(SystemExit):  # nobody knows where a run with a broken log is, so it keeps its place
+        log = read_log(folder / "runs" / f"{branch.removeprefix('run/')}.times.jsonl")
+        merged = log and log[-1]["step"] == "finished" and git(folder, "merge-base", "--is-ancestor", "HEAD", "origin/main", check=False) == 0
+        return bool(log) and (merged or log[-1]["step"] in ("stopped", "aborted"))
+    return False
 
 
 def taken(known):
@@ -283,8 +285,8 @@ def taken(known):
 
 def open_run(short, name):
     """Start a run from the newest main: a branch and a folder of its own, its report and its log. It refuses before it makes anything."""
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", short):
-        sys.exit(f"refused: the short name {short!r} cannot be used. Take small letters, numbers and hyphens.")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,59}", short):
+        sys.exit(f"refused: the short name {short!r} cannot be used. Take small letters, numbers and hyphens, 60 at most.")
     if not name.strip() or re.search(r"[|<>\r\n]|@@", name):
         sys.exit(f"refused: the name {name!r} cannot be used. Take a line of words without | < > and @@.")
     git(ROOT, "fetch", "-q", "origin", "main")
@@ -294,7 +296,7 @@ def open_run(short, name):
     ours = [folder for folder, branch in known.items() if folder.exists() and (branch.startswith("run/") or (folder == first and branch == "main"))]
     empty = [folder for folder in ours if free(folder)]
     if known[first] == "main" and first in ours and first not in empty:
-        there = ", ".join(line[3:] for line in git(first, "status", "--porcelain").splitlines()) or "a commit that GitHub's main does not have"
+        there = ", ".join(line.split(maxsplit=1)[1] for line in git(first, "status", "--porcelain").splitlines()) or "a commit that GitHub's main does not have"
         sys.exit(f"refused: the main folder {first} holds something that belongs to no run: {there}. Move it to the run it belongs to, and try again.")
     still = taken(known)
     if len(still) >= limits()[OPEN]:
@@ -396,11 +398,12 @@ def find(kind, where, finder, title, words):
 
 def close(number, words):
     """Close the issue of a finding, with a word on what closed it."""
-    if not words.strip() or number not in [str(one["number"]) for one in open_findings()]:
+    raw = gh(f"repos/{repo()}/issues?state=open&per_page=100")
+    if not words.strip() or number not in [str(one["number"]) for one in findings(raw, repo().split("/")[0])]:
         sys.exit(f"refused: #{number} is no open finding, or nothing says what closed it")
     public(words)
-    gh(f"repos/{repo()}/issues/{number}/comments", {"body": f"Closed: {words}"})
-    gh(f"repos/{repo()}/issues/{number}", {"state": "closed", "state_reason": "completed"}, "PATCH")
+    body = next(issue.get("body") or "" for issue in raw if str(issue["number"]) == number)  # one call, so that no issue is closed without a word or gets a word and stays open
+    gh(f"repos/{repo()}/issues/{number}", {"state": "closed", "state_reason": "completed", "body": f"{body}\n\n**Closed:** {words}"}, "PATCH")
     print(f"#{number} is closed: {words}")
 
 
@@ -411,13 +414,13 @@ def next_run():
         return print("no fault is planned")
     known, wanted = folders(), r"run/([\d-]+)-planned-faults(?:-(\d+))?"
     listed = "\n".join(f"  #{one['number']} ({one['where']}): {one['title']}" for one in faults)
-    for folder, branch in known.items():
-        log = read_log(folder / "runs" / f"{branch.removeprefix('run/')}.times.jsonl") if re.fullmatch(wanted, branch) else []
-        if log and log[-1]["step"] not in OVER:
+    logs = {branch: read_log(folder / "runs" / f"{branch.removeprefix('run/')}.times.jsonl") for folder, branch in known.items() if re.fullmatch(wanted, branch)}
+    for branch, log in sorted(logs.items(), key=lambda one: not one[1] or last_step(one[1]) not in ("1", "2", "3")):  # first the one that can still take faults
+        if log and log[-1]["step"] not in OVER and (log[-1]["step"] != "aborted" or int(last_step(log)) <= 3):  # one that was aborted later holds up no other fault
             step = last_step(log)
             told = "each of these joins it, if it is not there yet" if int(step) <= 3 else "its promises are approved, so faults that are not in it wait for the next one"
             return print(f"the run {branch} is open at step {step}: {told}\n{listed}")
-    today = [int(found.group(2) or 1) for branch in known.values() if (found := re.fullmatch(wanted, branch)) and found.group(1) == f"{datetime.now():%Y-%m-%d}"]
+    today = [int(found.group(2) or 1) for branch in git(ROOT, "branch", "--list", "--format=%(refname:short)").splitlines() if (found := re.fullmatch(wanted, branch)) and found.group(1) == f"{datetime.now():%Y-%m-%d}"]
     open_run(f"planned-faults-{max(today) + 1}" if today else "planned-faults", "Planned faults")
     print(f"draft its promises from these issues and stop at step 3\n{listed}")
 
@@ -432,8 +435,6 @@ def main(words):
         print(move(words[2], words[1]))
     elif len(words) == 5 and words[0] == "part":
         print(move(words[4], step_of(words[4]), int(words[1]), int(words[2]), words[3]))
-    elif len(words) == 2 and words[0] == "wait":
-        print(move(words[1], step_of(words[1]), wait=True))
     elif len(words) == 2 and words[0] == "stop":
         print(move(words[1], "stopped"))
     elif len(words) == 3 and words[0] == "try":

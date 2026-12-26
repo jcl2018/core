@@ -11,6 +11,7 @@ decisions that wait for him. A report that cannot be read is named on the page. 
 marks what is new in each run since the page was built last, which it remembers
 in pages/live.json. It also prints the line that opens a message about the run.
 """
+import contextlib
 import functools
 import html
 import importlib.util
@@ -412,9 +413,9 @@ def opening(report):
 
 
 def waits(report):
-    """True when the run waits for Charlie: at step 3 or step 7, aborted or on hold inside another step, or with a decision on the table."""
+    """True when the run waits for Charlie: at step 3 or step 7, aborted at any step, or with a decision on the table."""
     _name, summary, now_text, now, _marks, _steps = run_of(report)
-    return not over(report) and (now in (3, 7) or aborted(report) or now_text.endswith("waits for Charlie") or len(decisions(summary)) > 1)
+    return not over(report) and (now in (3, 7) or aborted(report) or len(decisions(summary)) > 1)
 
 
 def also_waiting(reports, name=None):
@@ -550,6 +551,9 @@ def route(start, end, back):
     return way + f"H{into}V{y2 - 32 * down if down else y2 + 32}", ((out + into) / 2, turn - 5, "middle"), (out, turn)
 
 
+CODES = {"Place": (0, 1, 4), "From": (0, 1, 3), "Mark": (0, 1)}  # the cells that are no words: they go into the page without a sign that could end a tag
+
+
 def pictures_part(report, now, base):
     """The pictures of the run itself, from the tables in its report, each with one line under it for every number in it."""
     esc, shown, part = html.escape, "", section(report, "The pictures of this run")
@@ -559,7 +563,7 @@ def pictures_part(report, now, base):
             if row[0] in rows:
                 kind = row[0]
             elif not any(cell.startswith("<") for cell in row):
-                rows[kind].append(row)
+                rows[kind].append([re.sub(r"[^\w#>-]", "", cell) if n in CODES[kind] else cell for n, cell in enumerate(row)])
         spots, there, drawn = {}, {}, ""
         for start, end, word, look in rows["From"]:
             d, (x, y, anchor), spots[f"{start}>{end}"] = route(start, end, [end, start] in [row[:2] for row in rows["From"][:rows["From"].index([start, end, word, look])]])
@@ -598,7 +602,7 @@ def rails_part(run, counts, open_now, asked):
     for name, count, allowed in counts + [(run.OPEN, open_now, numbers[run.OPEN]), (run.ASKED, asked, numbers[run.ASKED])]:
         share = min(100, int(100 * count / allowed))
         shown = [lasted(60 * number) if name == run.TIME else f"{number:,.0f}" for number in (count, allowed)]
-        kind = "hit" if share == 100 and name in (run.TIME, run.TRIES, run.LINES) else "near" if share >= 80 else "ok"
+        kind = "hit" if share == 100 and name in (run.TIME, run.TRIES) else "near" if share >= 80 else "ok"
         bars += f'<div class="gbar {kind}" data-share="{share}"><b>{name}</b><span>{shown[0]} <i>of {shown[1]}</i></span><div><u style="width:{share}%"></u></div></div>'
     return f'<section>\n  <h2>The guardrails</h2>\n  <div class="gbox">{bars}</div>\n</section>'
 
@@ -607,7 +611,7 @@ def aborted_part(run, summary, last):
     """What Charlie sees first of an aborted run: what was reached, why, one solution and the replies."""
     said = lambda name: html.escape(words) if (words := field(summary, name)) and not words.startswith("<") else "Claude has not written this yet."
     more = f', "{run.limits()[last["limit"]]:g} more {run.UNITS[last["limit"]]}"' if last.get("limit") in run.UNITS else ', the answer'
-    return (f'<section class="gbox stop"><h3>Aborted: {html.escape(str(last.get("count", "")))}</h3><p>Only this run is aborted. Its work is saved on its branch, main is as it was, and every other run goes on.</p>'
+    return (f'<section class="gbox stop"><h3>Aborted: {html.escape(str(last.get("count", "")))}</h3><p>Only this run is aborted. Its work is {"not saved: " + html.escape(field(summary, "Not saved")) if field(summary, "Not saved") else "saved on its branch"}, main is as it was, and every other run goes on.</p>'
             f'<p><b>Why</b>{said("Why it was aborted")}</p><p><b>Solution</b>{said("Solution")}</p><p><b>Your answer, when it suits you</b>"do it"{more} or "leave it"</p></section>')
 
 
@@ -953,7 +957,7 @@ def every_run(source, homes):
     found = {}
     for home, branch in [(source.parent.parent, "")] + list(homes.items()):
         for path in sorted((home / "runs").glob("*.md")):
-            if path.name == "TEMPLATE.md":
+            if path.name == "TEMPLATE.md" or not path.is_file():
                 continue
             text = path.read_text(encoding="utf-8", errors="replace")
             if path.stem not in found or branch == f"run/{path.stem}":  # a run counts as it is in its own folder
@@ -961,31 +965,43 @@ def every_run(source, homes):
     return found
 
 
-def write(source):
+def table_of(home, recount):
+    """What a folder says is tested, with the open issues of now. A table that cannot be counted again is shown as it is."""
+    text = (home / "TESTED.md").read_text(encoding="utf-8", errors="replace") if (home / "TESTED.md").is_file() else ""
+    try:
+        return recount(text, home) if text else ""
+    except (Exception, SystemExit) as fault:
+        print(f"The page shows an older count of the open issues for {home.name}: {type(fault).__name__}: {fault}")
+        return text
+
+
+def write(source, recount=lambda table, _home: table):
     """Build the one page of the repo from every run report, and remember what it showed of each run, to compare with at the next update."""
     source = Path(source).resolve()
     homes = folders(source.parent.parent)
     folder = next(iter(homes)) / "pages"
     folder.mkdir(exist_ok=True)
     memory = folder / "live.json"
-    kept = json.loads(memory.read_text(encoding="utf-8")).get("runs", {}) if memory.exists() else {}
+    kept = {}
+    with contextlib.suppress(OSError, ValueError, AttributeError):  # without its memory the page marks everything as new
+        kept = {key: was for key, was in json.loads(memory.read_text(encoding="utf-8")).get("runs", {}).items() if isinstance(was, dict)}
     runs, run, views, remembered, lost = every_run(source, homes), script("run"), [], {}, []
     open_now = len(run.taken(homes)) if (source.parent.parent / ".git").exists() else 1
     for key, (path, report) in runs.items():
         try:  # each run is read apart, so a broken one is named and leaves the others alone
-            now, was, log = snapshot(report), kept.get(key, {}), read_log(run, path)
+            now, was, log = snapshot(report), kept.get(key, {}), run.read_log(run.log_of(path))
             alarm = aborted_part(run, run_of(report)[1], log[-1] if log else {}) if aborted(report) else ""
             rails = "" if over(report) or not log else rails_part(run, run.counts(path, log, datetime.now().astimezone()), open_now, max(0, len(decisions(run_of(report)[1])) - 1))
+            # the same content built again keeps its marks; new content is compared with what the page showed last
+            before = was.get("before") if was.get("now") == now else was.get("now")
+            ended = over(report)
+            tested = table_of(path.parent.parent, recount) if not ended or key == source.stem else ""
+            inner = view(report, tested, before or {"run": None}, status_part(log, datetime.now().astimezone()), alarm, rails)
         except (Exception, SystemExit) as fault:
-            lost.append((key, str(fault) if isinstance(fault, (ValueError, SystemExit)) else f"something in it cannot be read ({type(fault).__name__}: {fault})"))
+            lost.append((key, broken(report) or (str(fault) if isinstance(fault, SystemExit) else f"something in it cannot be read, such as a wrong row in a table ({type(fault).__name__}: {fault})")))
             remembered.update({key: kept[key]} if key in kept else {})
             continue
-        # the same content built again keeps its marks; new content is compared with what the page showed last
-        before = was.get("before") if was.get("now") == now else was.get("now")
         remembered[key] = {"before": before, "now": now}
-        ended, table = over(report), path.parent.parent / "TESTED.md"
-        tested = table.read_text(encoding="utf-8") if table.exists() and (not ended or key == source.stem) else ""
-        inner = view(report, tested, before or {"run": None}, status_part(log, datetime.now().astimezone()), alarm, rails)
         if ended and not tested:
             inner = inner.replace(tested_part(""), '<p class="quiet">This run is over. The tests as they stand now are in the view of the newest run.</p>')
         views.append((key, report, inner))
@@ -1001,17 +1017,16 @@ def write(source):
     return target
 
 
-def read_log(run, path):
-    try:
-        return run.read_log(run.log_of(path))
-    except ValueError:
-        raise ValueError("the log of its times cannot be read")
-
-
 def main(words):
     sys.stdout.reconfigure(errors="replace") if hasattr(sys.stdout, "reconfigure") else None  # a sign the computer cannot print stops nothing
     source = Path(words[0]).resolve()
-    print(write(source))
+    recount = None
+    if (Path(__file__).resolve().parent / ".git").exists() and source.parent.parent in folders(Path(__file__).resolve().parent):
+        try:
+            recount = script("breaks").counter()
+        except (Exception, SystemExit) as fault:
+            print(f"The page shows an older count of the open issues: {fault}")
+    print(write(source, recount) if recount else write(source))
     report = source.read_text(encoding="utf-8", errors="replace")
     if broken(report):
         sys.exit(f"{source.name} cannot be shown: {broken(report)}. The page shows the other runs.")

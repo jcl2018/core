@@ -20,3 +20,12 @@
 {"at": "2026-12-25T14:13:39-08:00", "step": "6", "turn": "Claude", "left": 57, "runs": 2}
 {"at": "2026-12-25T16:21:49-08:00", "step": "6", "turn": "Claude", "left": 22, "runs": 2}
 {"at": "2026-12-25T16:21:50-08:00", "step": "aborted", "turn": "Charlie", "limit": "Work time in one run", "count": "3 hours of work", "left": 22, "runs": 2}
+{"at": "2026-12-25T16:31:25-08:00", "step": "6", "turn": "Claude", "go": "do it", "left": 22, "runs": 2}
+{"at": "2026-12-25T17:06:44-08:00", "step": "2", "turn": "Claude", "left": 81, "runs": 2}
+{"at": "2026-12-25T17:06:44-08:00", "step": "3", "turn": "Charlie", "left": 79, "runs": 2}
+{"at": "2026-12-25T17:06:45-08:00", "step": "4", "turn": "Claude", "left": 79, "runs": 2}
+{"at": "2026-12-25T17:08:10-08:00", "step": "5", "turn": "Claude", "left": 75, "runs": 2}
+{"at": "2026-12-25T17:09:40-08:00", "step": "6", "turn": "Claude", "left": 57, "runs": 2}
+{"at": "2026-12-25T17:26:39-08:00", "step": "6", "turn": "Claude", "done": 1, "of": 2, "what": "Three readings, and every fault they found is fixed", "left": 40, "runs": 2}
+{"at": "2026-12-25T18:06:22-08:00", "step": "7", "turn": "Charlie", "left": 22, "runs": 2}
+{"at": "2026-12-25T18:57:09-08:00", "step": "9", "turn": "Claude", "left": 22, "runs": 2}
