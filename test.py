@@ -2910,9 +2910,18 @@ def status_repo(home, script):
         past.write_text(named_report(name, "Finished"), encoding="utf-8")
         script.log_of(past).write_text(f'{{"at": "2025-01-01T10:00:00-08:00", "step": "1", "turn": "Claude"}}\n{{"at": "2025-01-0{day}T10:00:00-08:00", "step": "finished"}}\n', encoding="utf-8")
     for report in (mine, other):
-        told_in(report, "Page", "[the page](https://claude.ai/artifact/page-one) (updated)")
+        told_in(report, "Page", "[the page](https://claude.ai/artifact/page-one) (updated)" if report == mine else "https://claude.ai/artifact/page-one, updated")
     task = load_script("schedule/task.py")
-    return home, mine, other, lambda: task.answer(home)
+
+    def look(**stand_ins):
+        """The answer, made with other functions in the place of some of the task."""
+        kept = {name: getattr(task, name) for name in stand_ins}
+        vars(task).update(stand_ins)
+        try:
+            return task.answer(home)
+        finally:
+            vars(task).update(kept)
+    return home, mine, other, look
 
 
 def misfit(said):
@@ -2969,7 +2978,7 @@ def answer_told(home, script):
         step(n)
         decide(mine, [])
         half = asked(look())
-        decide(mine, [ASK_ONE, ASK_ONE.replace("| 1 |", "| 2 |").replace("-one", "-two").replace("what-two", "long " * 100)])
+        decide(mine, [ASK_ONE, ASK_ONE.replace("| 1 |", "| 2 |").replace("-one", "-two").replace("what-two", "long " * 100).replace("why", "\u200bwhy")])
         said = look()
         if misfit(said) or list(half) != [f"One, step {n}. {script.STEPS[n]}"] or list(half) != list(asked(said)):
             return f"at step {n} the run does not stand under NEEDS YOU, also while its questions are not written: {misfit(said) or list(half)}"
@@ -2979,18 +2988,21 @@ def answer_told(home, script):
             return "the background cuts a long decision"
         if state(said)["One"][1] != "waits for you" or list(state(said))[0] != "One":
             return "a run that waits for Charlie does not stand first, or not as waiting"
-        decide(mine, [ASK_ONE, "| 2 | what-two | <not yet> |  | ` |", "| 3 | what \\| three | a | b | c |"])  # one row is half written and one is cut in parts by its sign
+        decide(mine, [ASK_ONE, "| 2 | what-two | <not yet> |  | ` |", "| 3b | what \\| three | a | b | c |", "| - | <b> what-four | a | b | c |"])  # one row is half written and one is cut in parts by its sign
         said, html = look(), load_page().write(mine).read_text(encoding="utf-8")
         rows = asked(said)[list(half)[0]]
-        if misfit(said) or len(rows) != 3 or rows[0]["q"] != "what-one" or [rows[1][key] for key in ("q", "advice", "why", "answer")] != ["what-two", *["not written yet"] * 3] or "three" not in rows[2]["q"]:
+        if misfit(said) or len(rows) != 4 or rows[0]["q"] != "what-one" or [rows[1][key] for key in ("q", "advice", "why", "answer")] != ["what-two", *["not written yet"] * 3] or "three" not in rows[2]["q"] or "what-four" not in rows[3]["q"]:
             return f"one row that is not right hides decisions, or is not told: {misfit(said) or rows}"
         if [cell for cell in ("what-one", "advice-one", "why-one", "what-two") if cell not in html or cell not in said["details"]["runs"]["One"]]:
             return "the page, NEEDS YOU and the background do not have the same decisions"
-        decide(mine, [])
+        decide(mine, [ASK_ONE])  # real reports keep the table after the answer, and the summary says that nothing is needed
+        told_in(mine, "Needs Charlie", "Nothing now. The decisions below are answered.")
+        if not asked(look()):
+            return "words that are left in the summary silence a stop"
         step("5")
-        if asked(look()):
-            return "a run asks something when Charlie has answered"
-        decide(mine, [ASK_ONE])
+        if asked(look()) or "wait for no answer" not in look()["details"]["runs"]["One"]:
+            return "a decision that Charlie has answered is asked again, or told as one that waits"
+        told_in(mine, "Needs Charlie", "Your yes.")
         if list(asked(look())) != ["One, step 5. Build"]:
             return "a decision that the page shows between two stops is left out"
         decide(mine, [])
@@ -3004,7 +3016,13 @@ def answer_told(home, script):
     script.main(["wait", other.stem, "word-wait", str(mine)])
     if not [row for row in look()["blocked"] if row[0] == "One" and "word-wait" in row[1]]:
         return "a run that waits for another one does not stand under BLOCKED"
+    script.move(mine, "5", turn=script.COMPUTER, waits="all checks", full=[], since="2026-01-01T10:00:00-08:00")
+    if [row[1] for row in look(ended=lambda _path, log: log)["blocked"]] != ["all checks"]:
+        return "a run that waits for the computer does not stand under BLOCKED"
     step("5")
+    lost = look(background=lambda _one: 1 / 0)
+    if sorted(row[0] for row in lost["failed"]) != ["One", "Two"] or len(answer_rows(lost, "runs")) != 5:
+        return "a background that cannot be made stops the answer, or is not told"
     decide(mine, [ASK_ONE])
     script.main(["ask", "question-one", str(mine)])
     ask = asked(look()).get("One, aborted at step 5. Build", [{}, {}])
@@ -3027,6 +3045,11 @@ def answer_told(home, script):
     script.main(["go", "words-go", str(mine)])
     if "reason-one" not in look()["details"]["runs"]["One"] or look()["sections"][1]["rows"][0][2] != "goes on: words-go":
         return "after the answer to an abort the background does not say what it was"
+    script.abort(mine, script.TRIES, "3 tries")
+    told_in(mine, "Solution", "solution-two\n- **Not saved:** not-saved-one")
+    said = look()
+    if "\"3 more tries\"" not in str(said["needs_you"]) or "not-saved-one" not in said["details"]["runs"]["One"]:
+        return "after an abort at a limit the words to answer with, or what is not saved, are missing"
     script.main(["stop", str(mine)])
     return None if ["One", "5. Build", "stopped", None] in answer_rows(look(), "runs") else "a stopped run does not stand as stopped"
 
@@ -3038,8 +3061,8 @@ def j_background(_text):
 def background_told(home, script):
     """What the background says of an open run, a paused one and a finished one, and what it leaves out."""
     _home, mine, other, look = status_repo(home, script)
-    private = ("C:\\Users\\somebody\\secret", "/home/somebody/secret", "somebody@example.org", "secret-code", "ghp_" + "a1" * 10, "~/secret", "/mnt/c/secret", "first.last+tag", "Surname")
-    text = named_report("red", "Step 7. Real run").replace("| a2 | b3 | word-two | bad |", "| a2 | b3 | word-two | blocked |").replace("<waiting for Charlie's verdict at step 7; later, finished, or the step where the run stopped and why>", f"result-one {private[0]} and {private[1]}, {private[2]}, {private[4]}, {private[5]}, {private[6]}, {private[7]}@example.org, C:\\Users\\Name {private[8]}\\code\n\n```\n{private[3]}\n```", 1)
+    private = ("C:\\Users\\somebody\\secret", "/home/somebody/secret", "somebody@example.org", "secret-code", "ghp_" + "a1" * 10, "~/secret", "/mnt/c/secret", "first.last", "Surname")
+    text = named_report("red", "Step 7. Real run").replace("| a2 | b3 | word-two | bad |", "| a2 | b3 | word-two | blocked |").replace("<waiting for Charlie's verdict at step 7; later, finished, or the step where the run stopped and why>", f"result-one {private[0]} and {private[1]}, {private[2]}, {private[4]}, {private[5]}, {private[6]}, {private[7]}+tag@example.org, C:\\Users\\Name {private[8]}\\code, C:\\Users\\name is one/two\n\n```\n{private[3]}\n```", 1)
     for old, new in ((r'"<the goal in Charlie.s own words>"', '"goal-one"'), (r"<Charlie's yes and his edits[^\n]*", 'He said: "yes-one"'), (r"<written at step 7 by `python page.py message`>", "[7 open](https://github.com/a/b/issues)")):
         text = re.sub(old, lambda _old, new=new: new, text)
     mine.write_text(text, encoding="utf-8")
@@ -3053,7 +3076,7 @@ def background_told(home, script):
     if sorted(details["runs"]) != ["Red", "Two"]:
         return f"the background is not there for each run that is not over: {sorted(details['runs'])}"
     red = details["runs"]["Red"]
-    for words in ("goal-one", "result-one", "Now at step 7 of 10", "Here since: 20", "what-second", "red-promise-one-as-approved", "red-when-one", "red-must-one", "never-one", "old-one", "picture-one", "box-one (note-one) leads to box-two (note-two): word-one", "box-two (note-two) is blocked at box-three (note-three)", "red-built-one", "hole-one",
+    for words in ("goal-one", "result-one", "Now at step 7 of 10", "Here since: 20", "what-second", "is one/two", "red-promise-one-as-approved", "red-when-one", "red-must-one", "never-one", "old-one", "picture-one", "box-one (note-one) leads to box-two (note-two): word-one", "box-two (note-two) is blocked at box-three (note-three)", "red-built-one", "hole-one",
                   "for-one", "against-one", "what-one", "advice-one", "why-one", '"reply-one"', "yes-one", "- Weak checks: [7 open](https://github.com/a/b/issues)", "red-fact-4-a", "8. Correction"):
         if words not in red:
             return f"the background does not hold: {words}"
@@ -3064,7 +3087,7 @@ def background_told(home, script):
     everything = json.dumps(said, ensure_ascii=False)
     if "red-case-one" in everything or [words for words in private if json.dumps(words)[1:-1] in everything]:
         return "the answer holds test cases, or something that belongs to this computer only"
-    for words in ("ten steps", "only in the chat with Claude Code", "never answer for Charlie"):
+    for words in ("ten steps", "is aborted until Charlie answers", "only in the chat with Claude Code", "never answer for Charlie"):
         if words not in details["about"]:
             return f"the background does not tell its reader: {words}"
     if "Weak checks" not in details["issues"] or "https://github.com/" not in details["issues"]:
