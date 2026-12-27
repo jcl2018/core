@@ -1,4 +1,4 @@
-# Run report: Status file for Claude Duet
+# Run report: Core status
 
 ## Summary
 
@@ -6,7 +6,7 @@
 - **Result:** This is the second of two runs now: core joins the core scheduler with a task that says how its runs stand. The first run, the repo core-scheduler, is shipped. Nothing of this one is built.
 - **Files and lines:** None yet. The build of the first design stays saved on this branch and is not used.
 - **Needs Charlie:** Your yes to the three promises below, and to dropping the fourth.
-- **Now at:** Step 3. Yes
+- **Now at:** Step 5. Build
 - **Ways back taken:** a fault in its own promises: back to 5 (2 times); the want is new: back to 2 (once); from scratch: back to 1 (once)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Not read yet

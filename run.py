@@ -20,7 +20,6 @@ The limits and the warnings are the lines in GUARDRAILS.md. The findings are the
 repo on GitHub, read and written with gh.
 """
 import contextlib
-import hashlib
 import importlib.util
 import itertools
 import json
@@ -44,7 +43,6 @@ OF_TESTS = PROMISES, FAULTS, CHECKS, PLANTED = ("Promises", "Planted faults", "T
 COUNTED = TRIES, OPEN, ASKED, TIME, IDLE, *_tests = ("Tries on one failing check", "Runs open at once", "Decisions at one stop", "Work time in one run", "Standing still", *OF_TESTS)
 NOBODY = "nobody"  # whose turn it was while a run stood still
 COUNTED += (RESOURCES := ("Processor in use", "Memory in use"))  # these two let heavy work wait, and abort nothing whatever their kind
-PAUSED = "Nothing: Charlie paused this run"  # how "Needs Charlie" begins while he has paused a run
 COMPUTER = "the computer"  # whose turn it is while work waits for room
 KINDS = {"fault": ("What goes wrong", "A check in `test.py` fails on it first, and the fix then makes that check pass."),
          "weak check": ("What nobody would notice", "`breaks.py` plants a fault of this kind and `python test.py` catches it."),
@@ -225,8 +223,6 @@ def move(report, step, done=None, of=None, what=None, **more):
     if step not in OVER:
         row["turn"] = "Charlie" if step in (*CHARLIES, "aborted") else "Claude"
     row.update(more)
-    if log and step in STEPS and last_step(log) in CHARLIES and step != last_step(log) and (mark := table_mark(text)):
-        row["answered"] = mark  # the run leaves a stop of Charlie: this table is not asked again
     if row.get("turn") == "Claude":  # it works while a job waits: the line is Claude's own, and says what waits
         row.update(waiting(report))
     if of:
@@ -247,12 +243,8 @@ def move(report, step, done=None, of=None, what=None, **more):
             sys.exit(f"refused: the limits of GUARDRAILS.md cannot be read: {fault}")
     append(report, log[old:] + [row])
     report.write_text(re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** {place(log + [row])}", text, count=1), encoding="utf-8", newline="\n")
-    if step in STEPS and of is None and not more and f"\n- **Needs Charlie:** {PAUSED}" in text:  # a step, and no part, try or wait: the run goes on
-        needs(report, at_step(step))
     if reached:
         abort(report, *reached)
-    elif row.get("turn") != COMPUTER and step != "aborted" and not more.get("go"):  # a wait for room, such as that of the checks, is no step; abort() and go() still change the summary
-        say(report)
     return row
 
 
@@ -277,38 +269,11 @@ def allowed():
     return [numbers[name] for name in RESOURCES]
 
 
-def load(name):
-    """A script that lies next to this one."""
-    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
+def computer():
+    spec = importlib.util.spec_from_file_location("machine", Path(__file__).with_name("machine.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-def computer():
-    return load("machine")
-
-
-def tell(report):
-    """Bring the two files for Claude Duet up to date, and say in words what is wrong with them. It never stops a step."""
-    try:
-        return load("duet").tell(report)
-    except (Exception, SystemExit) as fault:
-        return f"The files for Claude Duet are old: the script that writes them failed ({type(fault).__name__})."
-
-
-def say(report):
-    """The same, and print what is wrong."""
-    words = tell(report)
-    with contextlib.suppress(OSError, ValueError):
-        print(words, flush=True) if words else None
-    return words
-
-
-def table_mark(text):
-    """A short mark of the table of decisions in a report, to see at the next stop whether it is still the old one; nothing without a table."""
-    rows = re.findall(r"(?m)^\|.*", re.split(r"(?m)^## (?!Summary)", text)[0])
-    return hashlib.sha256(re.sub(r"\s", "", "".join(rows)).encode()).hexdigest()[:12] if rows else ""
 
 
 def shared():
@@ -476,30 +441,11 @@ def keep_numbers(report, promises, faults, checks, planted):
 
 # ---- ending and going on -----------------------------------------------------------
 
-def at_step(step):
-    """What a run needs from Charlie when it goes on at a step."""
-    return "The decisions of this step." if step in CHARLIES else "Nothing until the next stop."
-
-
-def needs(report, words):
-    """Write into the summary what is needed from Charlie."""
-    report.write_text(re.sub(r"(?m)^- \*\*Needs Charlie:\*\* .*$", f"- **Needs Charlie:** {words}", report.read_text(encoding="utf-8"), count=1), encoding="utf-8", newline="\n")
-
-
 def abort(report, line, count):
-    """End the work on one run, and then bring the files for Claude Duet up to date, also when the work could not be saved."""
-    try:
-        end_work(report, line, count)
-    finally:
-        say(report)
-
-
-def end_work(report, line, count):
-    """Log the abort, ask Claude for the reason and one solution in the report, and save the work on the branch of the run."""
+    """End the work on one run: log it, ask Claude for the reason and one solution in the report, and save the work on the branch of the run."""
     report = Path(report)
     move(report, "aborted", limit=line, count=count)
     note = lambda words: report.write_text(re.sub(r"(?m)^- \*\*Now at:\*\* .*$", lambda found: found.group(0) + words, report.read_text(encoding="utf-8"), count=1), encoding="utf-8", newline="\n")
-    needs(report, "An answer: see why the run was aborted.")
     note(f"\n- **Why it was aborted:** <why, after {count}, the work is not done>\n- **Solution:** <the one solution that Claude recommends>")
     home = report.resolve().parent.parent
     print(f"aborted: {count}. Write why and one solution in the summary of {report.name}. Every other run goes on.")
@@ -529,8 +475,6 @@ def go(report, words):
         sys.exit("refused: as many runs are open as the limit allows")
     row = move(report, last_step(log), go=words)
     report.write_text(re.sub(told, lambda found: f"- **Aborted before:** {log[-1]['count']}. Why: {found.group(1)} Solution: {found.group(2)} Charlie: \"{words}\"", report.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
-    needs(report, at_step(last_step(log)))
-    say(report)
     return row
 
 

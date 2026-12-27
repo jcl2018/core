@@ -218,10 +218,6 @@ From step 3 on the page shows the promises of the run this way: above the table 
 
 **The page prints on one sheet.** Dropped.
 
-### The files for Claude Duet
-
-Claude Duet is another Claude, on another account, that tells Charlie what waits for them, so that they need not read the chat. `duet.py` keeps two files for it in one folder outside the repo. The message, `message.md`, lies there only while it is Charlie's turn: at step 3, at step 7, or when a run is aborted and needs an answer. It has the decisions of the page, and after the answer it is gone. When several runs wait, it is about the one that has waited longest. While the questions of this stop are not written in full, there is no message: the context and the scripts say so. A run that Charlie paused asks nothing. The other file, `context.md`, holds the full context in plain words. It is written again at every step and with every build of the page, and says when it was written. When the folder cannot be written, the run goes on, and the page and the scripts say since when the files are old. Charlie answers only in the chat with Claude Code.
-
 ## What a card is
 
 A card is the message Claude sends when the loop reaches Charlie. It says in a few lines where the work stands and shows what he has to look at, such as the real output. It always ends with the status printout, which holds every decision with Claude's recommendation and the reason. Charlie answers each row with a word or one sentence.

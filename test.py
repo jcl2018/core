@@ -2881,20 +2881,10 @@ def this_computer():
 m_limits, m_waits, m_told, m_side = this_computer()
 
 
-# ---- Claude Duet ----------------------------------------------------------
+# ---- Core status, the task of this repo for the core scheduler ------------------
 
 ASK_ONE = "| 1 | what-one | advice-one | why-one | \"reply-one\" |"
-
-
-def for_duet(home, script):
-    """A made-up repo with two open runs, a folder for the two files that is in no Dropbox, and what is needed to look at them."""
-    folder, home = home / "status", made_up_repo(home, script)
-    folder.mkdir()
-    git_at(home, "config", "core-loop.statusfolder", str(folder))
-    one, two = script.open_run("one", "One"), script.open_run("two", "Two")
-    mine, other = next((one / "runs").glob("*one.md")), next((two / "runs").glob("*two.md"))
-    see = lambda name: (folder / name).read_text(encoding="utf-8") if (folder / name).exists() else ""
-    return home, folder, mine, other, see
+FORM = {"needs_you": None, "blocked": 2, "failed": 2, "succeeded": 2, "progress": 5, "sections": None, "details": None}  # the parts of an answer, and how many cells a row has
 
 
 def told_in(report, name, words):
@@ -2909,250 +2899,178 @@ def decide(report, rows):
     report.write_text(re.sub(r"(?ms)^(<the table of decisions|\| #|\| \d).*?(?=^## The promises)", lambda _old: table + "\n\n", report.read_text(encoding="utf-8"), count=1), encoding="utf-8")
 
 
-def d_message(text):
-    if "only while it is Charlie's turn" not in text or "core-loop.statusfolder" not in read("CLAUDE.md"):
-        return "PRINCIPLES.md does not say when the message is there, or CLAUDE.md does not say where the folder is set"
-    if load_script("duet.py") is None:
-        return "no script writes a message for Claude Duet"
-    return in_made_up_repo(message_told, load_script("run.py"))
+def status_repo(home, script):
+    """A made-up repo with two open runs and three finished ones, the oldest without a log, and the task that looks at it."""
+    home = made_up_repo(home, script)
+    one, two = script.open_run("one", "One"), script.open_run("two", "Two")
+    mine, other = next((one / "runs").glob("*one.md")), next((two / "runs").glob("*two.md"))
+    (mine.parent / "white.md").write_text(named_report("white", "Finished"), encoding="utf-8")
+    for name, day in (("green", 2), ("blue", 3)):  # the name says another order than the end
+        past = mine.parent / f"{name}.md"
+        past.write_text(named_report(name, "Finished"), encoding="utf-8")
+        script.log_of(past).write_text(f'{{"at": "2025-01-01T10:00:00-08:00", "step": "1", "turn": "Claude"}}\n{{"at": "2025-01-0{day}T10:00:00-08:00", "step": "finished"}}\n', encoding="utf-8")
+    for report in (mine, other):
+        told_in(report, "Page", "https://claude.ai/artifact/page-one")
+    task = load_script("schedule/task.py")
+    return home, mine, other, lambda: task.answer(home)
 
 
-def message_told(home, script):
-    """The message through a whole run, a second run that waits too, an abort and a pause: what is wrong with it, or None."""
-    home, folder, mine, other, see = for_duet(home, script)
-    page, message = load_page(), lambda: see("message.md")
+def misfit(said):
+    """Why an answer does not fit the form of the core scheduler, or None. FORM.md over there has the whole form; this is what a task can get wrong."""
+    line = lambda words, most=300: isinstance(words, str) and words.strip() and len(words) <= most and words.isprintable()
+    if list(said) != list(FORM):
+        return f"the parts are {', '.join(said)}"
+    for name, cells in FORM.items():
+        for row in said[name] if cells else []:
+            if len(row) != cells or not all(line(cell) for cell in row if not isinstance(cell, int)):
+                return f"a row in {name} does not fit: {row}"
+    for item in said["needs_you"]:
+        if not all(line(item[key]) for key in ("item", "where")) or not item["ask"] or not all(line(ask[key]) for ask in item["ask"] for key in ("q", "advice", "why", "answer")):
+            return f"a question does not fit: {item}"
+    for part in said["sections"]:
+        if part["type"] == "table" and not all(len(row) == len(part["cols"]) and all(cell is None or line(cell) for cell in row) for row in part["rows"]) or part["type"] == "link" and not part["url"].startswith("https://"):
+            return f"a section does not fit: {part['title']}"
+    return None
+
+
+def answer_rows(said, name):
+    return next((part["rows"] for part in said["sections"] if part["id"] == name), [])
+
+
+def j_answer(_text):
+    if load_script("schedule/task.py") is None:
+        return "no task tells the core scheduler how the runs stand"
+    import tomllib
+    joined = tomllib.loads(read("schedule/task.toml"))
+    if (joined["id"], joined["title"], joined["every"], joined["run"]) != ("core-status", "Core status", "30min", ["python", "task.py"]):
+        return "the task does not join as Core status, every 30 minutes"
+    if re.search(r"(?i)anthropic|openai|claude -p|urllib|requests|http\.client|socket", read("schedule/task.py")):
+        return "the task may ask an AI or the internet for its words"
+    if re.search(r"\bnow\(|\btoday\(|\btime\.|looked\(|warnings_line\(|random", read("schedule/task.py")):
+        return "the task uses the clock, so its words change with the time and not with the runs"
+    return in_made_up_repo(answer_told, load_script("run.py"))
+
+
+def answer_told(home, script):
+    """What the answer says through a whole run, with a second run beside it: what is wrong with it, or None."""
+    _home, mine, other, look = status_repo(home, script)
+    asked = lambda said: {item["item"]: item["ask"] for item in said["needs_you"]}
+    state = lambda said: {row[0]: row[1:3] for row in answer_rows(said, "runs")}
     step = lambda n, report=mine: script.main(["step", n, str(report)])
-    told_in(mine, "Page", "https://claude.ai/artifact/page-one")
     step("2")
-    step("3")
-    decide(mine, [ASK_ONE, "| 2 | what-two | <not yet> | why-two | \"reply-two\" |"])
-    page.write(mine)
-    if message():
-        return "a message is written before every decision of it is written"
-    decide(mine, [ASK_ONE, ASK_ONE.replace("| 1 |", "| 2 |").replace("-one", "-two")])
-    html = page.write(mine).read_text(encoding="utf-8")
-    wanted = ("Run: One. Now at step 3 of 10, Yes.", "what-one", "advice-one", "why-one", '"reply-one"', "what-two", "advice-two", "why-two", '"reply-two"', "https://claude.ai/artifact/page-one")
-    for words in wanted:
-        if words not in message() or words not in html.replace("&quot;", '"') + wanted[-1]:
-            return f"the message on Charlie's turn, or the page, does not hold: {words}"
-    written = folder / "message.md"
-    os.utime(written, (1, 1))
-    page.write(mine)
-    if written.stat().st_mtime != 1:
-        return "a message that says nothing new looks like a new one"
-    step("3", other)
-    decide(other, [ASK_ONE.replace("-one", "-other")])
-    for first, second in ((mine, other), (other, mine)):
-        for report in (mine, other):  # one of them waits since the year before
-            log = script.log_of(report)
-            log.write_text(re.sub(r'"at": "\d{4}', f'"at": "{"2025" if report == first else "2026"}', log.read_text(encoding="utf-8")), encoding="utf-8")
-        for source in (mine, other):
-            page.write(source)
-            if f"Run: {'One' if first == mine else 'Two'}. " not in message() or ("what-other" in message()) != (first == other) or not re.search(rf"(?m)^Also waiting.*: {'Two' if first == mine else 'One'}\.$", message()):
-                return "with two runs that wait the message is not about the one that waited longest, or does not name the other in one line"
-    if "The page:" in message() or "<the link" in message():
-        return "a message shows a link to the page that nobody has filled in"
-    step("4", other)
-    step("4")
-    if message():
-        return "the message stays after Charlie's answer"
-    for n in ("5", "6", "8", "9", "10"):
+    said = look()
+    if misfit(said) or asked(said) or list(state(said).items()) != [("Two", ["1. Goal", "Claude works"]), ("One", ["2. Promises", "Claude works"]), ("Blue", ["10. Ship", "finished"]), ("Green", ["10. Ship", "finished"]), ("White", ["10. Ship", "finished"])]:
+        return f"with two runs at work the answer is wrong: {misfit(said) or state(said)}"
+    if [row[:4] for row in said["progress"]] != [["Two", 0, 10, "steps"], ["One", 1, 10, "steps"]] or said["progress"][1][4] != "now 2. Promises, then 3. Yes (you)":
+        return "the progress does not say how many steps are done and what comes next"
+    if [row[0] for row in said["succeeded"]] != ["Blue", "Green", "White"] or [part["url"] for part in said["sections"] if part["type"] == "link"] != ["https://claude.ai/artifact/page-one"]:
+        return "the finished run or the link to the page is missing"
+    for n in ("3", "7"):
         step(n)
-        script.main(["part", "1", "2", "a part", str(mine)])
-        page.write(mine)
-        if message():
-            return f"a message is written at step {n}, which is no turn of Charlie"
-    half = "It is Charlie's turn for the run One, but its questions are not written in full yet"
-    answered = "It is Charlie's turn for the run One, but the questions in its report were answered already, and the new ones are not written yet"
-    for n, before in (("7", "step 3"), ("3", "step 7")):
-        printed = said(script, "step", n, str(mine))
-        if message() or not all(answered in words for words in (see("context.md"), printed, said(page, str(mine)))):
-            return f"at step {n} the table that Charlie answered at {before} is asked again, or nobody says that the new questions are missing"
-        step("4" if n == "3" else "6")
-        decide(mine, [ASK_ONE.replace("-one", f"-new-{n}")])
-        step(n)
-        if f"Now at step {n} of 10" not in message() or half in see("context.md"):
-            return f"no message is written when a run comes to step {n} with new decisions"
+        decide(mine, ["| # | Decision |"])
+        half = asked(look())
+        decide(mine, [ASK_ONE, ASK_ONE.replace("| 1 |", "| 2 |").replace("-one", "-two").replace("what-two", "long " * 100)])
+        said = look()
+        if misfit(said) or list(half) != [f"One, step {n}. {script.STEPS[n]}"] or list(half) != list(asked(said)):
+            return f"at step {n} the run does not stand under NEEDS YOU, also while its questions are not written: {misfit(said) or list(half)}"
+        if [ask["q"][:8] for ask in asked(said)[list(half)[0]]] != ["what-one", "long lon"] or asked(said)[list(half)[0]][0] != {"q": "what-one", "advice": "advice-one", "why": "why-one", "answer": '"reply-one"'} or said["needs_you"][0]["where"] != "the chat with Claude Code":
+            return "a decision is not there with the advice, the reason, the words to answer with and where"
+        if state(said)["One"][1] != "waits for you" or list(state(said))[0] != "One":
+            return "a run that waits for Charlie does not stand first, or not as waiting"
         step("5")
-    paused = "Nothing: Charlie paused this run until later."
-    told_in(mine, "Needs Charlie", paused)
-    decide(mine, [ASK_ONE.replace("-one", "-paused")])
-    script.main(["part", "1", "2", "a part", str(mine)])
-    script.main(["wait", other.stem, "x", str(mine)])
-    page.write(mine)
-    if paused not in mine.read_text(encoding="utf-8"):
-        return "a part, a wait or a page takes out that Charlie paused the run"
-    step("6")
-    if paused in mine.read_text(encoding="utf-8") or "One: paused" in see("context.md"):
-        return "a run that goes on still says that Charlie paused it"
-    told_in(mine, "Needs Charlie", paused)
-    step("7")
-    if "what-paused" not in message():
-        return "the words of an old pause silence a stop"
-    told_in(mine, "Needs Charlie", "Nothing until step 7, while the other runs are paused.")
-    page.write(mine)
-    if "what-paused" not in message():
-        return "words about the pause of other runs count as a pause of this one"
-    told_in(mine, "Needs Charlie", paused)
-    page.write(mine)
-    if message():
-        return "a run that Charlie paused at step 7 has a message"
+        if asked(look()):
+            return "a decision that Charlie has answered still stands under NEEDS YOU"
+    told_in(mine, "Needs Charlie", "Nothing: Charlie paused this run until later.")
+    step("3")
+    said = look()
+    if asked(said) or answer_rows(said, "runs")[1] != ["One", "3. Yes", "paused by you", "4. Tests fail first"] or [row[0] for row in said["progress"]] != ["Two"]:
+        return "a run that Charlie paused asks something, has no line, or looks as if it goes on"
+    told_in(mine, "Needs Charlie", "Nothing until the next stop.")
     step("5")
-    told_in(mine, "Needs Charlie", "Nothing until step 7.")
-    printed = said(script, "ask", "question-one", str(mine))
-    if message() or half not in see("context.md") or half not in printed or "One: paused" in see("context.md"):
-        return "right after an abort there is a message without a reason, or the context says that nothing needs Charlie"
-    told_in(mine, "Needs Charlie", "Nothing until step 7.")  # a leftover is no pause
+    script.main(["wait", other.stem, "word-wait", str(mine)])
+    if not [row for row in look()["blocked"] if row[0] == "One" and "word-wait" in row[1]]:
+        return "a run that waits for another one does not stand under BLOCKED"
+    step("5")
+    script.main(["ask", "question-one", str(mine)])
     told_in(mine, "Why it was aborted", "reason-one")
     told_in(mine, "Solution", "solution-one")
-    html = page.write(mine).read_text(encoding="utf-8")
-    for words in ("Aborted at step 5 of 10", "question-one", "reason-one", "solution-one", '"do it", the answer or "leave it"'):
-        if words not in message() or words not in html:
-            return f"the message on an aborted run that needs an answer, or the page, does not hold: {words}"
-    told_in(mine, "Needs Charlie", "Nothing: Charlie paused this run.")
-    page.write(mine)
-    if message():
-        return "a run that Charlie paused has a message"
-    told_in(mine, "Needs Charlie", "The answer.")
-    page.write(mine)
-    script.main(["go", "do it", str(mine)])
-    if message() or "The answer." in mine.read_text(encoding="utf-8") or "- Solution: " in see("context.md") or "Aborted before: " not in see("context.md"):
-        return "after Charlie's answer to an aborted run the message stays, or the summary or the context still asks"
-    decide(mine, [ASK_ONE.replace("-one", "-raced")])
-    real = os.replace
-
-    def answered(source, target):
-        """Stands in for another folder that writes at the same time: Charlie answers just before an older message is put."""
-        if Path(target).name == "message.md":
-            mine.write_text(mine.read_text(encoding="utf-8").replace("**Now at:** Step 7. Real run", "**Now at:** Step 9. Clean-up"), encoding="utf-8")
-        return real(source, target)
-    try:
-        os.replace = answered
-        step("7")
-    finally:
-        os.replace = real
-    if message():
-        return "two folders that write at the same time bring an answered message back"
-    step("finished")
-    page.write(mine)
-    return "a finished run has a message" if message() else None
+    said = look()
+    ask = asked(said).get("One, aborted at step 5. Build", [{}])[0]
+    if misfit(said) or "question-one" not in ask.get("q", "") or (ask["advice"], ask["why"]) != ("solution-one", "reason-one") or '"do it"' not in ask["answer"]:
+        return "an aborted run does not ask its question with the solution, the reason and the words to answer with"
+    events = answer_rows(said, "events")
+    if len(events) != 10 or [row[0] for row in events] != sorted((row[0] for row in events), reverse=True) or events[0][1:] != ["One", "aborted: question-one"]:
+        return f"the last events are not there, the newest first: {events[:2]}"
+    return None if look() == said else "the same state of the runs gives other words"
 
 
-def d_context(text):
-    for words in ("the full context", "written again at every step", "says when it was written"):
-        if words not in section(text, "The status printout"):
-            return f"PRINCIPLES.md does not say: {words}"
-    if load_script("duet.py") is None:
-        return "no script writes the full context for Claude Duet"
-    return in_made_up_repo(context_told, load_script("run.py")) or in_made_up_repo(context_kept, load_script("run.py"))
+def j_background(_text):
+    return "no task holds the background" if load_script("schedule/task.py") is None else in_made_up_repo(background_told, load_script("run.py"))
 
 
-def context_told(home, script):
-    """What the context says of an open run, a paused one and a finished one, and what it leaves out."""
-    home, _folder, mine, other, see = for_duet(home, script)
-    page, private = load_page(), ("C:\\Users\\somebody\\secret", "/home/somebody/secret", "somebody@example.org", "secret-code", "ghp_" + "a1" * 10, "~/secret", "/mnt/c/secret", "\\\\server\\secret")
-    worked_on(script, mine, 240, {"turn": script.COMPUTER, "waits": "job-one", "full": [], "since": "2026-01-01T12:00:00+00:00"})  # its program is gone
-    text = named_report("red", "Step 5. Build").replace("| a2 | b3 | word-two | bad |", "| a2 | b3 | word-two | blocked |").replace("<waiting for Charlie's verdict at step 7; later, finished, or the step where the run stopped and why>", f"result-one {private[0]} and {private[1]}, {private[2]}, {private[4]}, {private[5]}, {private[6]}, {private[7]}\n\n```\n{private[3]}\n```", 1)
+def background_told(home, script):
+    """What the background says of an open run, a paused one and a finished one, and what it leaves out."""
+    _home, mine, other, look = status_repo(home, script)
+    private = ("C:\\Users\\somebody\\secret", "/home/somebody/secret", "somebody@example.org", "secret-code", "ghp_" + "a1" * 10, "~/secret", "/mnt/c/secret")
+    text = named_report("red", "Step 5. Build").replace("| a2 | b3 | word-two | bad |", "| a2 | b3 | word-two | blocked |").replace("<waiting for Charlie's verdict at step 7; later, finished, or the step where the run stopped and why>", f"result-one {private[0]} and {private[1]}, {private[2]}, {private[4]}, {private[5]}, {private[6]}\n\n```\n{private[3]}\n```", 1)
     for old, new in ((r'"<the goal in Charlie.s own words>"', '"goal-one"'), (r"<Charlie's yes and his edits[^\n]*", 'He said: "yes-one"'), (r"<written at step 7 by `python page.py message`>", "[7 open](https://github.com/a/b/issues)")):
         text = re.sub(old, lambda _old, new=new: new, text)
     mine.write_text(text, encoding="utf-8")
     decide(mine, [ASK_ONE])
-    (mine.parent / "past.md").write_text(named_report("green", "Finished"), encoding="utf-8")
-    (mine.parent / "odd.md").write_text("# Run report: odd\n", encoding="utf-8")
-    script.main(["step", "3", str(other)])
-    decide(other, [ASK_ONE])
     told_in(other, "Goal", '"goal-two"')
     told_in(other, "Needs Charlie", "Nothing: Charlie paused this run until later.")
-    page.write(other)  # the folder of another run writes it, and that one does not touch the log of this run
-    context = see("context.md")
-    if not re.search(r"(?m)^- Two: paused by Charlie at step 3, Yes\..*goal-two.*Charlie paused this run until later\..*before the pause", context):
-        return "the line of a paused run does not say its goal, its step, the words on the pause, and that its result is older"
-    if "job-one" in context:
-        return "the context says that a run waits for room when that job is over"
-    for words in ("goal-one", "result-one", "Now at step 5 of 10", "red-promise-one-as-approved", "red-when-one", "red-must-one", "never-one", "old-one", "picture-one", "box-one (note-one) leads to box-two (note-two): word-one", "box-two (note-two) is blocked at box-three (note-three)", "red-built-one", "hole-one",
-                  "for-one", "against-one", "what-one", "advice-one", "why-one", '"reply-one"', "yes-one", "- Weak checks: [7 open](https://github.com/a/b/issues)", "Work time in one run: 4 of 3 hours", "red-fact-4-a", "7. Real run", "odd"):
-        if words not in context:
-            return f"the context does not hold: {words}"
-    for name, words in (("Two", "paused"), ("Green", "finished")):
-        if len(re.findall(rf"(?m)^.*\b{name}\b.*$", context)) != 1 or not re.search(rf"(?m)^- {name}\b.*{words}", context):
-            return f"a run that is {words} does not have one line in the context"
-    if "red-case-one" in context or [words for words in private if words in context]:
-        return "the context holds test cases, or something that belongs to this computer only"
-    head = context.split("\n## Run: ")[0]
-    for words in ("ten steps", "only in the chat with Claude Code", "never answer for Charlie", "only when message.md is there"):
-        if words not in head:
-            return f"the context does not tell Claude Duet: {words}"
-    (home / "QUEUE.md").write_text("## The runs, in their order\n\n| Run | Goal, in Charlie's words | Waits for | Why it stands here |\n| --- | --- | --- | --- |\n| first-in-line | g | Nothing | reason-q |\n| second-in-line | g | Nothing | reason-q |\n", encoding="utf-8")
-    page.write(mine)
-    if "first-in-line" in see("context.md"):
-        return "the context holds a queue that is not merged"
-    git_at(home, "add", "QUEUE.md")
-    git_at(home, "commit", "-q", "-m", "queue")
-    git_at(home, "update-ref", "refs/remotes/origin/main", "HEAD")
-    script.main(["part", "1", "2", "a part", str(mine)])
-    if not re.search(r"1\. first-in-line.*\n2\. second-in-line", see("context.md")):
-        return "the context does not hold the queue in its order after that is merged"
-    return None
+    (_home / "TESTED.md").write_text(read("TESTED.md"), encoding="utf-8")
+    said = look()
+    details = said["details"]
+    if sorted(details["runs"]) != ["Red", "Two"]:
+        return f"the background is not there for each run that is not over: {sorted(details['runs'])}"
+    red = details["runs"]["Red"]
+    for words in ("goal-one", "result-one", "Now at step 5 of 10", "Here since: 20", "red-promise-one-as-approved", "red-when-one", "red-must-one", "never-one", "old-one", "picture-one", "box-one (note-one) leads to box-two (note-two): word-one", "box-two (note-two) is blocked at box-three (note-three)", "red-built-one", "hole-one",
+                  "for-one", "against-one", "what-one", "advice-one", "why-one", '"reply-one"', "yes-one", "- Weak checks: [7 open](https://github.com/a/b/issues)", "red-fact-4-a", "7. Real run"):
+        if words not in red:
+            return f"the background does not hold: {words}"
+    if "goal-two" not in details["runs"]["Two"] or "Charlie paused this run until later." not in details["runs"]["Two"]:
+        return "the background of a paused run does not say its goal and that it is paused"
+    if [row.split(".")[0] for row in details["over"]] != ["Blue: finished", "Green: finished", "White: finished"]:
+        return "a run that is over does not have one line"
+    everything = json.dumps(said, ensure_ascii=False)
+    if "red-case-one" in everything or [words for words in private if json.dumps(words)[1:-1] in everything]:
+        return "the answer holds test cases, or something that belongs to this computer only"
+    for words in ("ten steps", "only in the chat with Claude Code", "never answer for Charlie"):
+        if words not in details["about"]:
+            return f"the background does not tell its reader: {words}"
+    return None if "Weak checks" in details["issues"] and "https://github.com/" in details["issues"] else "the background does not hold the open issues"
 
 
-def context_kept(home, script):
-    """The context is written again as a whole at every step, and a folder that cannot be written stops no run and is named on the page."""
-    with contextlib.redirect_stdout(io.StringIO()) as printed:
-        reason_of(lambda _text: print("a title"), "text")
-    if printed.getvalue():
-        return "what the scripts say about the files during a check gets between the results, and breaks.py takes it for a title"
-    from datetime import datetime
-    import time
-    home, folder, mine, _other, see = for_duet(home, script)
-    page, context, real, sleep = load_page(), folder / "context.md", os.replace, time.sleep
-    for words in (["step", "5"], ["part", "1", "2", "a part"], ["wait", _other.stem, "x"], None):
-        context.write_text("old", encoding="utf-8")
-        before = datetime.now()
-        script.main([*words, str(mine)]) if words else page.write(mine)
-        if not any(f"{moment:%B} {moment.day}, {moment:%Y, %H:%M}" in see("context.md").split("\n## ")[0] for moment in (before, datetime.now())):
-            return f"the context is not written again with the time: {words or 'the page is built'}"
-    context.write_text("old", encoding="utf-8")
-    script.move(mine, "5", turn=script.COMPUTER, waits="x", full=[], since=datetime.now().astimezone().isoformat())
-    if see("context.md") != "old":
-        return "waiting for the computer, as every run of the checks does, writes the files for Claude Duet"
-    held = []
+def j_looks(_text):
+    if load_script("schedule/task.py") is None:
+        return "there is no task that looks"
+    for name in ("run.py", "page.py", "machine.py"):
+        if re.search(r"schedule|task\.py", read(name)):
+            return f"{name} knows the task, so a run could wait for it"
+    return in_made_up_repo(only_looked, load_script("run.py"))
 
-    def hold(source, target):
-        """Stands in for Dropbox, which holds the file open for a while."""
-        held.append((Path(source).read_text(encoding="utf-8").rstrip().endswith("(the end)"), Path(target).read_text(encoding="utf-8") == "old", Path(source).name.startswith("~")))
-        if len(held) <= holds:
-            raise PermissionError(13, "held open")
-        return real(source, target)
-    try:
-        os.replace, time.sleep, holds = hold, lambda _seconds: None, 2
-        script.main(["step", "6", str(mine)])
-        if see("context.md") == "old" or not all(all(one) for one in held):
-            return "a file that is held open for a moment is not written, or a reader can see half of it"
-        context.write_text("old", encoding="utf-8")
-        holds = 10 ** 6
-        printed = said(script, "step", "5", str(mine))
-        html = page.write(mine).read_text(encoding="utf-8")
-    finally:
-        os.replace, time.sleep = real, sleep
-    old = r"The files for Claude Duet are old, since \w+ \d+, \d{4}, \d\d:\d\d"
-    if see("context.md") != "old" or script.step_of(mine) != "5" or not re.search(old, html) or list(folder.glob("~*")):
-        return "when the folder cannot be written the run does not go on, something half stays behind, or the page does not say since when the files are old"
-    if not re.search(old, printed):
-        return "a step does not print that the files are old"
-    context.write_bytes(b"\xff\xfe")
-    if "files for Claude Duet" in page.write(mine).read_text(encoding="utf-8"):
-        return "the page says that the files are old when they are new"
-    git_at(home, "config", "core-loop.statusfolder", str(folder / "gone"))
-    script.main(["step", "6", str(mine)])
-    if script.step_of(mine) != "6" or not re.search(old, page.write(mine).read_text(encoding="utf-8")) or (folder / "gone").exists():
-        return "a folder that is gone stops a run, is made again, or is not named on the page"
-    git_at(home, "config", "--unset", "core-loop.statusfolder")
-    script.main(["step", "5", str(mine)])
-    if script.step_of(mine) != "5" or "No folder is set" not in page.write(mine).read_text(encoding="utf-8"):
-        return "without a folder the run does not go on, or the page does not say that none is set"
-    script.load = lambda _name: 1 / 0
-    script.main(["step", "6", str(mine)])
-    return None if script.step_of(mine) == "6" else "a fault in the script for Claude Duet stops a run"
+
+def only_looked(home, script):
+    """The task as the scheduler starts it: it changes no file, prints one answer and nothing else, and a report it cannot read takes nothing else along."""
+    where = home / "copy"
+    shutil.copytree(ROOT, where, ignore=shutil.ignore_patterns(".git", "pages", "__pycache__", "runs"))
+    git_at(home, "init", "-q", "-b", "main", str(where))
+    (where / "runs").mkdir()
+    for name, now in (("red", "Step 5. Build"), ("blue", "Step 6. Evidence"), ("grey", "Step 5. Build")):
+        (where / "runs" / f"{name}.md").write_text(named_report(name, now), encoding="utf-8")
+    (where / "runs/odd.md").write_text("# Run report: odd\n", encoding="utf-8")
+    (where / "runs/blue.times.jsonl").write_text("no log", encoding="utf-8")
+    (where / "runs/grey.times.jsonl").write_text('{"at": "2025-01-01T10:00:00-08:00", "step": "5", "turn": "Claude", "waits": "a job that is gone", "since": "2025-01-01T10:00:00-08:00"}\n', encoding="utf-8")  # a page would write its end into the log
+    seen = lambda: {str(path): (path.stat().st_mtime_ns, path.read_bytes()) for path in sorted(where.rglob("*")) if path.is_file()}
+    before = seen()
+    done = subprocess.run([sys.executable, "task.py"], cwd=where / "schedule", capture_output=True, text=True, encoding="utf-8")
+    if done.returncode or seen() != before:
+        return f"the task fails or changes a file: {done.stderr[-200:] or [name for name in seen() if seen()[name] != before.get(name)]}"
+    said = json.loads(done.stdout)
+    if misfit(said) or {row[0]: row[2] for row in answer_rows(said, "runs")} != dict.fromkeys(("Red", "Blue", "Grey"), "Claude works"):
+        return "a report or a log that cannot be read takes other runs along"
+    return None if sorted(row[0] for row in said["failed"]) == ["Blue", "odd"] else "a report or a log that cannot be read is not named under FAILED"
 
 
 def ask_for_room(*words):
@@ -3238,9 +3156,10 @@ GROUPS = [
         ("Waiting for the computer is logged and does not count as work time. The page shows how much of each is in use, what waits and since when.", m_told),
         ("The planted faults are tried side by side, as many at once as the limits allow, and they give way to Charlie's own programs. The result is the same as one after the other.", m_side),
     ]),
-    ("Claude Duet", [
-        ("Claude Duet gets a message only when it is Charlie's turn: at step 3, at step 7, or when a run is aborted and cannot go on without an answer. The message holds the run, each decision with Claude's recommendation, the reply that accepts it, and the link to the page. After the answer it is gone. No other step, test or merge writes one.", d_message),
-        ("The same folder holds the full context in plain words, so that Claude Duet can answer Charlie's questions without the chat: for every open run its goal, its promises with the old and the new words, what was built, what is not covered, each decision with its reasons and the ones already answered, and the open issues by kind; and one line for every other run, also a paused one. A script writes it again at every step, without a message. It says when it was written, and a reader never sees half of it. The queue in its order joins it when the run \"The run queue\" is merged.", d_context),
+    ("Core status", [
+        ("Core joins the core scheduler with the template of two files. Its answer fits the form: what needs Charlie, with Claude's advice and the words to answer with, one line for each run, also a paused one, the last events, and the link to the page. The same state of the runs gives the same words, and no AI words them.", j_answer),
+        ("The same answer holds the full background in plain words, so that a question about a run needs no chat: for every run that is not over its goal, its promises with the old and the new words, what was built, what is not covered and each decision with its reasons, and the open issues. Test cases, paths of this computer, e-mail addresses and keys are left out.", j_background),
+        ("The task only looks. No step, test, merge or page of core waits for it or changes because of it.", j_looks),
     ]),
 ]
 
@@ -3249,10 +3168,9 @@ CRASHED = "the check crashed"
 
 
 def reason_of(check, text):
-    """Why a check fails, or nothing. A crash is a reason too: one crashing check must not hide the results of the others. What the scripts print meanwhile is left out: breaks.py reads the results from the output."""
+    """Why a check fails, or nothing. A crash is a reason too: one crashing check must not hide the results of the others."""
     try:
-        with contextlib.redirect_stdout(io.StringIO()):
-            return "PRINCIPLES.md is missing" if not text else check(text) if check else "this promise has no check yet"
+        return "PRINCIPLES.md is missing" if not text else check(text) if check else "this promise has no check yet"
     except (Exception, SystemExit) as crash:
         return f"{CRASHED}: {type(crash).__name__}: {crash}"
 

@@ -59,7 +59,6 @@ BACKS = [
 ]
 OUTSIDE_QUOTES = r'(?=(?:[^"]*"[^"]*")*[^"]*$)'  # split only where no quote of Charlie's is open
 FINISHED = 11
-DUET = "Claude Duet"  # among the words for the runs: what is wrong with its files, from duet.py
 STATES = {"done": "Done", "current": "You are here", "again": "Open again", "skipped": "Skipped", "todo": "Not started"}
 MOVES = {"done": "done", "current": "the run is here now", "again": "open again", "skipped": "skipped", "todo": "not started"}
 
@@ -674,18 +673,13 @@ def grown_part(run, folder, key):
     return f'<section>\n  <h2>The tests from run to run</h2>\n  <div class="scroll"><table class="tested"><thead><tr><th>Run</th>{heads}</tr></thead><tbody>{rows}</tbody></table></div>\n  {note}\n</section>' if rows else ""
 
 
-def replies(run, last):
-    """The words that answer an aborted run."""
-    number, unit, _kind = run.rules().get(last.get("limit"), (0, "", ""))
-    more = f', "{number:g} more {unit}"' if number else ", the answer"
-    return f'"do it"{more} or "leave it"'
-
-
 def aborted_part(run, summary, last):
     """What Charlie sees first of an aborted run: what was reached, why, one solution and the replies."""
     said = lambda name: html.escape(words) if (words := field(summary, name)) and not words.startswith("<") else "Claude has not written this yet."
+    number, unit, _kind = run.rules().get(last.get("limit"), (0, "", ""))
+    more = f', "{number:g} more {unit}"' if number else ", the answer"
     return (f'<section class="gbox stop"><h3>Aborted: {html.escape(str(last.get("count", "")))}</h3><p>Only this run is aborted. Its work is {"not saved: " + html.escape(field(summary, "Not saved")) if field(summary, "Not saved") else "saved on its branch"}, main is as it was, and every other run goes on.</p>'
-            f'<p><b>Why</b>{said("Why it was aborted")}</p><p><b>Solution</b>{said("Solution")}</p><p><b>Your answer, when it suits you</b>{replies(run, last)}</p></section>')
+            f'<p><b>Why</b>{said("Why it was aborted")}</p><p><b>Solution</b>{said("Solution")}</p><p><b>Your answer, when it suits you</b>"do it"{more} or "leave it"</p></section>')
 
 
 def build(report, tested="", before=None):
@@ -707,7 +701,6 @@ def page(views, first, lost=(), notes=None):
     shown = "".join(f'<{"main" if key == first else "template"} data-run="{esc(key)}">\n{inner}\n</{"main" if key == first else "template"}>\n'
                     for key, _report, inner in sorted(views, key=lambda one: one[0] != first))
     return SHELL.replace("@@SWITCH@@", f'<nav aria-label="Runs">{switch}</nav>' if len(views) > 1 else "").replace(
-        "@@DUET@@", f'<p class="warn told">{esc(notes[DUET])}</p>' if notes and notes.get(DUET) else "").replace(
         "@@BROKEN@@", '<ul class="broken">' + "".join(f'<li data-broken="{esc(key)}"><b>{esc(key)}</b> cannot be shown: {esc(reason)}</li>\n' for key, reason in lost) + "</ul>" if lost else "").replace("@@VIEWS@@", shown)
 
 
@@ -882,7 +875,6 @@ b.test { background: var(--done); border-color: var(--done); color: var(--card);
 .gbox + .quiet { margin-top: 14px; } .gbox.warned { border: 2px solid var(--here); } .gbox.warned p:first-child { margin-top: 0; } .gbox.warned b { color: var(--here); }
 .gbar.near { color: var(--here); } .gbar.hit { color: var(--accent); } .gbox.stop { border: 2px solid var(--accent); } .gbox.stop h3 { margin: 0; color: var(--accent); } .gbox p { margin: 8px 0 0; } .gbox p b { display: block; }
 .broken { max-width: 720px; margin: 16px auto 0; padding: 8px 20px 8px 36px; color: var(--accent); } a { color: var(--done); }
-.told { max-width: 720px; margin: 16px auto 0; font-weight: 400; }
 .step { margin-top: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px 12px; min-width: 0; }
 .step header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .step h3 { font: 600 15px/1.3 var(--body); margin: 0; flex: 1 1 auto; }
@@ -929,7 +921,6 @@ nav details { margin: 0; flex-basis: 100%; } nav details button { margin: 4px 6p
 <body>
 @@SWITCH@@
 @@BROKEN@@
-@@DUET@@
 @@HEADS@@
 @@VIEWS@@<script>
 @@SCRIPT@@
@@ -1016,11 +1007,11 @@ setInterval(tick, 20000);"""
 SHELL = SHELL.replace("@@SCRIPT@@", SCRIPT).replace("@@HEADS@@", HEADS)
 
 
-def folders(root, limit=None):
-    """The folders of the repo, each with the branch it is on, the first folder first. Outside a git repo it is the one folder. Git may take as many seconds as the limit says."""
+def folders(root):
+    """The folders of the repo, each with the branch it is on, the first folder first. Outside a git repo it is the one folder."""
     if not (root / ".git").exists():
         return {root: ""}
-    done = subprocess.run(["git", "-C", str(root), "worktree", "list", "--porcelain"], capture_output=True, text=True, encoding="utf-8", timeout=limit)
+    done = subprocess.run(["git", "-C", str(root), "worktree", "list", "--porcelain"], capture_output=True, text=True, encoding="utf-8")
     found = {}
     for part in done.stdout.split("\n\n"):
         lines = dict(line.split(" ", 1) for line in part.splitlines() if " " in line)
@@ -1087,7 +1078,6 @@ def write(source, recount=lambda table, _home: table, used=None):
         if ended and not tested:
             inner = inner.replace(tested_part(""), '<p class="quiet">This run is over. The tests as they stand now are in the view of the newest run.</p>')
         views.append((key, report, inner))
-    notes[DUET] = run.say(source)
     def place(one):  # the runs that wait for Charlie, then the open ones, then the finished ones, the newest first
         key, report, _inner = one
         return (0 if waits(report) else 2 if over(report) else 1, key != source.stem)
