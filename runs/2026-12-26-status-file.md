@@ -160,8 +160,8 @@ Promises: 1, 2, 3, 4
 ## Step 7. Real run
 
 - **Who:** Charlie reads the status printout and the real output, and gives the verdict
-- **In short:** Pass 2: the made-up tasks go on; the verdict is still to come | Pass 1: not right: the printout says too little, and Claude Duet needs a setup of its own
-- **What happened:** Pass 2: Charlie read what was delivered and answered one of three questions, whether to pause the three made-up tasks: "Do not parse the dummies." They go on. The verdict and the change of the gate's settings are still open. Pass 1: Charlie pasted a first text into Claude Duet. It read the folder, found the message and named both decisions, but it said nothing on what was built. Charlie: "it doesn't work. I want it to be more sepeific".
+- **In short:** Pass 2: Charlie reads what was delivered; the verdict is still to come | Pass 1: not right: the printout says too little, and Claude Duet needs a setup of its own
+- **What happened:** Pass 2: Charlie read what was delivered and asked for the exact status file of the 30 minutes. Charlie also wrote "Do not parse the dummies.", which can mean the printout or the pause, so nothing was paused and the three made-up tasks go on until Charlie says otherwise. The verdict and the change of the gate's settings are still open. Pass 1: Charlie pasted a first text into Claude Duet. It read the folder, found the message and named both decisions, but it said nothing on what was built. Charlie: "it doesn't work. I want it to be more sepeific".
 - **Evidence:** A picture of the chat with Claude Duet, 2026-12-26, about 13:13.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
