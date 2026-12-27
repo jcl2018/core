@@ -6,7 +6,7 @@
 - **Result:** The task is built and has run once with the real core scheduler, which kept nothing. Core joins the scheduler with two files, and nothing in core calls them. The checks and an independent checker come next.
 - **Files and lines:** New: `schedule/task.py` 226 lines and `schedule/task.toml` 5 lines. Changed: `test.py` 3259 lines, `breaks.py` 1001 lines, `CLAUDE.md` 17 lines. The files and messages of the first design are taken out: `duet.py` is gone, and `run.py`, `page.py` and `PRINCIPLES.md` are as they are in main.
 - **Needs Charlie:** Nothing until step 7.
-- **Now at:** Step 5. Build
+- **Now at:** Step 6. Evidence
 - **Ways back taken:** a fault in its own promises: back to 5 (2 times); the want is new: back to 2 (once); from scratch: back to 1 (once)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Not read yet
