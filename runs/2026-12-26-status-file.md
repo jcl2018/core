@@ -3,9 +3,9 @@
 ## Summary
 
 - **Goal:** "then the second run handesl adding core status to fit in this format"
-- **Result:** This is the second of two runs now: core joins the core scheduler with a task that says how its runs stand. It waits until the first run, the repo core-scheduler, is merged. Nothing of it is built.
+- **Result:** This is the second of two runs now: core joins the core scheduler with a task that says how its runs stand. The first run, the repo core-scheduler, is shipped. Nothing of this one is built.
 - **Files and lines:** None yet. The build of the first design stays saved on this branch and is not used.
-- **Needs Charlie:** Nothing: this run waits until the run Core scheduler is merged. Then I ask for the yes to the promises below.
+- **Needs Charlie:** Your yes to the three promises below, and to dropping the fourth.
 - **Now at:** Step 3. Yes
 - **Ways back taken:** a fault in its own promises: back to 5 (2 times); the want is new: back to 2 (once); from scratch: back to 1 (once)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
@@ -107,7 +107,7 @@ Promises: 1, 2, 3, 4
 
 - **Who:** Charlie
 - **In short:** Pass 1: "yes, start building"
-- **What happened:** Not asked yet for the second run. Pass 1: Charlie looked at five promises, asked about three of them: "are they necessary?", and kept two. To those two and the folder "Core status" in Dropbox, under 06_Projects, he said: "yes, start building".
+- **What happened:** Asked on 2026-12-26, after the first run was shipped. Pass 1: Charlie looked at five promises, asked about three of them: "are they necessary?", and kept two. To those two and the folder "Core status" in Dropbox, under 06_Projects, he said: "yes, start building".
 - **Evidence:** Charlie's message in the chat of 2026-12-26, about 10:28.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
