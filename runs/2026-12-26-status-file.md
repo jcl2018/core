@@ -81,13 +81,13 @@ Promises: 1, 2, 3, 4
 | 3 | The task only looks | It uses the scripts of core to read, and writes nothing. No script of core calls it | How many files it reads grows with the runs; now it takes half a second |
 | 4 | No message of its own any more: your turn stands under NEEDS YOU | Dropped. The script and the messages of the first design are taken out, and NEEDS YOU takes their place | Nothing |
 
-- **Totals:** 59 of 59 promises pass, 3 of them new. 529 of 532 planted faults are caught in one full pass, 61 of them new. Two of the other three could only be tried when the table had the new promises, and are caught now. The last one is an old gap that you know (#14, #16). The tests grew by 325 lines, and what they test by 236.
+- **Totals:** 59 of 59 promises pass, 3 of them new. 531 of 532 planted faults are caught in one full pass, 61 of them new. The one miss is an old gap that you know (#14, #16). The tests grew by 325 lines, and what they test by 236.
 - **For accepting:** It is one small script that only reads. The scheduler's own rules accept its answer. A checker that did not build it tried it with about 45 made-up states and 11 older versions of real reports, and every decision on the page was in the answer.
 - **Against accepting:** The table shows ten runs and cuts long names. The other runs are only in the record. Each record keeps the full background, about 70 thousand signs now, so Dropbox grows by about 3 MB a day while five runs are open.
 - **Faults not fixed:** [25 planned](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3Afault%20-label%3Aaccepted), [11 accepted](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3Afault%20label%3Aaccepted)
 - **Weak checks:** [86 open](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3A%22weak%20check%22)
 - **Rests on Claude:** [22 things no script can see](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3A%22rests%20on%20Claude%22)
-- **Warnings passed:** Work time in one run: 3.1 of 3 hours, 0.1 more; Planted faults: 532 of 400 faults, 132 more; Time for all checks: 50.5 of 30 seconds, 20.5 more
+- **Warnings passed:** Work time in one run: 3.1 of 3 hours, 0.1 more; Planted faults: 532 of 400 faults, 132 more; Time for all checks: 51.1 of 30 seconds, 21.1 more
 - **Short list:** The tests, 1: drop, because no promise carries the mark "must never break"; the other proposals are the ones in the run "Tidy up older promises", so nothing new is asked here
 
 ## Step 1. Goal
