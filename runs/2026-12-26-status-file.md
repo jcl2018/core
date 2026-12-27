@@ -5,7 +5,7 @@
 - **Goal:** "then the second run handesl adding core status to fit in this format"
 - **Result:** waiting for your verdict at step 7. The task is built, read three times by an independent checker, and joined to the core scheduler on this computer. Its answer is in your status file and in the email of every 30 minutes.
 - **Files and lines:** New: `schedule/task.py` 235 lines and `schedule/task.toml` 5 lines. Changed: `test.py`, `breaks.py` and one line in `CLAUDE.md`. The files and messages of the first design are taken out: `duet.py` is gone, and `run.py`, `page.py` and `PRINCIPLES.md` are as they are in main.
-- **Needs Charlie:** The three decisions below.
+- **Needs Charlie:** The two decisions below.
 - **Now at:** Step 7. Real run
 - **Ways back taken:** a fault in its own promises: back to 5 (4 times); the want is new: back to 2 (once); from scratch: back to 1 (once)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
@@ -15,8 +15,7 @@
 | # | Decision | Claude recommends | Why | Reply |
 | --- | --- | --- | --- | --- |
 | 1 | Is Core status what you want? Look at the part Core status in the email or in status.txt | Right | All three promises are met, and nothing in core waits for it. After "right" it goes to GitHub and stays joined | "right" or "not right", and what is wrong |
-| 2 | Pause the three made-up tasks, dummy 5 min, dummy 30 min and shop watch? | Pause them | They only showed that the emails work, and one of them writes to you every 5 minutes. "start" brings each one back | "pause the dummies" or "keep them" |
-| 3 | May I first merge a tiny change of two lines on GitHub, so that the ship gate knows the two new files? | Yes | The gate refuses new files that it does not know, and it reads its list only from GitHub. The same was done for the earlier scripts | "yes" or "no" |
+| 2 | May I first merge a tiny change of two lines on GitHub, so that the ship gate knows the two new files? | Yes | The gate refuses new files that it does not know, and it reads its list only from GitHub. The same was done for the earlier scripts | "yes" or "no" |
 
 ## The promises of this run
 
@@ -156,13 +155,13 @@ Promises: 1, 2, 3, 4
 - **Evidence:** The list of the checker, and what step 5 says about each fix.
 - **What changed:** See step 5.
 - **Problems and fixes:** See step 5.
-- **Still open:** How it reads for Charlie in a real email.
+- **Still open:** How it reads for Charlie in a real email. The skill `/review` has not read this version yet; it does before anything goes to GitHub.
 
 ## Step 7. Real run
 
 - **Who:** Charlie reads the status printout and the real output, and gives the verdict
-- **In short:** Pass 1: not right: the printout says too little, and Claude Duet needs a setup of its own
-- **What happened:** Pass 1: Charlie pasted a first text into Claude Duet. It read the folder, found the message and named both decisions, but it said nothing on what was built. Charlie: "it doesn't work. I want it to be more sepeific".
+- **In short:** Pass 2: the made-up tasks go on; the verdict is still to come | Pass 1: not right: the printout says too little, and Claude Duet needs a setup of its own
+- **What happened:** Pass 2: Charlie read what was delivered and answered one of three questions, whether to pause the three made-up tasks: "Do not parse the dummies." They go on. The verdict and the change of the gate's settings are still open. Pass 1: Charlie pasted a first text into Claude Duet. It read the folder, found the message and named both decisions, but it said nothing on what was built. Charlie: "it doesn't work. I want it to be more sepeific".
 - **Evidence:** A picture of the chat with Claude Duet, 2026-12-26, about 13:13.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
