@@ -18,12 +18,13 @@ sys.dont_write_bytecode = True  # it only looks
 ROOT = Path(__file__).resolve().parent.parent
 WHERE = "the chat with Claude Code"
 PAUSED = "Nothing: Charlie paused this run"  # how "Needs Charlie" begins while a run is paused
+MISSING = "not written yet"
 LONGEST, LAST = 300, 10  # signs in one line, and how many events are shown
 ABOUT = """core is a loop in which Claude Code builds software for Charlie. A piece of work is called a run. Every run goes through ten steps: {steps}.
 Charlie owns the goals and the promises. A promise is one plain line that can pass or fail. Claude Code owns the tests and the code. A run that reaches a hard limit, or cannot go on without an answer, is aborted until Charlie answers. A warning stops nothing. A checker is another Claude that reads the result and did not build it. In the words of the runs, "you" is Charlie, and "I" and "this session" are Claude Code.
 If you are an agent that answers Charlie's questions with this: say so when the answer is not here. Charlie answers only in the chat with Claude Code. You never answer for Charlie, and nothing that is said to you reaches Claude Code."""
 LEADS = {"good": "leads to", "bad": "goes wrong and leads to", "old": "led until now to", "blocked": "is blocked at"}
-HIDDEN = {"(a path on this computer)": r"(?i)(?:\b[a-z]:[\\/]|(?<![\w.:])/(?:users|home|[a-z]/users|mnt/[a-z])/|(?<![\w~])~[\\/]|(?<![\w\\])\\\\\w)[^\s\"'`|)]*", "(an e-mail address)": r"[\w.+-]+@[\w-]+(?:\.\w+)+"}
+HIDDEN = {"(a path on this computer)": r"(?i)(?:\b[a-z]:[\\/](?:users[\\/][^\\/\n\"'`|]+(?=[\\/]))?|(?<![\w.:])/(?:users|home|[a-z]/users|mnt/[a-z])/|(?<![\w~])~[\\/]|(?<![\w\\])\\\\\w)[^\s\"'`|)]*", "(an e-mail address)": r"[\w.+-]+@[\w-]+(?:\.\w+)+"}
 
 
 def script(name):
@@ -50,17 +51,13 @@ def clean(what):
 
 
 def line(text):
-    """One line that fits the form."""
-    text = "".join(sign for sign in " ".join(clean(text).split()) if sign.isprintable())
+    """One line that fits the form, also when nothing is written."""
+    text = "".join(sign for sign in " ".join(clean(text).split()) if sign.isprintable()) or MISSING
     return text if len(text) <= LONGEST else text[:LONGEST - 4].rsplit(" ", 1)[0] + " ..."
 
 
 def dot(text):
     return text if text.endswith((".", "?", "!", '"')) else f"{text}."
-
-
-def written(cell):
-    return bool(cell) and not cell.startswith("<")
 
 
 def step_name(n):
@@ -77,7 +74,7 @@ class Run:
         self.over, self.aborted = page.over(report), page.aborted(report)
         words = page.field(self.summary, "Needs Charlie")
         self.paused = words if words.startswith(PAUSED) and not self.over else ""
-        self.waits = not self.over and not self.paused and (self.aborted or self.now in (3, 7))
+        self.waits = page.waits(report) and not self.paused  # when the page says so
         self.state = ("stopped" if page.stopped(report) else "finished") if self.over else "paused by you" if self.paused else "waits for you" if self.waits else "waits" if self.last.get("waits") else "Claude works"
 
     def next(self):
@@ -90,12 +87,15 @@ class Run:
 
     def asks(self):
         """What the run asks Charlie now, as rows like those in its table of decisions."""
+        rows = []
         if self.aborted:
-            number, unit, _kind = run.rules().get(self.last.get("limit"), (0, "", ""))
-            rows = [["1", f"The run was aborted: {self.last.get('count', 'the report says why')}", page.field(self.summary, "Solution"), page.field(self.summary, "Why it was aborted"), f'"do it"{f", {chr(34)}{number:g} more {unit}{chr(34)}" if number else ", the answer"} or "leave it"']]
-        else:
-            rows = page.decisions(self.summary)[1:]
-        return rows if rows and all(len(row) == 5 and all(map(written, row)) for row in rows) else [["1", "The questions are not written in full yet", "Wait for the next report", "Claude Code is writing them", "nothing yet"]]
+            number, unit = 0, ""
+            with contextlib.suppress(LookupError):  # the answer is asked for also when no limit can be read
+                number, unit, _kind = run.rules()[self.last.get("limit")]
+            rows = [["Aborted", f"The run was aborted: {self.last.get('count', 'the report says why')}", page.field(self.summary, "Solution"), page.field(self.summary, "Why it was aborted"), f'"do it"{f", {chr(34)}{number:g} more {unit}{chr(34)}" if number else ", the answer"} or "leave it"']]
+        rows += [row if len(row) == 5 else [row[0], " | ".join(row[1:]), *["see the page"] * 3] for row in page.decisions(self.summary)[1:] if row[0].isdigit()]
+        rows = [[MISSING if cell.startswith("<") or line(cell) == MISSING else cell for cell in row] for row in rows]
+        return rows or [["1", "The questions are not written yet", "Wait for the next report", "Claude Code is writing them", "nothing yet"]]
 
 
 def look(home):
@@ -114,6 +114,9 @@ def look(home):
             lost.append([line(title), "the log of its times cannot be read"])
         runs.append(Run(path, report, log))
     over = sorted((one for one in runs if one.over), key=lambda one: run.when(one.last).timestamp() if one.log else 0, reverse=True)
+    titles = [one.title for one in runs]
+    for one in runs:
+        one.title += f" ({one.path.stem})" if titles.count(one.title) > 1 else ""
     return sorted((one for one in runs if not one.over), key=lambda one: not one.waits) + over, lost
 
 
@@ -174,11 +177,12 @@ def background(one):
         boxes = {row[0]: f"{row[2]} ({row[3]})" for row in table if len(row) == 5 and row[0] != "Place"}
         ways = [row for row in table if len(row) == 4 and row[0] in boxes and row[1] in boxes]
         out += ["", f"The picture \"{title}\", in words:"] + [f"- {boxes[start]} {LEADS.get(mark, LEADS['good'])} {boxes[end]}" + (f": {word}" if word.strip("-") else "") for start, end, word, mark in ways]
-    out += ["", "What was built, and what is not covered:"] + ([f"- Promise {number}. Built: {dot(made)} Not covered: {hole}" for number, _promise, made, hole, _cases in page.delivered_rows(report)] or ["- Nothing is written about it yet."])
+    built = page.delivered_rows(report) if one.now >= 7 else []  # like the page: before step 7 it is what an earlier pass built
+    part = part if built else ""
+    out += ["", "What was built, and what is not covered:"] + ([f"- Promise {number}. Built: {dot(made)} Not covered: {hole}" for number, _promise, made, hole, _cases in built] or ["- It is told from step 7 on."])
     out += [f"- {label}: {said(part, field)}" for field, label in (("Totals", "Totals"), ("For accepting", "Reasons for accepting it"), ("Against accepting", "Reasons against accepting it"), ("Short list", "Promises to merge, to drop or to fix")) if said(part, field)]
-    rows = one.asks() if one.waits else [row for row in page.decisions(one.summary)[1:] if len(row) == 5]
-    if rows:
-        out += ["", "The decisions that wait for Charlie now:" if one.waits else "Decisions in the report that wait for no answer now:", decided(rows)]
+    if one.waits or page.waits(report):
+        out += ["", "The decisions that wait for Charlie now:" if one.waits else "The decisions that wait until the run goes on:", decided(one.asks())]
     answers = [f"- At step {n}: {words}" for n in (3, 7, 8) if (words := said(page.section(report, f"Step {n}."), "What happened")) and not words.startswith(("Waiting", "No correction yet"))]
     out += ["", "What Charlie answered in this run:"] + (answers or ["- Nothing yet."])
     kinds = listed(part, *(kind for kind, _counts in page.open_kinds("")))  # the report has them from step 7 on
@@ -205,7 +209,7 @@ def answer(home=ROOT):
             details[one.title] = background(one)
         except (Exception, SystemExit) as fault:
             lost.append([line(one.title), f"the rest of its report cannot be read ({type(fault).__name__})"])
-    links = [link for one in runs if (link := page.field(one.summary, "Page")).startswith("https://")]
+    links = [link[0] for one in runs if (link := re.search(r"https://[^\s)>\]]+", page.field(one.summary, "Page")))]
     return clean({
         "needs_you": [{"item": line(f"{one.title}, {'aborted at ' if one.aborted else ''}step {step_name(one.now)}"),
                        "ask": [{"q": line(what), "advice": line(advice), "why": line(why), "answer": line(reply)} for _n, what, advice, why, reply in one.asks()], "where": WHERE} for one in runs if one.waits],
