@@ -3,10 +3,10 @@
 ## Summary
 
 - **Goal:** "this repo, similar to the original purpose of the Gented template, should be a template and can be easily converted to other stuff."
-- **Result:** Other repos can use the loop: one session, one page, one list of guardrails. The list of tools is gone, and nothing private goes to GitHub is a guardrail with the number 0. All 62 promises pass. Charlie said it is right.
-- **Files and lines:** 15 files, about 2200 lines added and 150 taken out. New: `loop/scripts/adopt.py`, `tests/adopt.py` and `CHANGELOG.md`.
-- **Needs Charlie:** Nothing. He said to finish it.
-- **Now at:** Step 5. Build
+- **Result:** Other repos can use the loop: one session, one page, one list of guardrails. Nothing private goes to GitHub is a guardrail with the number 0. Two rules came in at the end: what Charlie controls, and that Claude asks before step 7 when a promise can't be fully kept. All 67 promises pass.
+- **Files and lines:** 18 files, about 2350 lines added and 150 taken out. New: `loop/scripts/adopt.py`, `tests/adopt.py` and `CHANGELOG.md`.
+- **Needs Charlie:** Nothing.
+- **Now at:** Step 9. Clean-up
 - **Made with:** core without a version number (this run brings the first one), gstack 1.114.1.0; from step 7: core 1.0.0, gstack 1.114.1.0
 - **Aborted before:** 3 hours of work. Why: about 110 minutes in which nobody worked were counted as work, while this run waited for the run "Findings become runs" (issue #116). Solution: go on; the build is finished and waits for its full run of planted faults. Charlie: "Like this building run limit, building time limit, idle hour. Should be a warning."
 - **Ways back taken:** no: back to 2 (2 times); the want is new: back to 2 (once)
@@ -16,7 +16,7 @@
 
 | # | Decision | Claude recommends | Why | Reply |
 | --- | --- | --- | --- | --- |
-| 1 | Is this what you want? | Right | All 62 promises pass, and 597 of 598 planted faults are caught. The one miss is an old gap that you know (#14, #16) | "right", or what is wrong |
+| 1 | Is this what you want? | Right | All 67 promises pass, and 672 of 673 planted faults are caught. The one miss is an old gap that you know (#14, #16) | "right", or what is wrong |
 | 2 | The line "Private things going to GitHub" is a hard limit: what holds a key does not go out, and the run goes on. Claude chose this kind. Keep it? | Yes | A key that is public once is lost, so a warning comes too late | "yes", or "only a warning" |
 | 3 | The scripts of the loop stay at the top of core. The drawing you approved shows them in a folder of their own. Leave them there? | Yes | No promise needs the move, and it would touch every open run | "yes", or "move them" |
 | 4 | The plain title of a private run can get into a public issue of core (#160), found at step 7. Add it to the run "Fix the open issues that matter"? | Yes | That run is being built now, so the fix comes soon after the first private repo. Until then Claude checks the texts itself | "yes", or "later" |
@@ -229,7 +229,7 @@ Promises: 8, 9
 | 8 | Charlie controls what is promised, whether the result is right, and anything that can't be undone. Claude controls the rest. | The rule stands in `PRINCIPLES.md` and `CLAUDE.md`, with what can't be undone: money, keys, a message to somebody else, a deletion of something you may want back. | No script sees what Claude decides in the chat; the rule itself rests on Claude |
 | 9 | When a promise can't be fully kept, Claude asks Charlie before step 7 and doesn't just note it. | Claude asks with the next message. Without an answer the question comes instead of step 7. A report with a gap fails until your words stand next to it. | A gap that neither Claude nor the checker names is seen by no script |
 
-- **Totals:** 62 of 62 promises pass, 6 of them new. 597 of 598 planted faults are caught, 23 of them only because the check crashed.
+- **Totals:** 67 of 67 promises pass, 8 of them new. 672 of 673 planted faults are caught, 23 of them only because the check crashed.
 - **For accepting:** The two changes you asked for make the loop smaller: no list of tools to keep, and one count for everything private. A checker that did not build it read it again and again, walked an empty made-up repo from adopting to its first merge, and has nothing left. Every fault it found has a check that failed first.
 - **Against accepting:** No real repo has adopted core yet; the run of another repo that showed the gap was worked by the same steps, without the scripts of core. No script stands between Claude and the push itself, so the search before it rests on Claude. The tests of this run are slow: all checks once took more than 4 minutes on a full computer, because they build real little repos.
 - **Faults not fixed:** [20 planned](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3Afault%20-label%3Aaccepted), [11 accepted](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3Afault%20label%3Aaccepted)
@@ -314,8 +314,8 @@ Promises: 8, 9
 ## Step 7. Real run
 
 - **Who:** Charlie reads the status printout and the real output, and gives the verdict
-- **In short:** Pass 1: "6 is unnecessary", and 4 is a "candidate for guardrail" | Pass 4: Charlie: "Yes"
-- **What happened:** Pass 4: Charlie read what was delivered, asked what the third decision means, and answered "I want them tidy": the scripts of the loop move into one folder. That is a promise in the run "Tidy up older promises", because three open runs change the same files now. To the other three points, with the advice to answer "right, yes to all", Charlie answered "Yes": the build is right; the line on private things stays a hard limit; and the fault #160, found at this step, joins the run "Fix the open issues that matter". Pass 1: Charlie read what was delivered and asked: "I'm not sure about 4 and 6. What are they? Are they necessary?" Claude explained both. Charlie's verdict was not right: "So 6 is unnecessary. For 4, I'm thinking it's more like a guardrail, candidate for guardrail. It shouldn't be, and then it goes to adoption part."
+- **In short:** Pass 1: "6 is unnecessary", and 4 is a "candidate for guardrail" | Pass 4: Charlie: "Yes" | Pass 5: Charlie: "yes to all three, then finish the adoption"
+- **What happened:** Pass 4: Charlie read what was delivered, asked what the third decision means, and answered "I want them tidy": the scripts of the loop move into one folder. That is a promise in the run "Tidy up older promises", because three open runs change the same files now. To the other three points, with the advice to answer "right, yes to all", Charlie answered "Yes": the build is right; the line on private things stays a hard limit; and the fault #160, found at this step, joins the run "Fix the open issues that matter". Pass 1: Charlie read what was delivered and asked: "I'm not sure about 4 and 6. What are they? Are they necessary?" Claude explained both. Charlie's verdict was not right: "So 6 is unnecessary. For 4, I'm thinking it's more like a guardrail, candidate for guardrail. It shouldn't be, and then it goes to adoption part." Pass 5: Charlie approved the two new promises and asked for the end of this run in the same message: "yes to all three, then finish the adoption". Claude reads that as the word to ship once both are in and proven, so there was no further stop here. The two rules themselves were not shown to Charlie again after they were built.
 - **Evidence:** The page and the messages in the chat of 2026-12-25 and 2026-12-26.
 - **What changed:** Pass 4: `GUARDRAILS.md`: the line on private things carries Charlie's word on its kind.
 - **Problems and fixes:** None.
@@ -324,8 +324,8 @@ Promises: 8, 9
 ## Step 8. Correction
 
 - **Who:** Charlie says what is wrong; Claude goes back to step 4 or step 2
-- **In short:** Pass 1: a new want: two promises change, so back to step 2 | Pass 4: no correction
-- **What happened:** Pass 1: Charlie said "modify the purposes and fix this one". No promise was broken. The want is new, so the run goes back to step 2 with changed promises for Charlie's yes. Pass 4: No correction was needed: Charlie called the build right.
+- **In short:** Pass 1: a new want: two promises change, so back to step 2 | Pass 4: no correction | Pass 5: no correction
+- **What happened:** Pass 1: Charlie said "modify the purposes and fix this one". No promise was broken. The want is new, so the run goes back to step 2 with changed promises for Charlie's yes. Pass 4: No correction was needed: Charlie called the build right. Pass 5: Nothing came back.
 - **Evidence:** Charlie's message in the chat of 2026-12-25, about 22:24. Pass 4: step 7.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
@@ -334,14 +334,14 @@ Promises: 8, 9
 ## Step 9. Clean-up
 
 - **Who:** Charlie approves the cuts at step 7; Claude deletes what he approved, brings this report up to date and commits the run on its branch
-- **In short:** nothing is cut; the run is committed on its branch
-- **What happened:** Nothing is deleted at this step. The list of tools went at step 5, on Charlie's words. One small fix came after the full pass of planted faults; the 24 planted faults of the check it touches were tried again alone and are caught. The merge of main changed no script. All planted faults were tried again on it before the ship step, as the rules ask.
+- **In short:** nothing is cut; the run is committed on its branch | Pass 5: nothing is cut
+- **What happened:** Nothing is deleted at this step. The list of tools went at step 5, on Charlie's words. One small fix came after the full pass of planted faults; the 24 planted faults of the check it touches were tried again alone and are caught. The merge of main changed no script. All planted faults were tried again on it before the ship step, as the rules ask. Pass 5: One finding of the checker is planned as an issue: Core status leaves out the runs of other repos (#173).
 - **Evidence:** `TESTED.md`. `git log` on the branch `run/2026-12-25-adopt-in-other-repos`.
 - **What changed:** This report and the words in `GUARDRAILS.md`.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
 - **Proposed deletions:** None.
-- **Breaks caught:** 597 of 598. The one that is missed is the weak check #16.
+- **Breaks caught:** 672 of 673. The one that is missed is the weak check #16.
 
 ## Step 10. Ship
 

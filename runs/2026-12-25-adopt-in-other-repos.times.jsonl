@@ -43,3 +43,6 @@
 {"at": "2026-12-28T08:49:52-08:00", "step": "3", "turn": "Charlie", "left": 123, "runs": 6}
 {"at": "2026-12-28T08:49:52-08:00", "step": "4", "turn": "Claude", "left": 123, "runs": 6}
 {"at": "2026-12-28T08:50:09-08:00", "step": "5", "turn": "Claude", "left": 118, "runs": 6}
+{"at": "2026-12-28T10:36:15-08:00", "step": "6", "turn": "Claude", "left": 93, "runs": 6}
+{"at": "2026-12-28T10:36:15-08:00", "step": "7", "turn": "Charlie", "left": 23, "runs": 6}
+{"at": "2026-12-28T10:36:16-08:00", "step": "9", "turn": "Claude", "left": 23, "runs": 6}
