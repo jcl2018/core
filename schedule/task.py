@@ -2,7 +2,7 @@
 
     python task.py     prints the answer and changes nothing
 
-Only this script knows that it is there: `run.py`, `page.py` and the checks never call it. It uses the fields, tables and
+`run.py`, `page.py` and `machine.py` never call it, so no run waits for it. It uses the fields, tables and
 logs of the reports, so a block of code never gets in, and paths of this computer, e-mail addresses and keys are left out.
 It never uses the clock, so the same state of the runs gives the same words.
 """
