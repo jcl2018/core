@@ -3,10 +3,10 @@
 ## Summary
 
 - **Goal:** "then the second run handesl adding core status to fit in this format"
-- **Result:** waiting for your verdict at step 7. The task is built, read three times by an independent checker, and joined to the core scheduler on this computer. Its answer is in your status file and in the email of every 30 minutes.
+- **Result:** Charlie said it is right. The task Core status is built, read three times by an independent checker, and joined to the core scheduler on this computer. Its answer is in the status file and in the email of every 30 minutes. All 59 promises pass.
 - **Files and lines:** New: `schedule/task.py` 235 lines and `schedule/task.toml` 5 lines. Changed: `test.py`, `breaks.py` and one line in `CLAUDE.md`. The files and messages of the first design are taken out: `duet.py` is gone, and `run.py`, `page.py` and `PRINCIPLES.md` are as they are in main.
-- **Needs Charlie:** The two decisions below.
-- **Now at:** Step 7. Real run
+- **Needs Charlie:** Nothing now. The decisions below are answered.
+- **Now at:** Step 9. Clean-up
 - **Ways back taken:** a fault in its own promises: back to 5 (4 times); the want is new: back to 2 (once); from scratch: back to 1 (once)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Read again after the last fix
@@ -160,18 +160,18 @@ Promises: 1, 2, 3, 4
 ## Step 7. Real run
 
 - **Who:** Charlie reads the status printout and the real output, and gives the verdict
-- **In short:** Pass 2: Charlie reads what was delivered; the verdict is still to come | Pass 1: not right: the printout says too little, and Claude Duet needs a setup of its own
-- **What happened:** Pass 2: Charlie read what was delivered and asked for the exact status file of the 30 minutes. Charlie also wrote "Do not parse the dummies.", which can mean the printout or the pause, so nothing was paused and the three made-up tasks go on until Charlie says otherwise. The verdict and the change of the gate's settings are still open. Pass 1: Charlie pasted a first text into Claude Duet. It read the folder, found the message and named both decisions, but it said nothing on what was built. Charlie: "it doesn't work. I want it to be more sepeific".
+- **In short:** Pass 3: Charlie: "right, merge yes" | Pass 2: Charlie reads what was delivered and asks for the exact status file | Pass 1: not right: the printout says too little, and Claude Duet needs a setup of its own
+- **What happened:** Pass 3: Charlie saw the exact email of the 30 minutes, asked what an agent can read in the file, settled how Claude Duet prints it, and then answered "right, merge yes": the build is right, and the change of the gate's settings may be merged. Pass 2: Charlie read what was delivered and asked for the exact status file of the 30 minutes. Charlie also wrote "Do not parse the dummies.", which can mean the printout or the pause, so nothing was paused and the three made-up tasks go on until Charlie says otherwise. Pass 1: Charlie pasted a first text into Claude Duet. It read the folder, found the message and named both decisions, but it said nothing on what was built. Charlie: "it doesn't work. I want it to be more sepeific".
 - **Evidence:** A picture of the chat with Claude Duet, 2026-12-26, about 13:13.
-- **What changed:** Nothing.
+- **What changed:** The gate's settings on main know the two new files: https://github.com/jcl2018/core/pull/167.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
 
 ## Step 8. Correction
 
 - **Who:** Charlie says what is wrong; Claude goes back to step 4 or step 2
-- **In short:** Pass 1: two new wants, so back to step 2
-- **What happened:** Pass 1: Charlie: "it should give me a one-time setup for a claude-code-report channel, that shecule a task and ways to one time pull the states files in dropbox", and "it should also have a templated printout. right now it doesn't printout any useful information in the duet chat?" No promise was broken. The wants are new, so the run goes back to step 2.
+- **In short:** Pass 2: no correction | Pass 1: two new wants, so back to step 2
+- **What happened:** Pass 2: No correction was needed: Charlie called the build right. Pass 1: Charlie: "it should give me a one-time setup for a claude-code-report channel, that shecule a task and ways to one time pull the states files in dropbox", and "it should also have a templated printout. right now it doesn't printout any useful information in the duet chat?" No promise was broken. The wants are new, so the run goes back to step 2.
 - **Evidence:** Charlie's message in the chat of 2026-12-26, about 13:15.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
@@ -180,14 +180,14 @@ Promises: 1, 2, 3, 4
 ## Step 9. Clean-up
 
 - **Who:** Charlie approves the cuts at step 7; Claude deletes what he approved, brings this report up to date and commits the run on its branch
-- **In short:** -
-- **What happened:** Waiting for Charlie's verdict at step 7.
-- **Evidence:** None yet.
-- **What changed:** Nothing.
+- **In short:** nothing is cut; the run is committed on its branch
+- **What happened:** Nothing is deleted in this run. The files of the first design were already taken out at step 5. Main was taken in, which brought only the new settings of the gate.
+- **Evidence:** `TESTED.md`. `git log` on the branch `run/2026-12-26-status-file`.
+- **What changed:** This report.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
-- **Proposed deletions:** None yet.
-- **Breaks caught:** None yet.
+- **Proposed deletions:** None.
+- **Breaks caught:** 531 of 532. The one that is missed is the old gap #14, #16.
 
 ## Step 10. Ship
 
