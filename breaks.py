@@ -27,8 +27,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).parent
 SKIP = shutil.ignore_patterns(".git", "pages", "__pycache__")
-P, C, T, G, S, N, L, M = "PRINCIPLES.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py", "TESTS.md", "run.py", "GUARDRAILS.md", "machine.py"
-TESTS, TESTED_BY_THEM = ["test.py", "tests/machine.py", "breaks.py"], ["PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "page.py", "run.py", "machine.py", "runs/TEMPLATE.md", "GUARDRAILS.md"]
+P, C, T, G, S, N, L, M, K = "PRINCIPLES.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py", "TESTS.md", "run.py", "GUARDRAILS.md", "machine.py", "schedule/task.py"
+TESTS, TESTED_BY_THEM = ["test.py", "tests/machine.py", "breaks.py"], ["PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "page.py", "run.py", "machine.py", "schedule/task.py", "runs/TEMPLATE.md", "GUARDRAILS.md"]
 MINE = "runs/2026-12-25-findings-become-runs.md"  # a report with the pictures of its run and the answer of the gate
 BACK = "runs/2026-12-24-flowchart-and-decision-table.md"  # a finished report of a run that went back to step 4
 R = "runs/2026-12-24-status-printout.md"  # a finished report to break
@@ -582,6 +582,67 @@ BREAKS = [
     ("m_side", "planted faults go on starting while other heavy work waits", swap("breaks.py", "not findings" + ".waits() and ", "")),
     ("m_side", "the look at the computer is not passed on", swap("breaks.py", "side_by_side(faults, attempt, " + "room)", "side_by_side(faults, attempt, lambda: True)")),
     ("m_side", "the planted faults look at the processor only", swap("breaks.py", "machine.full(machine" + ".measure(), allowed)", "machine.full(machine.measure()[:1], allowed)")),
+    ("j_answer", "the task joins under another cadence", swap("schedule/task.toml", "30min", "5min")),
+    ("j_answer", "a run at step 7 asks nothing", swap(K, "page.waits(report) and", "page.waits(report) and self.now != 7 and")),
+    ("j_answer", "an aborted run asks nothing", swap(K, "page.waits(report) and", "page.waits(report) and not self.aborted and")),
+    ("j_answer", "a run asks something at every step", swap(K, "page.waits(report) and", "self.now > 1 and")),
+    ("j_answer", "a decision that the page shows between two stops is left out", swap(K, ' or not words.startswith("Nothing"))', ")")),
+    ("j_answer", "a decision that Charlie has answered is asked again", swap(K, ' or not words.startswith("Nothing"))', " or True)")),
+    ("j_answer", "words that are left in the summary silence a stop", swap(K, '(self.aborted or self.now in (3, 7) or not', '(not')),
+    ("j_answer", "a decision without a plain number is left out", swap(K, "page.decisions(self.summary)[1:]]", "page.decisions(self.summary)[1:] if row[0].isdigit()]")),
+    ("j_answer", "a cell that begins with a sign of its own counts as not written", swap(K, 're.fullmatch(r"<[^<>]*>", cell)', 'cell.startswith("<")')),
+    ("j_answer", "signs that nobody sees break the form", swap(K, "for sign in \" \".join(clean(text).split()) if sign.isprintable()", "for sign in \" \".join(clean(text).split())")),
+    ("j_answer", "a run that waits for the computer is not blocked", swap(K, 'if self.last.get("waits") else', 'if self.last.get("other") else')),
+    ("j_answer", "a background that cannot be made is not told", swap(K, 'lost.append([line(one.title), f"the rest', 'len([line(one.title), f"the rest')),
+    ("j_answer", "the words to answer an abort at a limit are left out", swap(K, "if number else", "if False else")),
+    ("j_background", "a path takes the words behind it along", swap(K, "(?-i: [A-Z]", "(?: [a-z]")),
+    ("j_answer", "one row that is not right hides the others", swap(K, "        return rows or [[", "        return rows if rows and not any(MISSING in row for row in rows) else [[")),
+    ("j_answer", "a row that a sign cuts in parts is left out", swap(K, "for row in page.decisions(self.summary)[1:]]", "for row in page.decisions(self.summary)[1:] if len(row) == 5]")),
+    ("j_answer", "words behind the link to the page break the form", swap(K, 'https://[\\w./#?=&%+~:-]+', "https://.+")),
+    ("j_answer", "an aborted run leaves out the decisions on its table", swap(K, "        rows += [row if", "        rows = rows or [row if")),
+    ("j_answer", "an empty line does not fit the form", swap(K, "if sign.isprintable()) or MISSING", "if sign.isprintable())")),
+    ("j_answer", "the background cuts a long decision", swap(K, "== MISSING else cell for cell in row]", "== MISSING else line(cell) for cell in row]")),
+    ("j_answer", "a stopped run stands as finished", swap(K, '"stopped" if page.stopped(report) else "finished"', '"finished"')),
+    ("j_answer", "the background leaves out why a run was aborted", swap(K, '"Why it was aborted", "Solution", "Not saved", "Aborted before", ', "")),
+    ("j_answer", "a run whose questions are not written yet is silent", swap(K, " for one in runs if one.waits],", " for one in runs if one.waits and (one.aborted or len(page.decisions(one.summary)) > 1)],")),
+    ("j_answer", "a run that Charlie paused asks something", swap(K, " and not self.paused and (", " and (")),
+    ("j_answer", "a paused run has no line", swap(K, "one.next()] for one in runs]", "one.next()] for one in runs if not one.paused]")),
+    ("j_answer", "a paused run looks as if it goes on", swap(K, "for one in open_ones if not one.paused]", "for one in open_ones]")),
+    ("j_answer", "a long decision does not fit the form", swap(K, "if len(text) <= LONGEST else", "if True else")),
+    ("j_answer", "the advice is left out", swap(K, '"advice": line(advice)', '"advice": "see the page"')),
+    ("j_answer", "the words to answer with are left out", swap(K, '"answer": line(reply)', '"answer": "yes"')),
+    ("j_answer", "the run that waits for Charlie does not stand first", swap(K, "key=lambda one: not one.waits) + over", "key=lambda one: one.waits) + over")),
+    ("j_answer", "the finished runs stand in the order of their names", swap(K, "run.when(one.last).timestamp() if one.log else 0", "0")),
+    ("j_answer", "the last events stand with the oldest first", swap(K, "key=lambda one: one[:3], reverse=True)", "key=lambda one: one[:3])")),
+    ("j_answer", "the words change with the time", swap(K, "ended(path, run.read_log(run.log_of(path)))", "run.looked(path, run.read_log(run.log_of(path)), run.datetime.now().astimezone())")),
+    ("j_answer", "a run that waits for another one is not blocked", swap(K, 'if one.state == "waits"]', 'if one.state == "blocked"]')),
+    ("j_answer", "the link to the page is left out", swap(K, "for link in links[:1]", "for link in links[:0]")),
+    ("j_background", "the background leaves out the old words of a promise", swap(K, 'if old.strip("- ") else', "if False else")),
+    ("j_background", "the background leaves out what is not covered", swap(K, " Not covered: {hole}", "")),
+    ("j_background", "the background leaves out the reasons of a decision", swap(K, "Why: {dot(why)} The words", "The words")),
+    ("j_background", "the background leaves out what Charlie answered", swap(K, "for n in (3, 7, 8) if", "for n in () if")),
+    ("j_background", "the background leaves out the pictures", swap(K, "ways = [row for row in table if", "ways = [row for row in table if False and")),
+    ("j_background", "the background of a paused run is left out", swap(K, "    for one in open_ones:\n", "    for one in [one for one in open_ones if not one.paused]:\n")),
+    ("j_background", "the background leaves out the open issues", swap(K, '"issues": issues(home)', '"issues": ""')),
+    ("j_background", "a crossed arrow is told as one that leads there", swap(K, '"is blocked at"', '"leads to"')),
+    ("j_background", "the background shows test cases", swap(K, "Not covered: {hole}", "Not covered: {hole} {_cases}")),
+    ("j_background", "the answer shows a path of this computer", swap(K, 'r"(?i)(?:', 'r"(?i)never(?:')),
+    ("j_background", "the answer shows an e-mail address", swap(K, '"(an e-mail address)": r"', '"(an e-mail address)": r"never')),
+    ("j_background", "the answer shows a key", swap(K, "HIDDEN | {", "HIDDEN or {")),
+    ("j_background", "an agent may answer for Charlie", swap(K, "You never answer for Charlie", "You may answer for Charlie")),
+    ("j_background", "of two runs with the same name one is lost", swap(K, "if titles.count(one.title) > 1 else", "if False else")),
+    ("j_background", "the background tells what an earlier pass built", swap(K, "if one.now >= 7 else []", "if True else []")),
+    ("j_background", "the background has the first decision only", swap(K, "for number, what, advice, why, reply in rows)", "for number, what, advice, why, reply in rows[:1])")),
+    ("j_background", "the background of a paused run leaves out its decisions", swap(K, "if one.waits or page.waits(report):", "if one.waits:")),
+    ("j_background", "the open issues are the ones of an old main", swap(K, "newest.stdout if not newest.returncode else", "")),
+    ("j_background", "the planned faults are left out", swap(K, "*planned] if planned else [])", "] if planned else [])")),
+    ("j_background", "the second name of a person stays when a path is hidden", swap(K, "(?:users[\\\\/][^", "(?:nobody[\\\\/][^")),
+    ("j_looks", "the task leaves files behind", swap(K, "sys.dont_write_bytecode = True", "sys.dont_write_bytecode = False")),
+    ("j_looks", "the task writes into the log of a run", swap(K, "log = ended(path, run.read_log(run.log_of(path)))", "log = run.look(path, run.datetime.now().astimezone())")),
+    ("j_looks", "a step calls the task", swap(N, "import contextlib\n", "import contextlib  # schedule/task.py is called at each step\n")),
+    ("j_looks", "a report that cannot be read stops the task", swap(K, "except ValueError as fault", "except KeyError as fault")),
+    ("j_looks", "a log that cannot be read stops the task", swap(K, "        except SystemExit:\n", "        except KeyError:\n")),
+    ("j_looks", "a log that cannot be read is not told", swap(K, 'lost.append([line(title), "the log of its times cannot be read"])', "pass")),
 ]
 
 

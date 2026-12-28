@@ -1,0 +1,5 @@
+id = "core-status"
+title = "Core status"
+every = "30min"
+run = ["python", "task.py"]
+time_limit = 60
