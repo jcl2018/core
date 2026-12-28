@@ -346,10 +346,10 @@ Promises: 8, 9
 ## Step 10. Ship
 
 - **Who:** Claude, after Charlie's "right" at step 7
-- **In short:** version 1.0.0 is merged into main
-- **What happened:** The branch was searched for private things right before the push, by the script and by hand for the forms it does not know, and holds made-up test values only. Two readers with a clean context looked at the texts and at what the checks cover; what they found is planned (#174 to #179). `python test.py merge` runs every check once more and merges only when all pass; it sets the tag 1.0.0.
+- **In short:** `/gstack-ship`: every check passes; five faults and one group of missing checks are planned; version 1.0.0 is merged into main
+- **What happened:** `/gstack-ship` compared the branch with `main` and ran the test command. The branch was searched for private things right before the push, by the script and by hand for the forms it does not know, and holds made-up test values only. Two readers with a clean context looked at the texts and at what the checks cover; what they found is planned (#174 to #179). `python test.py merge` runs every check once more and merges only when all pass; it sets the tag 1.0.0.
 - **Evidence:** `python test.py` says "67 of 67 promises pass" on the commit that was pushed. The pull request below.
 - **What changed:** Only this report.
-- **Problems and fixes:** None.
+- **Problems and fixes:** The first try to merge was refused, because this step did not say what `/gstack-ship` found; now it does. GitGuardian, an outside service that reads each pull request, reports three passwords. Claude looked at each place: two are an example file with names and no values, and one is a made-up password in a check, which this repo needs to try its own search. No real key is there, so nothing was taken out, and the mark of that service stays red.
 - **Still open:** Nothing.
 - **Pull request:** https://github.com/jcl2018/core/pull/180
