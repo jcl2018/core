@@ -6,7 +6,7 @@
 - **Result:** Charlie said it is right. The task Core status is built, read three times by an independent checker, and joined to the core scheduler on this computer. Its answer is in the status file and in the email of every 30 minutes. All 59 promises pass.
 - **Files and lines:** New: `schedule/task.py` 235 lines and `schedule/task.toml` 5 lines. Changed: `test.py`, `breaks.py` and one line in `CLAUDE.md`. The files and messages of the first design are taken out: `duet.py` is gone, and `run.py`, `page.py` and `PRINCIPLES.md` are as they are in main.
 - **Needs Charlie:** Nothing now. The decisions below are answered.
-- **Now at:** Step 9. Clean-up
+- **Now at:** Step 10. Ship
 - **Ways back taken:** a fault in its own promises: back to 5 (4 times); the want is new: back to 2 (once); from scratch: back to 1 (once)
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
 - **Checker:** Read again after the last fix
