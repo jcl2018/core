@@ -414,7 +414,7 @@ BREAKS = [
     ("g1", "a saved log shows a run that waited at another step", sub("runs/2026-12-25-findings-become-runs.times.jsonl", r'"step": "2", "turn": "Claude"', '"step": "2", "turn": "Charlie"')),
     ("g1", "a question that nothing can go on without does not abort the run", swap(N, 'abort(words[2], "A question only Charlie can answer", words[1])', "print(move(words[2], step_of(words[2])))")),
     ("g1", "an aborted run goes on without an answer", swap(N, 'if log and log[-1]["step"] == "aborted" and step != "stopped" and not more.get("go"):', "if False:")),
-    ("g1", "CLAUDE.md does not name the command for a question that blocks a run", swap(C, "python run.py ask", "python run.py wait")),
+    ("g1", "CLAUDE.md does not name the command for a question that blocks a run", swap(C, 'python run.py ask "the question"', 'python run.py wait "the question"')),
     ("g2", "a limit shows only after Charlie has answered", swap(N, '(row["turn"] == "Claude" or before in ("Claude", NOBODY, COMPUTER))', 'row["turn"] == "Claude"')),
     ("g2", "nobody says that the work of an aborted run is not saved", swap(N, 'note(f"\\n- **Not saved:** {fault}")', "pass")),
     ("g1", "a run goes on although its report brings no solution", swap(N, "if not re.search(told, report", "if False and re.search(told, report")),

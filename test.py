@@ -2555,7 +2555,7 @@ def g1(text):
     for words in ("It stops for Charlie only at steps 3 and 7", "is asked at his next turn", "the run does the rest until then", "is aborted in the same way, with one solution", "A warning that is passed stops nothing"):
         if words not in text:
             return f"PRINCIPLES.md does not say: {words}"
-    if "goes to Charlie in a status printout, and nothing else" in text or "python run.py ask" not in read("CLAUDE.md"):
+    if "goes to Charlie in a status printout, and nothing else" in text or '`python run.py ask "the question"` aborts a run' not in read("CLAUDE.md"):
         return "a question of a skill still stops a run, or CLAUDE.md does not name the command for a question that nothing can go on without"
     good = [{"step": step, "turn": turn} for step, turn in (("2", "Claude"), ("3", "Charlie"), ("5", "Claude"), ("aborted", "Charlie"), ("5", "Claude"), ("7", "Charlie"))]
     if turns_reason(good) or not turns_reason(good + [{"step": "5", "turn": "Charlie"}]):
