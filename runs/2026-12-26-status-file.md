@@ -192,10 +192,10 @@ Promises: 1, 2, 3, 4
 ## Step 10. Ship
 
 - **Who:** Claude, after Charlie's "right" at step 7
-- **In short:** -
-- **What happened:** Waiting for Charlie's verdict at step 7.
-- **Evidence:** None yet.
-- **What changed:** Nothing.
-- **Problems and fixes:** None.
-- **Still open:** Nothing.
+- **In short:** `/gstack-ship`: tests pass; the code and the documents read once more; three small faults and one group of weak checks are planned; pull request open
+- **What happened:** `/gstack-ship` checked the branch against `main` and ran the test command. Three readers with a clean context worked at the same time: one looked for faults in the code, one compared the documents with the code, and one traced which paths have a check. They found three small faults and one group of weak checks. By the rule in `TESTS.md` a fault that Claude finds after step 7 is planned for another run, so they did not stop this one.
+- **Evidence:** The reader of the tests: 39 paths, 22 covered well, 12 weakly and 5 not at all. `python test.py`: "59 of 59 promises pass". All planted faults were tried once more after the last change of words: 531 of 532 are caught.
+- **What changed:** This report, `TESTED.md`, two sentences in `CLAUDE.md` and one at the top of `schedule/task.py`. Planned faults #168, #169 and #171; weak checks #170. So 28 faults are planned and 87 weak checks are open, and not the 25 and 86 that Charlie was shown at step 7.
+- **Problems and fixes:** The table of what is tested had one row, "The tests, 7", that said fail, because the report was changed after that check had run. The new full pass says pass. The reader of the documents also found a few sentences in this report that were out of date, and they are corrected.
+- **Still open:** The findings above. Whether the merge ran is not in this report, because the report is part of the commit that is merged; the pull request shows it.
 - **Pull request:** None yet.
