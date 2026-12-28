@@ -1,6 +1,7 @@
 """One simple check per approved promise. Run: python test.py
 
 `python test.py merge` merges the run's branch into main, and only when every check passes on the commit that is merged.
+`python test.py merge PATH` does the same for the folder of a run in another repo, with the tests of that repo.
 """
 import contextlib
 import importlib.util
@@ -18,7 +19,7 @@ from types import SimpleNamespace
 from urllib.parse import quote
 
 sys.dont_write_bytecode = True  # loading the repo's scripts must leave no cache files behind
-ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] != "merge" else Path(__file__).parent
+ROOT = Path(next((word for word in sys.argv[1:] if word != "merge"), Path(__file__).parent))  # the first word names the folder, also behind "merge"
 
 FIELDS = ["Who", "What happened", "Evidence", "What changed", "Problems and fixes", "Still open"]
 SUMMARY = ["Goal", "Result", "Files and lines", "Needs Charlie"]
@@ -100,6 +101,60 @@ def p4(text):
         if word not in work:
             return f"'Who does the work' has no row for {word.strip('| ')}"
     return None
+
+
+CONTROL = "Charlie controls what is promised, whether the result is right, and anything that can't be undone. Claude controls the rest."
+ASK_FIRST = "When a promise can't be fully kept, Claude asks Charlie before step 7 and doesn't just note it."
+
+
+def p7(text):
+    if CONTROL not in section(text, "Who owns what") or CONTROL not in read("CLAUDE.md"):
+        return "PRINCIPLES.md and CLAUDE.md do not both say what Charlie controls and that Claude controls the rest"
+    for word in ("money", "keys", "a message to somebody else", "a deletion"):
+        if word not in section(text, "Who owns what"):
+            return f"'Who owns what' does not name this as something that can't be undone: {word}"
+    return None
+
+
+def half_kept_reason(report):
+    """A promise that is not fully kept, by the report or by the checker, needs Charlie's answer in his words next to what is missing."""
+    part, head = dict(parts(report)).get("What was delivered") or "", (parts(report) or [("", "")])[0][1]
+    judged = (tables(step_bodies(report)[0][2]) or [[]])[0][1:] if re.search(r"core \d", field(head, "Made with")) else []  # the rule came with the first numbered version of core
+    short = {row[0] for row in judged if (re.findall(r"(?i)\b(not |partly )?(?:yet )?met\b", row[-1]) or [""])[-1]}  # the last verdict in the cell counts
+    gap = r"(?i)(?:\bnot|n['\u2019]t) (?:be )?(?:fully|completely|entirely) kept\b|\bpart(?:ly|ially) kept\b|(?:\bcannot|\bcan['\u2019]t) be kept\b|\bpromise is(?: not|n['\u2019]t) kept\b"
+    for row in next((rows for rows in tables(part) if rows[0] == BUILT), [[]])[1:]:
+        if len(row) == len(BUILT) and not row[3].startswith("<") and (row[0] in short or re.search(gap, row[3])) and not re.search(r'Charlie:\**\s*["\u201c](?!his words)\s*[^\W_][^"\u201c\u201d<>]*["\u201d]', row[3]):
+            return f"promise {row[0]} is not fully kept, and Charlie's answer to that is not written there"
+    return None
+
+
+def p8(text):
+    for name, words in (("PRINCIPLES.md", text), ("CLAUDE.md", read("CLAUDE.md"))):
+        if ASK_FIRST not in words:
+            return f"{name} does not say that Claude asks when a promise can't be fully kept"
+    if "Not fully kept:" not in section(read("runs/TEMPLATE.md"), "What was delivered") or "compares what is not covered with the words of each promise" not in text:
+        return "the report form or the checker's work does not name a promise that is not fully kept"
+    for name in ("PRINCIPLES.md", "CLAUDE.md"):
+        if "has not answered when the run is ready for step 7, `python run.py ask`" not in read(name):
+            return f"{name} does not say how Claude asks before step 7"
+    judge = load_script("test.py").delivered_reason  # the one that also holds other repos to it
+    full = sample_report(now="Step 7. Real run")[0].replace("- **Now at:** Step 7. Real run", "- **Now at:** Step 7. Real run\n- **Made with:** core 1.0.0, gstack 1.0", 1)
+    if "| hole-one |" not in full or "| pass | met |" not in full or judge(full):
+        return f"the made-up report is not right to begin with: {judge(full)}"
+    gap = "Not fully kept: a part is missing."
+    for cell in (gap, f"One weak check. {gap}", "Partly kept: a part is missing", "This promise can't be fully kept: x", "It isn't fully kept: x", "Not completely kept: x", "The promise is not kept: x", f'{gap} Charlie: "<his words>"', f'{gap} Charlie: "his words"', f'{gap} Charlie: " "'):
+        if not judge(full.replace("| hole-one |", f"| {cell} |")):
+            return f"a promise that is not fully kept passes without Charlie's answer: {cell}"
+    for verdict in ("not met: a part is missing", "partly met: a part is missing", "second reading: not met: x", "still partly met: x", "**not met**", "met, then at the second reading partly met"):
+        judged = full.replace("| pass | met |", f"| pass | {verdict} |")
+        if not judge(judged) or judge(judged.replace("| hole-one |", f'| {gap} Charlie: "fine" |')):
+            return f"what the checker found is not held against Charlie's answer: {verdict}"
+    if judge(full.replace("| pass | met |", "| pass | partly met: x. Fixed, second reading: met |").replace("| hole-one |", "| Nothing. Logs of old runs are not kept |")):
+        return "a report without a gap is refused"
+    for answer in ('Charlie: "fine without it"', '**Charlie:** "fine"', "Charlie: \u201cfine\u201d"):
+        if judge(full.replace("| hole-one |", f"| {gap} {answer} |")):
+            return f"a report that holds Charlie's answer is refused: {answer}"
+    return every_report(half_kept_reason)
 
 
 def p5(text):
@@ -928,7 +983,7 @@ def delivered_reason(report):
     for name in ("Totals", "For accepting", "Against accepting"):
         if not field(part, name):
             return f"the part 'What was delivered' does not give: {name}"
-    return None
+    return half_kept_reason(report)
 
 
 def s_delivered(text):
@@ -1108,6 +1163,7 @@ def w3(text):
             (7, "fault", "planned", "Shipping, 3", "text-7"), (8, "fault", "accepted", "Shipping, 3", "text-8"), (9, "weak check", "open", "made-up, 1", "text-9"), (10, "rests on Claude", "open", "All", "text-10")]:
         return "the script counts an issue by somebody else, a pull request or an issue without one of the three labels, or misses one"
     script.repo, script.gh = lambda: "owner/repo", lambda path, data=None, method="POST": sent.append((path, data, method)) or (RAW if data is None else {"number": 14})
+    script.names_of = lambda _repo: {"a-run"}  # the made-up run of the findings below
     with tempfile.TemporaryDirectory() as folder:
         words = Path(folder) / "words.md"
         for private in ("write to some.one" + "@example.com", "it lies in C:" + "\\Users\\somebody\\code", "see /home" + "/somebody/x", "the key is ghp" + "_a1B2c3D4e5F6g7H8i9J0", "password" + ": hunter2hunter2"):
@@ -1323,7 +1379,7 @@ def w6(text):
                   "tried only with the check of its own promise", "fixes or takes out a check that catches no break", "as many breaks are caught as before"):
         if words not in about:
             return f"TESTS.md does not say: {words}"
-    for name in ("PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py"):
+    for name in ("PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py", "loop/scripts/adopt.py"):
         asks = ASKS.search(read(name))
         if asks:
             return f"{name} still asks Charlie about test cases: {asks.group(0)}"
@@ -1370,7 +1426,7 @@ def w6(text):
         report = path.read_text(encoding="utf-8")
         if new_rules(path.name, KINDS_RUN) and cases_reason(report):
             return f"{path.name}: {cases_reason(report)}"
-        if new_rules(path.name, KINDS_RUN) and path.name != "TEMPLATE.md" and 7 <= at_step(report) <= 10:  # while the table of what is tested is the one of that run
+        if new_rules(path.name, KINDS_RUN) and path == run_here() and 7 <= at_step(report) <= 10:  # while the table of what is tested is the one of that run
             reason = (short_list_reason(report, tests_passed(path)) if at_step(report) == 7 else None) or gone_reason(report, read("TESTED.md"))
             if reason:
                 return f"{path.name}: {reason}"
@@ -1397,6 +1453,12 @@ def gone_reason(report, table):
     old = [row[5] for rows in tables(dict(parts(report)).get("The promises of this run", "")) for row in rows[1:] if len(row) == 6 and row[4] in ("Changed", "Dropped")]
     gone = [words for words in re.findall(r'(?m)^- An older promise was reworded or removed in test\.py: "(.*)"$', table) if not any(words in cell for cell in old)]
     return f"a promise is gone or reworded without Charlie's words: {gone[0][:60]}" if gone else None
+
+
+def run_here():
+    """The report of the run that this folder belongs to: the open one whose tests were counted last, or not yet. Another open one is here when its code was taken in, and the numbers and the table are not of that run."""
+    kept = load_script("run.py").numbers_of
+    return max((path for path in reports() if path.name[:10] >= KINDS_RUN[:10] and 1 <= at_step(path.read_text(encoding="utf-8")) <= 10), key=lambda path: kept(path).get("at", "9999"), default=None)
 
 
 def tests_passed(path):
@@ -1510,7 +1572,7 @@ def w8(text):
             return f"the repo does not hold the numbers of an earlier run: {path.stem}"
     for path in reports():
         report = path.read_text(encoding="utf-8")
-        if new_rules(path.name, KINDS_RUN) and path.name != "TEMPLATE.md" and at_step(report) == 7:
+        if new_rules(path.name, KINDS_RUN) and path == run_here() and at_step(report) == 7:
             kept = script.numbers_of(path)
             if (kept.get("Promises"), kept.get("Planted faults")) != (len(all_promises()), len(load_script("breaks.py").BREAKS)):
                 return f"{path.name}: the numbers of its tests are not the ones the scripts count now"
@@ -2137,15 +2199,20 @@ def git_at(where, *words):
     return done.stdout.strip()
 
 
+def made_up_limits(changes={}):
+    """The list of guardrails with small numbers, for every made-up repo of the checks."""
+    limits = {"Tries on one failing check": "3 tries | Hard limit", "Runs open at once": "2 runs | Hard limit", "Decisions at one stop": "4 decisions | Hard limit",
+              "Work time in one run": "3 hours | Warning", "Standing still": "30 minutes | Warning", "Promises": "60 promises | Warning", "Planted faults": "400 planted faults | Warning",
+              "Time for all checks": "30 seconds | Warning", "Time for all planted faults": "30 minutes | Warning",
+              "Private things going to GitHub": "0 things | Hard limit", "Processor in use": "80 % | Hard limit", "Memory in use": "70 % | Hard limit"}
+    return "| Line | Number | Kind |\n| --- | --- | --- |\n" + "".join(f"| {line} | {rule} |\n" for line, rule in (limits | changes).items())
+
+
 def made_up_repo(home, script):
     """A repo with small limits and the template, in which the script works; GitHub is a stand-in whose main is one commit ahead."""
     home = home / "home"
     (home / "runs").mkdir(parents=True)
-    limits = {"Tries on one failing check": "3 tries | Hard limit", "Runs open at once": "2 runs | Hard limit", "Decisions at one stop": "4 decisions | Hard limit",
-              "Work time in one run": "3 hours | Warning", "Standing still": "30 minutes | Warning", "Promises": "60 promises | Warning", "Planted faults": "400 planted faults | Warning",
-              "Time for all checks": "30 seconds | Warning", "Time for all planted faults": "30 minutes | Warning",
-              "Processor in use": "80 % | Hard limit", "Memory in use": "70 % | Hard limit"}
-    (home / "GUARDRAILS.md").write_text("| Line | Number | Kind |\n| --- | --- | --- |\n" + "".join(f"| {line} | {rule} |\n" for line, rule in limits.items()), encoding="utf-8")
+    (home / "GUARDRAILS.md").write_text(made_up_limits(), encoding="utf-8")
     (home / "runs" / "TEMPLATE.md").write_text(read("runs/TEMPLATE.md"), encoding="utf-8")
     (home / ".gitignore").write_text("pages/\n", encoding="utf-8")
     git_at(home, "init", "-q", "-b", "main")
@@ -2488,7 +2555,7 @@ def g1(text):
     for words in ("It stops for Charlie only at steps 3 and 7", "is asked at his next turn", "the run does the rest until then", "is aborted in the same way, with one solution", "A warning that is passed stops nothing"):
         if words not in text:
             return f"PRINCIPLES.md does not say: {words}"
-    if "goes to Charlie in a status printout, and nothing else" in text or "python run.py ask" not in read("CLAUDE.md"):
+    if "goes to Charlie in a status printout, and nothing else" in text or '`python run.py ask "the question"` aborts a run' not in read("CLAUDE.md"):
         return "a question of a skill still stops a run, or CLAUDE.md does not name the command for a question that nothing can go on without"
     good = [{"step": step, "turn": turn} for step, turn in (("2", "Claude"), ("3", "Charlie"), ("5", "Claude"), ("aborted", "Charlie"), ("5", "Claude"), ("7", "Charlie"))]
     if turns_reason(good) or not turns_reason(good + [{"step": "5", "turn": "Charlie"}]):
@@ -2606,7 +2673,7 @@ def g2(_text):
     for path in reports():
         if aborted_reason(path.read_text(encoding="utf-8")):
             return f"{path.name}: {aborted_reason(path.read_text(encoding='utf-8'))}"
-    return in_made_up_repo(limits_hold, script) or in_made_up_repo(clash_kept, load_script("run.py")) or time_as_hard_limit(load_script("run.py"), rules)
+    return in_made_up_repo(limits_hold, script) or in_made_up_repo(clash_kept, load_script("run.py")) or time_as_hard_limit(load_script("run.py"))
 
 
 FAILED = {"check": "made-up, 1", "passed": False}
@@ -2648,7 +2715,7 @@ def limits_hold(home, script):
     if 'class="gbox stop"' not in red or [words for words in ("reason-one", "answer-one", "leave it", "3 more tries", "saved on its branch", "Aborted at step 5 of 10") if words not in red] or 'class="gbox stop"' in calm or not page.waits(mine.read_text(encoding="utf-8")):
         return "the page does not show an aborted run with the reason, the solution and the replies, or shows it for another run"
     shares = dict(re.findall(r'data-line="([^"]+)" data-share="(\d+)"', calm))
-    if (shares.get("Tries on one failing check"), shares.get("Runs open at once")) != ("0", "100") or len(shares) != 5 or calm.count("not measured yet") != 6 or calm.index("Hard limits") > calm.index("Warnings."):
+    if (shares.get("Tries on one failing check"), shares.get("Runs open at once")) != ("0", "100") or len(shares) != 6 or calm.count("not measured yet") != 6 or calm.index("Hard limits") > calm.index("Warnings."):
         return "the page does not show how close a run is to each hard limit and each warning, or guesses a number that nobody measured"
     if "limit" not in refused(script.main, ["go", "go on", str(mine)]):
         return "an aborted run goes on while as many runs are open as the limit allows"
@@ -2709,11 +2776,11 @@ def clash_kept(home, script):
     return None
 
 
-def time_as_hard_limit(script, rules):
+def time_as_hard_limit(script):
     """If Charlie ever makes the time a hard limit again, the kind in his list is enough: the run is aborted, and after his answer it is not aborted again for time it had used before."""
     with tempfile.TemporaryDirectory() as folder:
-        mine, script.ROOT, script.folders = plain_run(folder), Path(folder), lambda: {}
-        (Path(folder) / "GUARDRAILS.md").write_text(rules.replace("3 hours | Warning", "3 hours | Hard limit"), encoding="utf-8")
+        mine, script.ROOT, script.folders = plain_run(folder), Path(folder), lambda *_repo: {}
+        (Path(folder) / "GUARDRAILS.md").write_text(made_up_limits({"Work time in one run": "3 hours | Hard limit"}), encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()):
             return time_ends_a_run(script, mine)
 
@@ -2867,6 +2934,20 @@ def waits_told(home, script):
     return None
 
 
+# ---- Other repos ------------------------------------------------------------
+
+def other_repos():
+    """The checks on other repos, from tests/adopt.py next to this file."""
+    spec = importlib.util.spec_from_file_location("adopt_checks", Path(__file__).with_name("tests") / "adopt.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.ROOT = ROOT
+    return module.begin, module.a_adopt, module.a_drive, module.a_page, module.a_own, module.a_version, module.a_private
+
+
+begin_others, a_adopt, a_drive, a_page, a_own, a_version, a_private = other_repos()
+
+
 # ---- This computer ---------------------------------------------------------
 
 def this_computer():
@@ -2874,7 +2955,7 @@ def this_computer():
     spec = importlib.util.spec_from_file_location("machine_checks", Path(__file__).with_name("tests") / "machine.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    vars(module).update({name: globals()[name] for name in ("ROOT", "load_script", "read", "side", "in_made_up_repo", "named_report", "rails_reason", "refused", "said", "view")})
+    vars(module).update({name: globals()[name] for name in ("ROOT", "load_script", "read", "side", "in_made_up_repo", "named_report", "rails_reason", "made_up_limits", "refused", "said", "view")})
     return module.m_limits, module.m_waits, module.m_told, module.m_side
 
 
@@ -2904,13 +2985,15 @@ def status_repo(home, script):
     home = made_up_repo(home, script)
     one, two = script.open_run("one", "One"), script.open_run("two", "Two")
     mine, other = next((one / "runs").glob("*one.md")), next((two / "runs").glob("*two.md"))
-    (mine.parent / "white.md").write_text(named_report("white", "Finished"), encoding="utf-8")
+    (mine.parent / "2025-01-01-white.md").write_text(named_report("white", "Finished"), encoding="utf-8")
     for name, day in (("green", 2), ("blue", 3)):  # the name says another order than the end
-        past = mine.parent / f"{name}.md"
+        past = mine.parent / f"2025-01-0{5 - day}-{name}.md"
         past.write_text(named_report(name, "Finished"), encoding="utf-8")
         script.log_of(past).write_text(f'{{"at": "2025-01-01T10:00:00-08:00", "step": "1", "turn": "Claude"}}\n{{"at": "2025-01-0{day}T10:00:00-08:00", "step": "finished"}}\n', encoding="utf-8")
     for report in (mine, other):
         told_in(report, "Page", "[the page](https://claude.ai/artifact/page-one) (updated)" if report == mine else "https://claude.ai/artifact/page-one, updated")
+        text = report.read_text(encoding="utf-8")  # nothing is built before a yes that the report quotes
+        report.write_text(re.sub(r"(?m)^## Step 3\. .*$", lambda head: head[0] + '\n\nThe answer: "word-yes".', text, count=1), encoding="utf-8")
     task = load_script("schedule/task.py")
 
     def look(**stand_ins):
@@ -3061,8 +3144,8 @@ def j_background(_text):
 def background_told(home, script):
     """What the background says of an open run, a paused one and a finished one, and what it leaves out."""
     _home, mine, other, look = status_repo(home, script)
-    private = ("C:\\Users\\somebody\\secret", "/home/somebody/secret", "somebody@example.org", "secret-code", "ghp_" + "a1" * 10, "~/secret", "/mnt/c/secret", "first.last", "Surname")
-    text = named_report("red", "Step 7. Real run").replace("| a2 | b3 | word-two | bad |", "| a2 | b3 | word-two | blocked |").replace("<waiting for Charlie's verdict at step 7; later, finished, or the step where the run stopped and why>", f"result-one {private[0]} and {private[1]}, {private[2]}, {private[4]}, {private[5]}, {private[6]}, {private[7]}+tag@example.org, C:\\Users\\Name {private[8]}\\code, C:\\Users\\name is one/two\n\n```\n{private[3]}\n```", 1)
+    private = ("C:\\Users\\somebody\\secret", "/home/somebody/secret", "somebody@example.org", "secret-code", "ghp_" + "a1" * 10, "~/secret", "/mnt/c/secret", "first.last", "Surname", "sk-abc123def456gh7", "ghp_a1b2c3d4e5f6", "-----BEGIN PGP MESSAGE", "hunter22")
+    text = named_report("red", "Step 7. Real run").replace("| a2 | b3 | word-two | bad |", "| a2 | b3 | word-two | blocked |").replace("<waiting for Charlie's verdict at step 7; later, finished, or the step where the run stopped and why>", f"result-one {private[0]} and {private[1]}, {private[2]}, {private[4]}, {private[5]}, {private[6]}, {private[7]}+tag@example.org, C:\\Users\\Name {private[8]}\\code, C:\\Users\\name is one/two, {private[9]}, {private[10]}, {private[11]}, password: {private[12]}\n\n```\n{private[3]}\n```", 1)
     for old, new in ((r'"<the goal in Charlie.s own words>"', '"goal-one"'), (r"<Charlie's yes and his edits[^\n]*", 'He said: "yes-one"'), (r"<written at step 7 by `python page.py message`>", "[7 open](https://github.com/a/b/issues)")):
         text = re.sub(old, lambda _old, new=new: new, text)
     mine.write_text(text, encoding="utf-8")
@@ -3085,6 +3168,8 @@ def background_told(home, script):
     if [row.split(".")[0] for row in details["over"]] != ["Blue: finished", "Green: finished", "White: finished"]:
         return "a run that is over does not have one line"
     everything = json.dumps(said, ensure_ascii=False)
+    if "ab12" in load_script("schedule/task.py").clean("db_pwd: ab12cd34ef"):
+        return "a password without quotes stays in the answer"
     if "red-case-one" in everything or [words for words in private if json.dumps(words)[1:-1] in everything]:
         return "the answer holds test cases, or something that belongs to this computer only"
     for words in ("ten steps", "is aborted until Charlie answers", "only in the chat with Claude Code", "never answer for Charlie"):
@@ -3156,6 +3241,8 @@ GROUPS = [
         ("The file says who owns the promises, the tests and the code, and who does the work.", p4),
         ("The file has no setting numbers; step labels are the only digits.", p5),
         ("A new Claude session in the repo is told to read the file first.", p6),
+        ("Charlie controls what is promised, whether the result is right, and anything that can't be undone. Claude controls the rest.", p7),
+        ("When a promise can't be fully kept, Claude asks Charlie before step 7 and doesn't just note it.", p8),
     ]),
     ("The run report", [
         ("The report opens with a summary: the goal in Charlie's words, the result, the file and line counts, and what still needs Charlie.", r2),
@@ -3216,6 +3303,14 @@ GROUPS = [
         ("A run goes on by itself. It stops for Charlie only at steps 3 and 7. A hard limit that is reached aborts it. A warning that is passed does not: the run goes on, and the page and the message at step 7 say which number was passed and by how much. A question that only Charlie can answer is asked at his next turn, and the run does the rest until then; when nothing can go on without the answer, the run is aborted in the same way, with one solution.", g1),
         ("The guardrails are one list in the repo that Charlie keeps, and every line is a number that a script counts and one of two kinds. A hard limit stops the run or refuses the next one; a warning only warns. Claude changes a number or a kind only on his words. A run that reaches a hard limit is aborted: its work is saved on its branch, or the page says that it is not saved and why, main stays as it is, and every other run goes on. The page and the message then say what happened and why, and give one solution that Claude recommends. The run goes on when Charlie answers.", g2),
         ("A run that waits says so in its log and on the page: for what and since when. A run at Claude's turn that shows no sign of work for the minutes in the list counts as standing still, and the page warns. Neither time counts as work. A run waits only for code that is not settled, never for the merge or the verdict of another run, and goes on as soon as it can.", g3),
+        ("Nothing private goes to GitHub, and the guardrails have a line for it with the number 0. Before a branch is pushed, before a merge, before a new issue and before the work of an aborted run is saved, a script counts the keys, the passwords and Charlie's own e-mail address in what would go out. With one or more it does not go out, the page and the message name the place and never the words, and Claude takes it out first. The run goes on.", a_private),
+    ]),
+    ("Other repos", [
+        ("A repo on this computer adopts core with one sentence of Charlie's in this session, on a branch of its own, and its first run can open right after his yes. Adopting never removes a line that was there, and doing it twice changes nothing.", a_adopt),
+        ("One session drives the runs of every repo with the one loop that lives in core: the ten steps, Charlie's two stops, the guardrails, the findings and the planted faults are the same everywhere. The guardrails are one list, and the limit on open runs counts all repos together.", a_drive),
+        ("There is one page for all repos. It keeps its link whichever repo Claude works in, it shows the open and the past runs of every repo that adopted core, and each run carries the name of its repo.", a_page),
+        ("A repo that adopted core holds only what is its own: a few lines in `CLAUDE.md`, its promises and tests, its run reports and the product. The rules, the scripts, the report form and the guardrails live in core and are never copied. The page is built and not committed, and findings are issues on the GitHub page of the repo they are about.", a_own),
+        ("Every other repo works with the last shipped version of core, never with one that is being built. All of them move to a new version together, as soon as nothing is being built in another repo, and nothing in those repos has to be changed for it. A run that only waits for Charlie's yes does not hold a new version back. The page shows the version that all repos use, and a newer one that waits with the run it waits for. Each shipped change to the loop gets a version number, a tag and a short note, and each run report names the version of core and of gstack it was done with.", a_version),
     ]),
     ("This computer", [
         ("The guardrails hold two lines for this computer: the processor in use and the memory in use, each with a number that Charlie gave. A script measures both from the computer itself, over all programs and not only Claude's.", m_limits),
@@ -3244,6 +3339,7 @@ def reason_of(check, text):
 
 def main():
     text = read("PRINCIPLES.md")
+    begin_others() if text and any(check is a_adopt for _title, checks in GROUPS for _promise, check in checks) else None  # the made-up repos of the checks have other checks
     total = failed = 0
     for title, checks in GROUPS:
         print(f"\n{title}")
@@ -3263,12 +3359,49 @@ def main():
 
 # ---- Merging ---------------------------------------------------------------
 
+def rules():
+    """The script that knows the repos and the versions, from the folder of this file."""
+    spec = importlib.util.spec_from_file_location("adopt", Path(__file__).parent / "loop" / "scripts" / "adopt.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def other_repo(root):
+    """The repo of a folder, when it is another one than core."""
+    return rules().repo_for_run(root) if (Path(root) / ".git").exists() and Path(root).resolve() != Path(__file__).resolve().parent else None
+
+
+def unfinished(root):
+    """Why the run of another repo is not finished: its report has to hold what every saved report of core holds, and Charlie's verdict."""
+    name = git("branch", "--show-current").removeprefix("run/")
+    path = Path(root) / "runs" / f"{name}.md"
+    if not path.exists():
+        return f"there is no report runs/{name}.md"
+    report = path.read_text(encoding="utf-8")
+    form = Path(__file__).with_name("runs") / "TEMPLATE.md"  # the form of core: other words between < and > are part of the report
+    left = next((one for one in re.findall(r"<[^<>\n]+>", form.read_text(encoding="utf-8")) if one in report), None)
+    if left:
+        return f"its report still holds a placeholder: {left[:40]}"
+    checks = (summary_reason, steps_reason, fields_reason, promises_reason, quotes_reason, pictures_reason, drawings_reason, delivered_reason, asked_reason, gate_reason, link_reason)
+    reason = next((reason for check in checks if (reason := check(report))), None)
+    if reason:
+        return reason
+    if at_step(report) < 9 or field(parts(report)[0][1], "Now at").endswith(("aborted", "stopped")):
+        return "its report does not stand at step 9 or later"
+    return None if said_right(step_bodies(report)[0][7]) else "step 7 of its report does not quote Charlie's verdict as right"
+
+
 def blocked(root):
     """Why the commit in a folder may not be merged, or None when the test command passes on it."""
-    done = subprocess.run([sys.executable, str(Path(root) / "test.py"), str(root)], cwd=root, capture_output=True, text=True,
+    other = other_repo(root)
+    if other and (reason := unfinished(root)):
+        return f"the run is not finished: {reason}"
+    done = subprocess.run(rules().test_command(root) if other else [sys.executable, str(Path(root) / "test.py"), str(root)], shell=bool(other), cwd=root, capture_output=True, text=True,
                           encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     if done.returncode == 0:
-        return None
+        found = rules().problems(root) if (Path(root) / ".git").exists() else []  # nothing private, and no copy of the loop
+        return "\n".join(found) or None
     return "the test command fails on this commit: " + (done.stdout.strip().splitlines() or ["it printed nothing"])[-1][:120]
 
 
@@ -3299,16 +3432,23 @@ def merge():
     reason = blocked(ROOT)
     if reason:
         sys.exit(f"refused: {reason}")
+    version = "" if other_repo(ROOT) else rules().due(git)  # a changed loop needs a new version number
     merged = git("commit-tree", f"{head}^{{tree}}", "-p", base, "-p", head, "-m", f"Merge {branch} into main")
-    git("push", "origin", f"{merged}:refs/heads/main")
+    git("push", "--atomic", "origin", f"{merged}:refs/heads/main", *([f"{merged}:refs/tags/{version}"] if version else []))
+    if version:
+        git("tag", version, merged)
     if git("merge-base", "--is-ancestor", "main", merged, check=False) == 0:  # the local main holds nothing that the merge lacks
         git("branch", "-f", "main", merged, check=False)  # git refuses this when another folder has main open; that folder then stays as it is
     print(f"merged {head[:7]} into main as {merged[:7]}; every check passed on it")
+    rules().bring(git)
     return 0
 
 
 def after_merge():
     """The last words of a merge: how many faults are planned, and the command that opens one run for them."""
+    if other_repo(ROOT):
+        print(f"See whether a fault of this repo is planned: python run.py next {ROOT}")
+        return 0
     try:
         faults = load_script("run.py").planned()
         print(f"{len(faults)} {'fault is' if len(faults) == 1 else 'faults are'} planned. Open a run for them, or see which one they join: python run.py next")
@@ -3321,6 +3461,6 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(errors="replace")  # a sign the computer cannot print stops nothing
     if len(sys.argv) == 1:  # not for a copy, as breaks.py gives it
         ask_for_room("all checks")
-    elif sys.argv[1:] == ["merge"]:  # it waits itself, where it can be seen and ended, and writes nothing in a log: a changed file stops a merge
+    elif sys.argv[1:2] == ["merge"]:  # it waits itself, where it can be seen and ended, and writes nothing in a log: a changed file stops a merge
         ask_for_room("the checks of the merge", "")
-    sys.exit(merge() or after_merge() if sys.argv[1:] == ["merge"] else main())
+    sys.exit(merge() or after_merge() if sys.argv[1:2] == ["merge"] else main())

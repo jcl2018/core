@@ -4,7 +4,7 @@ Charlie keeps this list. Every line is a number that a script counts and one of 
 
 ## The list
 
-A hard limit stops the run or refuses the next one; the two for this computer only let the next heavy work wait. A warning only warns: the run goes on, and the page and the message at step 7 say which number was passed and by how much.
+A hard limit stops the run or refuses the next one; the one for private things only keeps them from going out, and the two for this computer only let the next heavy work wait. A warning only warns: the run goes on, and the page and the message at step 7 say which number was passed and by how much.
 
 | Line | Number | Kind | What a script counts | At the limit |
 | --- | --- | --- | --- | --- |
@@ -17,6 +17,7 @@ A hard limit stops the run or refuses the next one; the two for this computer on
 | Planted faults | 400 faults | Warning | Faults in the list of `breaks.py` | The same short list |
 | Time for all checks | 30 seconds | Warning | One pass of `python test.py`, also on a full computer; the page says so | The same short list |
 | Time for all planted faults | 30 minutes | Warning | One pass of `python breaks.py`, also on a full computer; the page says so | The same short list |
+| Private things going to GitHub | 0 things | Hard limit | Keys, passwords and Charlie's own e-mail address in a branch before it is pushed or merged, in a new issue, and in the work of an aborted run | It does not go out; the run goes on |
 | Processor in use | 90 % | Hard limit | The processor of this computer over one second, for all programs together | Heavy work waits, no run is aborted |
 | Memory in use | 90 % | Hard limit | The memory of this computer, for all programs together | Heavy work waits, no run is aborted |
 
@@ -48,6 +49,7 @@ The last two lines are about the computer and not about one run. Heavy work asks
 | 2026-12-25 | Time for all planted faults | 30 minutes | Warning | "Yes, let's do that." |
 | 2026-12-25 | Work time in one run | 3 hours | Warning | "Like this building run limit, building time limit, idle hour. Should be a warning." and, with the promises of this run, "yes, approve the six promises and 30 minutes" |
 | 2026-12-25 | Standing still | 30 minutes | Warning | "Like this building run limit, building time limit, idle hour. Should be a warning." and, for the number, "yes, approve the six promises and 30 minutes" |
+| 2026-12-25 | Private things going to GitHub | 0 things | Hard limit | "For 4, I'm thinking it's more like a guardrail". For the kind, at step 7: "Yes" |
 | 2026-12-25 | Processor in use | 90 % | Hard limit | "90% and90%", and "Yes" to waiting. The kind was chosen by Claude |
 | 2026-12-25 | Memory in use | 90 % | Hard limit | "90% and90%", and "Yes" to waiting. The kind was chosen by Claude |
 | 2026-12-26 | Processor in use | 90 % | Hard limit | "right, yes to all", to keeping the kind |

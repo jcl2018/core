@@ -17,7 +17,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 # given by test.py: the folder under test, how to load a script and read a file from it, a made-up repo, and what a script or the page then says
-ROOT = load_script = read = side = in_made_up_repo = named_report = rails_reason = refused = said = view = None
+ROOT = load_script = read = side = in_made_up_repo = named_report = rails_reason = made_up_limits = refused = said = view = None
 FREE, NORMAL, LOWER = (50, 50), 0x20, 0x4000  # a made-up measurement with room, and two of the priorities of Windows
 
 
@@ -82,7 +82,7 @@ def m_waits(_text):
     with tempfile.TemporaryDirectory() as folder:  # the test command asks first, and not when it is given a copy, as breaks.py does
         home = Path(folder)
         (home / "tests").mkdir()
-        for name in ("test.py", "tests/machine.py"):
+        for name in ("test.py", "tests/machine.py", "tests/adopt.py"):
             shutil.copy(ROOT / name, home / name)
         (home / "run.py").write_text("def room(what, *more):\n    print('asked for', what)\n    open('asked.txt', 'a').write(what)\n", encoding="utf-8")
         alone, merge = (subprocess.run([sys.executable, "test.py", *words], cwd=home, capture_output=True, text=True, encoding="utf-8").stdout for words in ((), ("merge",)))
@@ -135,8 +135,7 @@ def waiting_run(home, script):
     processor, memory = script.RESOURCES
     for name in (".git", "runs", "pages"):
         (home / name).mkdir()
-    rules = read("GUARDRAILS.md").replace("| 3 hours | Warning | Claude's", "| 3 hours | Hard limit | Claude's")  # a hard limit on the time shows what counts as work, and what a line about waiting does
-    (home / "GUARDRAILS.md").write_text(re.sub(rf"(?m)^(\| {memory} \|) \d+", r"\1 70", re.sub(rf"(?m)^(\| {processor} \|) \d+", r"\1 80", rules)), encoding="utf-8")
+    (home / "GUARDRAILS.md").write_text(made_up_limits({"Work time in one run": "3 hours | Hard limit"}), encoding="utf-8")  # a hard limit on the time shows what counts as work, and what a line about waiting does
     mine, now = home / "runs" / "one.md", datetime.now().astimezone()
     mine.write_text(named_report("one", "Step 5. Build"), encoding="utf-8")
     script.ROOT, script.git = home, lambda *_words, **_more: "run/one"

@@ -35,6 +35,7 @@ def script(name):
 
 
 page, run = script("page"), script("run")
+KEYS = [r"(?i)\b(?:sk|gh[a-z]|github_pat|xox[a-z]|akia|aiza)[-_]?[a-z0-9_-]{12,}|-----BEGIN", run.PRIVATE["a password or a long code"], *run.adoption().KEYS, *run.adoption().PLAIN]
 
 
 def clean(what):
@@ -44,8 +45,8 @@ def clean(what):
     if isinstance(what, list):
         return [clean(one) for one in what]
     if isinstance(what, str):
-        for words, pattern in (HIDDEN | {"(a key)": run.PRIVATE["something like a key"]}).items():
-            what = re.sub(pattern, words, what)
+        for words, pattern in [*HIDDEN.items(), *(("(a key)", key) for key in KEYS)]:
+            what = re.sub(pattern, words, what, flags=re.M)
         return what.replace("`", "")
     return what
 

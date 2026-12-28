@@ -87,14 +87,18 @@ Charlie approves or refuses each cut in the same answer as "right", and Claude d
 | Tests | Claude | Working tools that prove the promises | Claude adds them freely; what they cover and miss is shown in `TESTED.md`; Claude fixes or takes out a check that catches no break, and Charlie is not asked |
 | Code | Claude | Whatever makes the tests pass | Its size is printed on every run |
 
+Charlie controls what is promised, whether the result is right, and anything that can't be undone. Claude controls the rest. What can't be undone is anything with money or keys, a message to somebody else, and a deletion of something he may want back; a check that catches no break is not among them.
+
 Charlie reads the promises, the cards, the status printouts and the real output. He never reads tests, code or run reports: a proposed cut reaches him as one row in a printout. The second principle, in `TESTS.md`, says how the tests are kept honest and small without his review.
+
+When a promise can't be fully kept, Claude asks Charlie before step 7 and doesn't just note it. Claude asks at Charlie's next turn, as soon as the gap is known, and the run does the rest until then. If he has not answered when the run is ready for step 7, `python run.py ask` puts the question to him instead of step 7. The report then says "Not fully kept:" under what is not covered, with what is missing and Charlie's answer in his words, and the test command fails without that answer. The checker compares what is not covered with the words of each promise, so that a gap is not passed off as a small note.
 
 ## Who does the work
 
 | Role | Does | Sees | Cannot |
 | --- | --- | --- | --- |
 | Builder | Everything in Claude's lane, and every card to Charlie. When two runs build at the same time, each run has a builder of its own for its steps in between, and the session keeps the cards, the page, the shipping and the merges | The whole conversation; a builder of one run sees the report, the promises and the folder of that run | Change a promise without Charlie's yes; a builder of one run also cannot write to Charlie, push or merge |
-| Checker | Reads the result against the promises before Claude stops for Charlie at step 6, and once more after the last fix | The promises, the test output and the result, and none of the builder's reasoning | Write or send |
+| Checker | Reads the result against the promises before Claude stops for Charlie at step 6, and once more after the last fix | The promises, the test output, the result and what is written as not covered, and none of the builder's reasoning | Write or send |
 
 Charlie talks to one Claude session. Builders of a run and helpers report to that session, never to Charlie. The loop does not get one agent per step:
 
@@ -116,6 +120,8 @@ Claude asks gstack's gate at step 5 whether it would let the run ship, with the 
 
 The report of a shipped run says what each skill found. At steps 5 and 6, a skill that cannot run in this repo is named in the report with the reason, and the step is done without it. Step 10 has no other route: without `/gstack-ship` nothing is shipped. When the pull request is open, Claude merges it with `python test.py merge`. That runs every check on the commit first, and it merges nothing when a check fails or when a file differs from that commit. Charlie decides where the public repo lives, and Claude creates it only on his word.
 
+Nothing private goes to GitHub, and the list of guardrails has a line for it. Right before every push at step 10 Claude runs `python loop/scripts/adopt.py check .`, which counts the keys, the passwords and Charlie's own e-mail address in the branch and names the place of each, never the words. A branch with more of them than that line allows is not pushed: Claude takes them out first, and the run goes on. The script that moves a run to step 10, the merge, a new issue and the saving of an aborted run make the same count and refuse by themselves.
+
 ## Several runs at the same time
 
 Several runs can be open at the same time in one session. How many is a line in `GUARDRAILS.md`.
@@ -129,6 +135,7 @@ Several runs can be open at the same time in one session. How many is a line in 
 - **Stopping a run.** Charlie can stop a run at any step. Claude ends its log with `python run.py stop` and writes in the report's result at which step and why. The run keeps its folder, because nothing is deleted without him, and it takes no place among the open runs.
 - **Planned faults.** When a run is merged and faults are planned, Claude opens one run for them with `python run.py next`, drafts its promises and stops at step 3. It builds nothing there before Charlie's yes. A fault that is found later joins that run until its promises are approved, and after that it waits for the next one.
 - **A broken run.** One broken report, a bad name or a stray file never breaks the page or the log of another run. The script says what is wrong and leaves nothing half done.
+- **Runs in other repos.** A repo that adopted core gets the same loop: the same steps, stops, guardrails, findings and planted faults, from this one session. The limit on open runs counts all repos together, and the one page shows the runs of all of them, each with the name of its repo. Other repos use the last shipped version of core, and they all move to a new one together when nothing is being built in them. Core holds the loop; another repo holds only what is its own.
 - **The log.** Every run keeps a log of its times next to its report, written by a script from the computer's clock: when each step and each part of a step began and ended, whose turn it was, and every estimate. Claude moves a run only with `python run.py`, and never types a time. When the run is finished, the page shows the first estimate next to the time it took.
 
 ## The status printout

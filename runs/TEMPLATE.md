@@ -65,7 +65,7 @@ Promises: <the numbers of the promises that share it>
 
 | # | Promise | What was built | Not covered |
 | --- | --- | --- | --- |
-| 1 | <promise of the run> | <what was built for it> | <what is still not covered, or Nothing> |
+| 1 | <promise of the run> | <what was built for it> | <what is still not covered, or Nothing; when the promise can't be fully kept: Not fully kept: what is missing. Charlie: "his words"> |
 
 - **Totals:** <how many promises pass, the breaks caught, the open gaps, and how much the tests grew>
 - **For accepting:** <Claude's reasons to call the build right>

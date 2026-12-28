@@ -16,10 +16,14 @@
 Every time comes from the computer's clock. The log lies next to the report, as
 runs/REPORT.times.jsonl, one line for each move. The estimate of the work that is
 left comes from the logs of finished runs, and it leaves out waiting for Charlie.
+The first four commands with the path of a report, and open, find, close and next with the
+path of another repo as one more word at the end, work on the repo of that path. A repo that
+adopted core is driven by the shipped version, in the folder core-shipped next to core.
 The limits and the warnings are the lines in GUARDRAILS.md. The findings are the open issues of the
 repo on GitHub, read and written with gh.
 """
 import contextlib
+import functools
 import importlib.util
 import itertools
 import json
@@ -33,6 +37,7 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).parent
+HOME = None  # the repo of the run, when it is another one than core
 STEPS = {"1": "Goal", "2": "Promises", "3": "Yes", "4": "Tests fail first", "5": "Build", "6": "Evidence",
          "7": "Real run", "8": "Correction", "9": "Clean-up", "10": "Ship"}
 CHARLIES = ("3", "7")  # the steps at which a run waits for his answer
@@ -42,11 +47,20 @@ HARD, WARNS = "Hard limit", "Warning"  # the two kinds of lines in GUARDRAILS.md
 OF_TESTS = PROMISES, FAULTS, CHECKS, PLANTED = ("Promises", "Planted faults", "Time for all checks", "Time for all planted faults")
 COUNTED = TRIES, OPEN, ASKED, TIME, IDLE, *_tests = ("Tries on one failing check", "Runs open at once", "Decisions at one stop", "Work time in one run", "Standing still", *OF_TESTS)
 NOBODY = "nobody"  # whose turn it was while a run stood still
-COUNTED += (RESOURCES := ("Processor in use", "Memory in use"))  # these two let heavy work wait, and abort nothing whatever their kind
+COUNTED += (SENT := "Private things going to GitHub", *(RESOURCES := ("Processor in use", "Memory in use")))  # these abort nothing whatever their kind: private things stay here, and heavy work waits
 COMPUTER = "the computer"  # whose turn it is while work waits for room
 KINDS = {"fault": ("What goes wrong", "A check in `test.py` fails on it first, and the fix then makes that check pass."),
          "weak check": ("What nobody would notice", "`breaks.py` plants a fault of this kind and `python test.py` catches it."),
          "rests on Claude": ("What no script can see", "A script can see it after all, or it can no longer happen.")}
+
+
+@functools.cache
+def adoption():
+    """The script that knows the other repos, the versions of core, and what may not go to GitHub."""
+    spec = importlib.util.spec_from_file_location("adopt", Path(__file__).parent / "loop" / "scripts" / "adopt.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 # ---- the log ---------------------------------------------------------------
@@ -101,9 +115,9 @@ def worked(log, until=None):
 
 def signs(report, log):
     """When there was a sign of work since the last line of a log: that line, and each file in the folder of the run that changed later. The log itself is none, because the scripts write it when they look."""
-    found, own = [when(log[-1])], log_of(report).name
+    found, own, page = [when(log[-1])], log_of(report).name, (shared() or ROOT / "pages").resolve()
     for folder, inside, files in os.walk(Path(report).resolve().parent.parent):
-        inside[:] = [name for name in inside if name not in (".git", "pages", "__pycache__")]  # git and the page of every run write there
+        inside[:] = [name for name in inside if name not in (".git", "__pycache__") and Path(folder, name) != page]  # git writes there, and the page script of core; a folder called pages in another repo is work
         for name in files:
             with contextlib.suppress(OSError):  # it is gone again
                 found.append(datetime.fromtimestamp(os.stat(os.path.join(folder, name)).st_mtime).astimezone().replace(microsecond=0))
@@ -214,6 +228,10 @@ def move(report, step, done=None, of=None, what=None, **more):
     text = report.read_text(encoding="utf-8")
     if not re.search(r"(?m)^- \*\*Now at:\*\* .*$", text):  # before anything is written: the log and the report move together or not at all
         sys.exit(f"refused: {report.name} has no line '- **Now at:** ...' in its summary, so the report would stay behind")
+    if log and (report.resolve().parent.parent / ".git").exists() and step in STEPS and int(step) >= 4 and last_step(log) in ("1", "2", "3"):
+        yes = re.sub(r"<[^>\n]*>", "", (re.search(r"(?ms)^## Step 3\..*?(?=^## |\Z)", text) or [""])[0])
+        if last_step(log) == "2" or not re.search(r'"[^"\n]{2,}"', yes):
+            sys.exit("refused: nothing is built before Charlie's yes. The run comes from step 3, and step 3 of its report quotes his words.")
     old, before = len(log), log[-1].get("turn") if log else None
     try:
         log = looked(report, log, now)  # the time without a sign of work is nobody's
@@ -242,7 +260,11 @@ def move(report, step, done=None, of=None, what=None, **more):
         except (LookupError, OSError) as fault:
             sys.exit(f"refused: the limits of GUARDRAILS.md cannot be read: {fault}")
     append(report, log[old:] + [row])
-    report.write_text(re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** {place(log + [row])}", text, count=1), encoding="utf-8", newline="\n")
+    made, made_now = re.search(r"(?m)^- \*\*Made with:\*\* (.*)\n", text), adoption().made_with()
+    if made and any(old["step"] in STEPS and int(old["step"]) >= 4 for old in log):  # the version a run was built with stays, and a later one is added
+        made_now = made[1] if re.sub(r"^from step \d+: ", "", made[1].split("; ")[-1]) == made_now else f"{made[1]}; from step {last_step(log + [row])}: {made_now}"
+    text = re.sub(r"(?m)^- \*\*Made with:\*\* .*\n", "", text)
+    report.write_text(re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** {place(log + [row])}\n- **Made with:** {made_now}", text, count=1), encoding="utf-8", newline="\n")
     if reached:
         abort(report, *reached)
     return row
@@ -451,15 +473,17 @@ def abort(report, line, count):
     print(f"aborted: {count}. Write why and one solution in the summary of {report.name}. Every other run goes on.")
     if (home / ".git").exists():
         fault = "this folder is not on the branch of the run" if git(home, "branch", "--show-current") != f"run/{report.stem}" else ""
+        new = git(home, "ls-files", "--others", "--exclude-standard").replace("\n", ", ") or "none"
         clash = git(home, "diff", "--name-only", "--diff-filter=U").replace("\n", ", ")
         if clash or git(home, "rev-parse", "-q", "--verify", "MERGE_HEAD", check=False) == 0:  # a commit now would tell git that the clash is solved
             fault = fault or "a merge was not finished, and its files lie in the folder as they were" + (f"; these clash: {clash}" if clash else "")
         if not fault:
-            print("New files that are saved with it:", git(home, "ls-files", "--others", "--exclude-standard").replace("\n", ", ") or "none")
-            fault = "git did not take the commit" if git(home, "add", "-A", check=False) or git(home, "commit", "-q", "-m", f"Save the work of an aborted run: {count}", check=False) else ""
+            fault = "git did not take the files" if git(home, "add", "-A", check=False) else "; ".join(adoption().problems(home))
+            fault = fault or "git did not take the commit" if fault or git(home, "commit", "-q", "-m", f"Save the work of an aborted run: {count}", check=False) else ""
         if fault:
             note(f"\n- **Not saved:** {fault}")
             sys.exit(f"the work is not saved: {fault}")
+        print("New files that are saved with it:", new)
 
 
 def go(report, words):
@@ -471,51 +495,52 @@ def go(report, words):
     told = r"(?m)^(?:- \*\*Not saved:\*\* .*\n)?- \*\*Why it was aborted:\*\* ([^<\n].*)\n- \*\*Solution:\*\* ([^<\n].*)$"
     if not re.search(told, report.read_text(encoding="utf-8")):
         sys.exit("refused: the report does not say why the run was aborted, and then one solution")
-    if len(taken(folders())) >= limits()[OPEN]:
+    if len(taken(everywhere())) >= limits()[OPEN]:
         sys.exit("refused: as many runs are open as the limit allows")
     row = move(report, last_step(log), go=words)
     report.write_text(re.sub(told, lambda found: f"- **Aborted before:** {log[-1]['count']}. Why: {found.group(1)} Solution: {found.group(2)} Charlie: \"{words}\"", report.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
     return row
 
 
-def open_log(name):
-    """The folder of an open run and its log, or nothing when no folder is on its branch."""
-    return [(folder, read_log(folder / "runs" / f"{name}.times.jsonl")) for folder, branch in folders().items() if branch == f"run/{name}" and folder.exists()]
+def open_log(name, home):
+    """The folder of an open run in the repo of a folder, and its log, or nothing when no folder is on its branch."""
+    return [(folder, read_log(folder / "runs" / f"{name}.times.jsonl")) for folder, branch in folders(home).items() if branch == f"run/{name}" and folder.exists()]
 
 
-def may_never_come(name):
+def may_never_come(name, home):
     """A sentence when the run whose code another one waits for was stopped or aborted, or nothing."""
-    ended = [log[-1]["step"] for _folder, log in open_log(name) if log and log[-1]["step"] in ("stopped", "aborted")]
+    ended = [log[-1]["step"] for _folder, log in open_log(name, home) if log and log[-1]["step"] in ("stopped", "aborted")]
     return f"The run {name} was {ended[0]}: its code may never come." if ended else ""
 
 
-def code_settled(name):
+def code_settled(name, home):
     """Whether other runs can build on the code of a run: it is merged, or its run is at step 6 or later with all code committed."""
-    if git(ROOT, "cat-file", "-e", f"origin/main:runs/{name}.md", check=False) == 0:
+    if git(home, "cat-file", "-e", f"origin/main:runs/{name}.md", check=False) == 0:
         return True
-    for folder, log in open_log(name):
+    for folder, log in open_log(name, home):
         return bool(log) and last_step(log) in ("6", "7", "9", "10", "finished") and not git(folder, "status", "--porcelain", "--", ".", ":(exclude)runs", ":(exclude)TESTED.md")
     return False
 
 
-def goes_on(other):
-    """What the page says of a run that waits for the code of another one: whether it can go on."""
+def goes_on(other, home=None):
+    """What the page says of a run that waits for the code of another one in its repo: whether it can go on."""
+    home = home or ROOT
     with contextlib.suppress(SystemExit):  # the other run cannot be read, so nobody knows
-        return "That code is settled: this run can go on." if code_settled(other) else may_never_come(other) or "It goes on when that code is settled."
+        return "That code is settled: this run can go on." if code_settled(other, home) else may_never_come(other, home) or "It goes on when that code is settled."
     return "Nobody knows whether that code is settled: the log of that run cannot be read."
 
 
 def wait(other, what, report):
     """Log that a run waits for the code of another run: only at Claude's turn, and only while that code is not settled."""
-    log = read_log(log_of(report))
+    log, home = read_log(log_of(report)), HOME or ROOT
     if not log or log[-1].get("turn") in (None, "Charlie") or not what.strip():
         sys.exit("refused: only a run at Claude's turn waits for other code, and it says what it needs")
-    if other != Path(report).stem and code_settled(other):
+    if other != Path(report).stem and code_settled(other, home):
         sys.exit(f"refused: the code of {other} is settled, so this run goes on. Nothing waits for a merge or a verdict.")
     if other == Path(report).stem or f"run/{other}" not in folders().values():
         sys.exit(f"refused: there is no other open run with the name {other}")
     words = f"the code of {other}: {what}"
-    if lost := may_never_come(other):
+    if lost := may_never_come(other, home):
         print(lost)
     if log[-1].get("waits") == words:  # it waits for this already, and the log keeps since when
         return log[-1]
@@ -523,7 +548,9 @@ def wait(other, what, report):
 
 
 def passes(home, where):
-    """Whether the check of one promise passes now, from what the test command of a folder prints."""
+    """Whether the check of one promise passes now, from what the test command of a folder prints. The tests of another repo count as one check."""
+    if HOME:
+        return subprocess.run(adoption().test_command(home), cwd=home, shell=True, capture_output=True).returncode == 0
     group, _, number = where.rpartition(", ")
     out = subprocess.run([sys.executable, str(home / "test.py")], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"}).stdout
     found = re.search(rf"(?m)^{re.escape(group)}\n(?:  .*\n)*?  (pass|FAIL)  {re.escape(number)}\. ", out)
@@ -539,15 +566,17 @@ def git(where, *words, check=True):
     return done.stdout.strip() if check else done.returncode
 
 
-def folders():
-    """The folders of this repo with the branch each is on, the first one first. It lists a folder that somebody deleted by hand too."""
-    parts = [dict(line.split(" ", 1) for line in part.splitlines() if " " in line) for part in git(ROOT, "worktree", "list", "--porcelain").split("\n\n")]
+def folders(repo=None):
+    """The folders of the repo of the run with the branch each is on, the first one first. It lists a folder that somebody deleted by hand too."""
+    parts = [dict(line.split(" ", 1) for line in part.splitlines() if " " in line) for part in git(repo or HOME or ROOT, "worktree", "list", "--porcelain").split("\n\n")]
     return {Path(part["worktree"]): part.get("branch", "").removeprefix("refs/heads/") for part in parts if "worktree" in part}
 
 
 def free(folder):
     """A folder is free when everything in it is merged: no file differs from the commit, and main holds the commit."""
-    return not git(folder, "status", "--porcelain") and git(folder, "merge-base", "--is-ancestor", "HEAD", "origin/main", check=False) == 0
+    with contextlib.suppress(SystemExit):  # a folder that git cannot read is not free, and it stops no other run
+        return not git(folder, "status", "--porcelain") and git(folder, "merge-base", "--is-ancestor", "HEAD", "origin/main", check=False) == 0
+    return False
 
 
 def halted(folder, branch):
@@ -564,26 +593,34 @@ def taken(known):
     return [folder for folder, branch in known.items() if branch.startswith("run/") and folder.exists() and not halted(folder, branch) and not free(folder)]
 
 
+def everywhere():
+    """The folders of core and of every repo that adopted it: one limit counts the open runs in all of them."""
+    return {folder: branch for repo in [ROOT, *adoption().adopted(ROOT)] for folder, branch in folders(repo).items()}
+
+
 def open_run(short, name):
     """Start a run from the newest main: a branch and a folder of its own, its report and its log. It refuses before it makes anything."""
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,59}", short):
         sys.exit(f"refused: the short name {short!r} cannot be used. Take small letters, numbers and hyphens, 60 at most.")
     if not name.strip() or re.search(r"[|<>\r\n]|@@", name):
         sys.exit(f"refused: the name {name!r} cannot be used. Take a line of words without | < > and @@.")
-    git(ROOT, "fetch", "-q", "origin", "main")
+    here = HOME or ROOT
+    fetched = git(here, "fetch", "-q", "origin", "main", check=not HOME)
+    if HOME and (fetched or adoption().MARK.encode() not in adoption().claude_md(HOME, "origin/main")[1]):
+        sys.exit(f"refused: {'main of ' + HOME.name + ' cannot be read on GitHub' if fetched else 'the lines of core are not on main of ' + HOME.name + ' yet'}. They get there after his yes: python loop/scripts/adopt.py merge PATH \"his words\"")
     known = folders()
     first = next(iter(known))
-    # only the folders of runs, and the first folder while it is on main; any other folder is somebody else's work
-    ours = [folder for folder, branch in known.items() if folder.exists() and (branch.startswith("run/") or (folder == first and branch == "main"))]
+    # only the folders of runs, and the first folder of core while it is on main; any other folder is somebody else's work
+    ours = [folder for folder, branch in known.items() if folder.exists() and (branch.startswith("run/") or (folder == first and branch == "main" and not HOME))]
     empty = [folder for folder in ours if free(folder)]
     if known[first] == "main" and first in ours and first not in empty:
         there = ", ".join(line.split(maxsplit=1)[1] for line in git(first, "status", "--porcelain").splitlines()) or "a commit that GitHub's main does not have"
         sys.exit(f"refused: the main folder {first} holds something that belongs to no run: {there}. Move it to the run it belongs to, and try again.")
-    still = taken(known)
+    still = taken(everywhere())
     if len(still) >= limits()[OPEN]:
         sys.exit(f"refused: {len(still)} runs are open, and that is the limit")
     title = f"{datetime.now():%Y-%m-%d}-{short}"
-    if git(ROOT, "cat-file", "-e", f"origin/main:runs/{title}.md", check=False) == 0:
+    if git(here, "cat-file", "-e", f"origin/main:runs/{title}.md", check=False) == 0:
         sys.exit(f"refused: main already holds a run with the name {title}")
     if empty:  # nothing is deleted: the folder of a merged run is used again
         folder = empty[0]
@@ -591,13 +628,14 @@ def open_run(short, name):
     else:
         names = (first.with_name(f"{first.name}-{number}") for number in itertools.count(2))
         folder = next(name for name in names if name not in known and not name.exists())
-        git(ROOT, "worktree", "add", "-q", "--no-track", "-b", f"run/{title}", str(folder), "origin/main")
+        git(here, "worktree", "add", "-q", "--no-track", "-b", f"run/{title}", str(folder), "origin/main")
     report = folder / "runs" / f"{title}.md"
-    text = (folder / "runs" / "TEMPLATE.md").read_text(encoding="utf-8")
+    report.parent.mkdir(exist_ok=True)
+    text = ((ROOT if HOME else folder) / "runs" / "TEMPLATE.md").read_text(encoding="utf-8")
     text = re.sub(r"(?s)<!--.*?-->\n\n?", "", text, count=1).replace("<name of the run>", name)
     report.write_text(text, encoding="utf-8", newline="\n")
     move(report, "1")
-    print(f"{name}: branch run/{title}, folder {folder}")
+    print("\n".join([f"{name}: branch run/{title}, folder {folder}", *(adoption().damaged() if (ROOT / ".git").exists() else [])]))
     return folder
 
 
@@ -610,7 +648,7 @@ def step_of(report):
 
 def repo():
     """The repo on GitHub, as owner/name."""
-    found = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?$", git(ROOT, "remote", "get-url", "origin"))
+    found = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?$", git(HOME or ROOT, "remote", "get-url", "origin"))
     return found.group(1) if found else sys.exit("refused: this repo has no home on GitHub")
 
 
@@ -651,14 +689,40 @@ def planned():
 
 
 PRIVATE = {"an e-mail address": r"[\w.+-]+@[\w-]+\.\w", "a path in somebody's home folder": r"(?i)[a-z]:[\\/]+users[\\/]|/(?:users|home|c/users)/\w",
-           "something like a key": r"(?i)\b(?:sk|gh[a-z]|github_pat|xox[a-z]|akia|aiza)[-_]?[a-z0-9_-]{12,}|-----BEGIN|(?:password|token|secret|api[ _-]?key)\s*[:=]\s*\S{6,}|\b(?=\w*\d)(?=\w*[a-z])\w{32,}\b"}
+           "a password or a long code": r"(?i)(?:password|token|secret|api[ _-]?key)\s*[:=]\s*\S{6,}|\b(?=\w*\d)(?=\w*[a-z])\w{32,}\b"}
 
 
 def public(*texts):
-    """Refuse words that may not go into a public issue."""
+    """Refuse words that may not go into a public issue: private things, counted as in everything else that goes to GitHub, and what PRIVATE names."""
+    names = ("the words of the issue", "the title of the issue", "the finder")
+    found = adoption().private(HOME or ROOT, [("which anyone can read", "", {name: text.splitlines() for name, text in zip(names, reversed(texts))})])
+    if len(found) > adoption().allowed():
+        sys.exit("refused: " + "\n".join(found))
     for what, pattern in PRIVATE.items():
         if any(re.search(pattern, text) for text in texts):
             sys.exit(f"refused: the issue is public and the text holds {what}")
+
+
+def names_of(repo):
+    """What a finding can call the runs of a repo, in small letters: the name of the report, its short name and its title."""
+    reports = {path for folder in folders(repo) if folder.exists() for path in (folder / "runs").glob("2*.md")}
+    return {name.lower() for path in reports for name in (path.stem, path.stem[11:], path.read_text(encoding="utf-8", errors="replace").split("\n")[0].partition(": ")[2])} - {""}
+
+
+def at_home(finder, *texts):
+    """Refuse a finding that names a run of another repo than the one it goes to, or a run that nobody knows: it may be a private one."""
+    if not (ROOT / ".git").exists():
+        return
+    said, run = " ".join([finder, *texts]).lower(), re.sub(r"^(?:the )?run ", "", finder.partition(" in ")[2].strip().lower())
+    names = lambda some: any(re.match(re.escape(name) + r"(?=$|[,.;:]| \()", run) for name in some)
+    target = adoption().first_of(HOME or ROOT)
+    mine = names_of(target)
+    for repo in [adoption().first_of(ROOT), *adoption().adopted(ROOT)]:
+        others = names_of(repo) - mine if repo != target else set()
+        if names(others) or [name for name in others if re.match(r"\d{4}-", name) and name in said]:
+            sys.exit(f"refused: this names a run of {repo.name}, so it goes to the issues of {repo.name} and nowhere else")
+    if not names(mine):
+        sys.exit(f"refused: {target.name} has no run that is called {finder.partition(' in ')[2]!r}. Name the run as its report does.")
 
 
 def find(kind, where, finder, title, words):
@@ -667,9 +731,12 @@ def find(kind, where, finder, title, words):
     checks = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(checks)
     known = {f"{group}, {n}": promise for group, rows in checks.GROUPS for n, (promise, _check) in enumerate(rows, start=1)} | {"All": "It touches every promise."}
+    if HOME:  # the promises of another repo are in its own tests
+        known = {"All": known["All"], **({where: f"Promise {where} of {HOME.name}"} if re.fullmatch(r"[^()\n]+, \d+", where) else {})}
     if kind not in KINDS or where not in known or not re.match(r"(Claude|Checker|Charlie|Break script) in \S", finder) or not title.strip() or not words.strip():
         sys.exit(f"refused: a finding has one of the kinds {', '.join(KINDS)}, a promise as the test command prints it, such as \"Shipping, 3\", or All, a finder such as \"Checker in RUN\", a title and a text")
     public(finder, title, words)
+    at_home(finder, title, words)
     head, close_when = KINDS[kind]
     body = (f"**{head}**\n\n{words.strip()}\n\n**The promise it belongs to** ({where})\n\n> {known[where]}\n\n**When this can be closed**\n\n{close_when} Close it with one line on what solved it.\n\n---\n\n"
             f"- Found by: {finder}\n- Charlie: was not asked{'; it is planned for another run' if kind == 'fault' else ''}\n- Before you work on it, read `PRINCIPLES.md` and `TESTS.md`. A promise changes only with Charlie's yes.\n")
@@ -701,7 +768,7 @@ def next_run():
             step = last_step(log)
             told = "each of these joins it, if it is not there yet" if int(step) <= 3 else "its promises are approved, so faults that are not in it wait for the next one"
             return print(f"the run {branch} is open at step {step}: {told}\n{listed}")
-    today = [int(found.group(2) or 1) for branch in git(ROOT, "branch", "--list", "--format=%(refname:short)").splitlines() if (found := re.fullmatch(wanted, branch)) and found.group(1) == f"{datetime.now():%Y-%m-%d}"]
+    today = [int(found.group(2) or 1) for branch in git(HOME or ROOT, "branch", "--list", "--format=%(refname:short)").splitlines() if (found := re.fullmatch(wanted, branch)) and found.group(1) == f"{datetime.now():%Y-%m-%d}"]
     open_run(f"planned-faults-{max(today) + 1}" if today else "planned-faults", "Planned faults")
     print(f"draft its promises from these issues and stop at step 3\n{listed}")
 
@@ -710,9 +777,21 @@ def main(words):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")  # a sign the computer cannot print stops nothing
+    global HOME
+    more = {"open": 4, "find": 7, "close": 4, "next": 2}.get(words[0] if words else "")  # as many words when the last one is a repo
+    place = Path(words[-1]) if more == len(words) else Path(words[-1]).resolve().parent.parent if words and more is None else None
+    HOME = adoption().repo_for_run(place) if place and (more or (place / ".git").exists()) and adoption().first_of(place) != adoption().first_of(ROOT) else None
+    if more == len(words):
+        words = words[:-1] if HOME else sys.exit(f"refused: {place} is no other repo")
+    elif words and words[0] in ("find", "close") and (ROOT / ".git").exists() and ROOT.resolve() == adoption().shared():
+        sys.exit("refused: core-shipped works for other repos, and the issues of core are public. Give the path of the repo as the last word, or use the scripts of core for a finding about core.")
     if len(words) == 3 and words[0] == "open":
         open_run(words[1], words[2])
     elif len(words) == 3 and words[0] == "step":
+        home = Path(words[2]).resolve().parent.parent
+        found = adoption().problems(home) if words[1] in ("10", "finished") and (home / ".git").exists() else []  # the last moments before a push that a script sees
+        if found:
+            sys.exit("refused: this may not go to GitHub. Take it out first; the run goes on.\n" + "\n".join(found))
         print(move(words[2], words[1]))
     elif len(words) == 5 and words[0] == "part":
         print(move(words[4], step_of(words[4]), int(words[1]), int(words[2]), words[3]))
@@ -741,4 +820,6 @@ def main(words):
 
 
 if __name__ == "__main__":
+    adoption().settle()  # a new version of core reaches the other repos as soon as nothing is being built in them
     main(sys.argv[1:])
+    adoption().settle()
