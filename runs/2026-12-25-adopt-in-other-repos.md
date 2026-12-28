@@ -6,7 +6,7 @@
 - **Result:** Other repos can use the loop: one session, one page, one list of guardrails. Nothing private goes to GitHub is a guardrail with the number 0. Two rules came in at the end: what Charlie controls, and that Claude asks before step 7 when a promise can't be fully kept. All 67 promises pass.
 - **Files and lines:** 18 files, about 2350 lines added and 150 taken out. New: `loop/scripts/adopt.py`, `tests/adopt.py` and `CHANGELOG.md`.
 - **Needs Charlie:** Nothing.
-- **Now at:** Step 10. Ship
+- **Now at:** Finished
 - **Made with:** core without a version number (this run brings the first one), gstack 1.114.1.0; from step 7: core 1.0.0, gstack 1.114.1.0
 - **Aborted before:** 3 hours of work. Why: about 110 minutes in which nobody worked were counted as work, while this run waited for the run "Findings become runs" (issue #116). Solution: go on; the build is finished and waits for its full run of planted faults. Charlie: "Like this building run limit, building time limit, idle hour. Should be a warning."
 - **Ways back taken:** no: back to 2 (2 times); the want is new: back to 2 (once)
@@ -346,10 +346,10 @@ Promises: 8, 9
 ## Step 10. Ship
 
 - **Who:** Claude, after Charlie's "right" at step 7
-- **In short:** -
-- **What happened:** Waiting for the pull request. So far: Charlie's verdict is in this report.
-- **Evidence:** None yet.
-- **What changed:** Nothing.
+- **In short:** version 1.0.0 is merged into main
+- **What happened:** The branch was searched for private things right before the push, by the script and by hand for the forms it does not know, and holds made-up test values only. Two readers with a clean context looked at the texts and at what the checks cover; what they found is planned (#174 to #179). `python test.py merge` runs every check once more and merges only when all pass; it sets the tag 1.0.0.
+- **Evidence:** `python test.py` says "67 of 67 promises pass" on the commit that was pushed. The pull request below.
+- **What changed:** Only this report.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
-- **Pull request:** None yet.
+- **Pull request:** https://github.com/jcl2018/core/pull/180
