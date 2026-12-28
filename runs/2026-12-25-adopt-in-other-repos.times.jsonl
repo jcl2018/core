@@ -37,3 +37,9 @@
 {"at": "2026-12-26T09:40:38-08:00", "step": "10", "turn": "the computer", "waits": "all checks", "full": ["Processor in use"], "since": "2026-12-26T09:40:37-08:00", "left": 21, "runs": 5}
 {"at": "2026-12-26T09:47:36-08:00", "step": "10", "left": 21, "runs": 5, "turn": "Claude"}
 {"at": "2026-12-26T09:50:08-08:00", "step": "10", "turn": "the computer", "waits": "the planted faults", "full": ["Processor in use"], "since": "2026-12-26T09:50:07-08:00", "left": 18, "runs": 5}
+{"at": "2026-12-26T10:02:38-08:00", "step": "10", "left": 18, "runs": 5, "turn": "Claude"}
+{"at": "2026-12-26T11:03:36-08:00", "step": "10", "left": 18, "runs": 5, "turn": "nobody"}
+{"at": "2026-12-28T08:46:19-08:00", "step": "2", "turn": "Claude", "left": 158, "runs": 5}
+{"at": "2026-12-28T08:49:52-08:00", "step": "3", "turn": "Charlie", "left": 123, "runs": 6}
+{"at": "2026-12-28T08:49:52-08:00", "step": "4", "turn": "Claude", "left": 123, "runs": 6}
+{"at": "2026-12-28T08:50:09-08:00", "step": "5", "turn": "Claude", "left": 118, "runs": 6}

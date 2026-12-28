@@ -87,7 +87,11 @@ Charlie approves or refuses each cut in the same answer as "right", and Claude d
 | Tests | Claude | Working tools that prove the promises | Claude adds them freely; what they cover and miss is shown in `TESTED.md`; Claude fixes or takes out a check that catches no break, and Charlie is not asked |
 | Code | Claude | Whatever makes the tests pass | Its size is printed on every run |
 
+Charlie controls what is promised, whether the result is right, and anything that can't be undone. Claude controls the rest. What can't be undone is anything with money or keys, a message to somebody else, and a deletion.
+
 Charlie reads the promises, the cards, the status printouts and the real output. He never reads tests, code or run reports: a proposed cut reaches him as one row in a printout. The second principle, in `TESTS.md`, says how the tests are kept honest and small without his review.
+
+When a promise can't be fully kept, Claude asks Charlie before step 7 and doesn't just note it. Claude asks at Charlie's next turn, as soon as the gap is known, and the run does the rest until then. The report then says "Not fully kept:" under what is not covered, with what is missing and Charlie's answer in his words, and the test command fails without that answer. The checker compares what is not covered with the words of each promise, so that a gap is not passed off as a small note.
 
 ## Who does the work
 
