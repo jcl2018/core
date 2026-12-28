@@ -120,9 +120,10 @@ def half_kept_reason(report):
     """A promise that is not fully kept, by the report or by the checker, needs Charlie's answer in his words next to what is missing."""
     part, head = dict(parts(report)).get("What was delivered") or "", (parts(report) or [("", "")])[0][1]
     judged = (tables(step_bodies(report)[0][2]) or [[]])[0][1:] if re.search(r"core \d", field(head, "Made with")) else []  # the rule came with the first numbered version of core
-    short = {row[0] for row in judged if re.match(r"(?:not|partly) met", row[-1], re.I)}
+    short = {row[0] for row in judged if (re.findall(r"(?i)\b(not |partly )?(?:yet )?met\b", row[-1]) or [""])[-1]}  # the last verdict in the cell counts
+    gap = r"(?i)(?:\bnot|n['\u2019]t) (?:be )?(?:fully|completely|entirely) kept\b|\bpart(?:ly|ially) kept\b|(?:\bcannot|\bcan['\u2019]t) be kept\b|\bpromise is(?: not|n['\u2019]t) kept\b"
     for row in next((rows for rows in tables(part) if rows[0] == BUILT), [[]])[1:]:
-        if len(row) == len(BUILT) and not row[3].startswith("<") and (row[0] in short or re.search(r"\b(?:not|not fully|partly) kept\b", row[3], re.I)) and not re.search(r'Charlie:\**\s*["\u201c](?!his words)\s*[^\W_][^"\u201c\u201d<>]*["\u201d]', row[3]):
+        if len(row) == len(BUILT) and not row[3].startswith("<") and (row[0] in short or re.search(gap, row[3])) and not re.search(r'Charlie:\**\s*["\u201c](?!his words)\s*[^\W_][^"\u201c\u201d<>]*["\u201d]', row[3]):
             return f"promise {row[0]} is not fully kept, and Charlie's answer to that is not written there"
     return None
 
@@ -141,13 +142,15 @@ def p8(text):
     if "| hole-one |" not in full or "| pass | met |" not in full or judge(full):
         return f"the made-up report is not right to begin with: {judge(full)}"
     gap = "Not fully kept: a part is missing."
-    for cell in (gap, f"One weak check. {gap}", "Partly kept: a part is missing", f'{gap} Charlie: "<his words>"', f'{gap} Charlie: "his words"', f'{gap} Charlie: " "'):
+    for cell in (gap, f"One weak check. {gap}", "Partly kept: a part is missing", "This promise can't be fully kept: x", "It isn't fully kept: x", "Not completely kept: x", "The promise is not kept: x", f'{gap} Charlie: "<his words>"', f'{gap} Charlie: "his words"', f'{gap} Charlie: " "'):
         if not judge(full.replace("| hole-one |", f"| {cell} |")):
             return f"a promise that is not fully kept passes without Charlie's answer: {cell}"
-    for verdict in ("not met: a part is missing", "partly met: a part is missing"):
+    for verdict in ("not met: a part is missing", "partly met: a part is missing", "second reading: not met: x", "still partly met: x", "**not met**", "met, then at the second reading partly met"):
         judged = full.replace("| pass | met |", f"| pass | {verdict} |")
         if not judge(judged) or judge(judged.replace("| hole-one |", f'| {gap} Charlie: "fine" |')):
             return f"what the checker found is not held against Charlie's answer: {verdict}"
+    if judge(full.replace("| pass | met |", "| pass | partly met: x. Fixed, second reading: met |").replace("| hole-one |", "| Nothing. Logs of old runs are not kept |")):
+        return "a report without a gap is refused"
     for answer in ('Charlie: "fine without it"', '**Charlie:** "fine"', "Charlie: \u201cfine\u201d"):
         if judge(full.replace("| hole-one |", f"| {gap} {answer} |")):
             return f"a report that holds Charlie's answer is refused: {answer}"
