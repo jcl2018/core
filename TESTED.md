@@ -80,7 +80,7 @@ Written by `python breaks.py`. Do not edit it by hand.
 
 ## Older checks changed in this run
 
-- Unknown: the local main is behind the one on GitHub, so changes of an earlier run may be listed as changes of this one
+- None
 
 ## Checks that catch no break
 
