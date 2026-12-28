@@ -117,10 +117,12 @@ def p7(text):
 
 
 def half_kept_reason(report):
-    """A promise that is not fully kept needs Charlie's answer in his words, next to what is missing."""
-    part = dict(parts(report)).get("What was delivered") or ""
+    """A promise that is not fully kept, by the report or by the checker, needs Charlie's answer in his words next to what is missing."""
+    part, head = dict(parts(report)).get("What was delivered") or "", (parts(report) or [("", "")])[0][1]
+    judged = (tables(step_bodies(report)[0][2]) or [[]])[0][1:] if re.search(r"core \d", field(head, "Made with")) else []  # the rule came with the first numbered version of core
+    short = {row[0] for row in judged if re.match(r"(?:not|partly) met", row[-1], re.I)}
     for row in next((rows for rows in tables(part) if rows[0] == BUILT), [[]])[1:]:
-        if len(row) == len(BUILT) and re.match(r"\W*not fully kept", row[3], re.I) and not re.search(r'Charlie: "[^"]+"', row[3]):
+        if len(row) == len(BUILT) and not row[3].startswith("<") and (row[0] in short or re.search(r"\b(?:not|not fully|partly) kept\b", row[3], re.I)) and not re.search(r'Charlie:\**\s*["\u201c](?!his words)\s*[^\W_][^"\u201c\u201d<>]*["\u201d]', row[3]):
             return f"promise {row[0]} is not fully kept, and Charlie's answer to that is not written there"
     return None
 
@@ -131,11 +133,24 @@ def p8(text):
             return f"{name} does not say that Claude asks when a promise can't be fully kept"
     if "Not fully kept:" not in section(read("runs/TEMPLATE.md"), "What was delivered") or "compares what is not covered with the words of each promise" not in text:
         return "the report form or the checker's work does not name a promise that is not fully kept"
-    full = sample_report(now="Step 7. Real run")[0]
-    if "| hole-one |" not in full or half_kept_reason(full) or not half_kept_reason(full.replace("| hole-one |", "| Not fully kept: a part is missing |")):
-        return "a report with a promise that is not fully kept and no answer of Charlie is not caught"
-    if half_kept_reason(full.replace("| hole-one |", '| Not fully kept: a part is missing. Charlie: "fine without it" |')):
-        return "a report that holds Charlie's answer is refused"
+    for name in ("PRINCIPLES.md", "CLAUDE.md"):
+        if "has not answered when the run is ready for step 7, `python run.py ask`" not in read(name):
+            return f"{name} does not say how Claude asks before step 7"
+    judge = load_script("test.py").delivered_reason  # the one that also holds other repos to it
+    full = sample_report(now="Step 7. Real run")[0].replace("- **Now at:** Step 7. Real run", "- **Now at:** Step 7. Real run\n- **Made with:** core 1.0.0, gstack 1.0", 1)
+    if "| hole-one |" not in full or "| pass | met |" not in full or judge(full):
+        return f"the made-up report is not right to begin with: {judge(full)}"
+    gap = "Not fully kept: a part is missing."
+    for cell in (gap, f"One weak check. {gap}", "Partly kept: a part is missing", f'{gap} Charlie: "<his words>"', f'{gap} Charlie: "his words"', f'{gap} Charlie: " "'):
+        if not judge(full.replace("| hole-one |", f"| {cell} |")):
+            return f"a promise that is not fully kept passes without Charlie's answer: {cell}"
+    for verdict in ("not met: a part is missing", "partly met: a part is missing"):
+        judged = full.replace("| pass | met |", f"| pass | {verdict} |")
+        if not judge(judged) or judge(judged.replace("| hole-one |", f'| {gap} Charlie: "fine" |')):
+            return f"what the checker found is not held against Charlie's answer: {verdict}"
+    for answer in ('Charlie: "fine without it"', '**Charlie:** "fine"', "Charlie: \u201cfine\u201d"):
+        if judge(full.replace("| hole-one |", f"| {gap} {answer} |")):
+            return f"a report that holds Charlie's answer is refused: {answer}"
     return every_report(half_kept_reason)
 
 
@@ -965,7 +980,7 @@ def delivered_reason(report):
     for name in ("Totals", "For accepting", "Against accepting"):
         if not field(part, name):
             return f"the part 'What was delivered' does not give: {name}"
-    return None
+    return half_kept_reason(report)
 
 
 def s_delivered(text):
@@ -3126,8 +3141,8 @@ def j_background(_text):
 def background_told(home, script):
     """What the background says of an open run, a paused one and a finished one, and what it leaves out."""
     _home, mine, other, look = status_repo(home, script)
-    private = ("C:\\Users\\somebody\\secret", "/home/somebody/secret", "somebody@example.org", "secret-code", "ghp_" + "a1" * 10, "~/secret", "/mnt/c/secret", "first.last", "Surname")
-    text = named_report("red", "Step 7. Real run").replace("| a2 | b3 | word-two | bad |", "| a2 | b3 | word-two | blocked |").replace("<waiting for Charlie's verdict at step 7; later, finished, or the step where the run stopped and why>", f"result-one {private[0]} and {private[1]}, {private[2]}, {private[4]}, {private[5]}, {private[6]}, {private[7]}+tag@example.org, C:\\Users\\Name {private[8]}\\code, C:\\Users\\name is one/two\n\n```\n{private[3]}\n```", 1)
+    private = ("C:\\Users\\somebody\\secret", "/home/somebody/secret", "somebody@example.org", "secret-code", "ghp_" + "a1" * 10, "~/secret", "/mnt/c/secret", "first.last", "Surname", "sk-abc123def456gh7", "ghp_a1b2c3d4e5f6", "-----BEGIN PGP MESSAGE", "hunter22")
+    text = named_report("red", "Step 7. Real run").replace("| a2 | b3 | word-two | bad |", "| a2 | b3 | word-two | blocked |").replace("<waiting for Charlie's verdict at step 7; later, finished, or the step where the run stopped and why>", f"result-one {private[0]} and {private[1]}, {private[2]}, {private[4]}, {private[5]}, {private[6]}, {private[7]}+tag@example.org, C:\\Users\\Name {private[8]}\\code, C:\\Users\\name is one/two, {private[9]}, {private[10]}, {private[11]}, password: {private[12]}\n\n```\n{private[3]}\n```", 1)
     for old, new in ((r'"<the goal in Charlie.s own words>"', '"goal-one"'), (r"<Charlie's yes and his edits[^\n]*", 'He said: "yes-one"'), (r"<written at step 7 by `python page.py message`>", "[7 open](https://github.com/a/b/issues)")):
         text = re.sub(old, lambda _old, new=new: new, text)
     mine.write_text(text, encoding="utf-8")
@@ -3150,6 +3165,8 @@ def background_told(home, script):
     if [row.split(".")[0] for row in details["over"]] != ["Blue: finished", "Green: finished", "White: finished"]:
         return "a run that is over does not have one line"
     everything = json.dumps(said, ensure_ascii=False)
+    if "ab12" in load_script("schedule/task.py").clean("db_pwd: ab12cd34ef"):
+        return "a password without quotes stays in the answer"
     if "red-case-one" in everything or [words for words in private if json.dumps(words)[1:-1] in everything]:
         return "the answer holds test cases, or something that belongs to this computer only"
     for words in ("ten steps", "is aborted until Charlie answers", "only in the chat with Claude Code", "never answer for Charlie"):

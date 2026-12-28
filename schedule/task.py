@@ -35,7 +35,7 @@ def script(name):
 
 
 page, run = script("page"), script("run")
-KEYS = [run.PRIVATE["a password or a long code"], *run.adoption().KEYS, *run.adoption().PLAIN]
+KEYS = [r"(?i)\b(?:sk|gh[a-z]|github_pat|xox[a-z]|akia|aiza)[-_]?[a-z0-9_-]{12,}|-----BEGIN", run.PRIVATE["a password or a long code"], *run.adoption().KEYS, *run.adoption().PLAIN]
 
 
 def clean(what):
