@@ -13,6 +13,7 @@
     "machine.py": [],
     "plan.py": [],
     "tests/adopt.py": [],
+    "tests/control.py": [],
     "tests/machine.py": [],
     "tests/plan.py": [],
     "runs/*.numbers.json": [],
