@@ -6,7 +6,7 @@
 - **Result:** All four promises are built and checked. The loop now has a picture with self-improvement in it, and what Claude always asks first stands at the top of the guardrails. Charlie's files lie in `human-doc`, no test case can go without a yes, and every repo gets one table of all its promises.
 - **Files and lines:** 23 files, about 2060 lines added and 340 taken out. New: the folder `human-doc` with four files and the picture of the loop, and `tests/control.py`.
 - **Needs Charlie:** Nothing
-- **Now at:** Step 10. Ship
+- **Now at:** Finished
 - **Made with:** core 1.0.0 while it was built, core 1.1.0 from its merge on, gstack 1.114.1.0; from step 6: core 1.1.0, gstack 1.114.1.0
 - **Ways back taken:** a fault in its own promises: back to 5 (seven times); the want is new: back to 2 (twice)
 - **Changed in human-doc:** `1-your-control.md`: new. Yes: "Right yes to both". `2-the-loop.md`: new, with a part on self-improvement. Yes: "Right yes to both". `loop.svg`: new, the picture of the loop with self-improvement in it. Yes: "Right yes to both". `3-guardrails.md`: the list of guardrails moved there whole, with no number changed, and above it what Claude always asks first. Yes: "Right yes to both". `promises.md`: new, all 70 promises of core. Nine of them are new or have other words in this run, all from the four promises above: Your control, 1; Your control, 2; Your control, 3; Your control, 4; The principles file, 1; What is tested, 6; The tests, 1; The tests, 2; The tests, 3. Yes: "yes, build the promises table in core".

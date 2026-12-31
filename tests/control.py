@@ -44,7 +44,7 @@ BUGS = ["What went wrong", "Why no test case caught it", "What happens to the te
 GOING = ["Test case", "What it catches today", "Why it goes or changes", "What catches it afterwards", "Charlie"]
 NEEDS_YES = "Test cases that need Charlie's yes"
 YES = re.compile(r'Yes: ["\u201c](?!\W*(?:no|nope|not yet|not now|never|don.t|his words|their words)\W*["\u201d])[^"\u201c\u201d<>]*\w[^"\u201c\u201d<>]*["\u201d]', re.I)  # Claude writes down that it is a yes, and Charlie's words. What they mean is no question for a script; only a bare no is refused
-LIST = "human-doc/promises.md"  # every repo has it: one table with all its promises
+LIST = "human-doc/promises.md"  # every repo has it, with all its promises
 LISTED = ["Topic", "#", "When", "What must happen", "What must never happen"]
 PROMISED = ["#", "When", "What must happen", "What must never happen", "Mark", "Old wording"]
 NO_BUG = "No bug was found."
@@ -684,14 +684,57 @@ TOP = "| Topic | # | When | What must happen | What must never happen |\n| --- |
 ONE_PROMISE = f"# The promises\n\n{TOP}| made-up | 1 | when-one | must-one | never-one |\n"  # the promise of the made-up report
 
 
+# which topic Charlie wants under which principle, in the order of the three files, and the two promises that stand apart from their topic
+PLACES = [("Your control", "The status printout", "Core status"), ("The principles file", "The run report", "What is tested", "The tests", "Shipping", "Runs side by side", "Other repos"), ("The guardrails", "This computer")]
+APART = {"Charlie controls what is promised": 0, "When a promise can't be fully kept": 0}
+
+
+def by_principle(text, wanted):
+    """Every promise stands once, word for word, under the principle it belongs to, and the promises of a topic stand together in their order."""
+    names = [read(f"human-doc/{name}").split("\n")[0].removeprefix("# ") for name in ("1-your-control.md", "2-the-loop.md", "3-guardrails.md")]
+    heads, *bodies = re.split(r"(?m)^## ", text)
+    found = [tables(body) for body in bodies]
+    if tables(heads) or [body.split("\n")[0] for body in bodies] != names or any(len(one) != 1 or one[0][0] != ["Topic", "#", "What is promised"] or len(one[0]) < 2 for one in found):
+        return f"{LIST} does not have the three principles as its three parts, with one table each: run python test.py promises"
+    rows = [one[0][1:] for one in found]
+    if sorted(row for part in rows for row in part) != sorted(wanted):
+        return f"{LIST} does not hold every promise that the tests use once and in the same words: run python test.py promises"
+    topics = [[row[0] for row in part] for part in rows]
+    if any(topic in part[n + 1:] and part[n + 1] != topic for part in topics for n, topic in enumerate(part)) or any([int(row[1]) for row in part if row[0] == topic] != sorted(int(row[1]) for row in part if row[0] == topic) for part in rows for topic in {row[0] for row in part}):
+        return f"{LIST} is not sorted by topic under each principle"
+    home = {row[2]: n for n, part in enumerate(rows) for row in part}
+    if len(home) < len(wanted):
+        return f"{LIST} holds the same promise twice"
+    place = lambda row: next((n for start, n in APART.items() if row[2].startswith(start)), next((n for n, topics in enumerate(PLACES) if row[0] in topics), None))
+    if any(home[row[2]] != place(row) for row in wanted):
+        return f"{LIST} has a promise under a principle it does not belong to"
+    return None
+
+
+def no_two_homes(tester):
+    """The script refuses to write the table when a promise has no principle or two."""
+    if not hasattr(tester, "PRINCIPLES"):
+        return "no list says which promise stands under which principle"
+    groups, tops = tester.GROUPS, tester.PRINCIPLES
+    try:
+        and_topic = lambda name: [*tops[:-1], (tops[-1][0], [*tops[-1][1], name])]
+        for what, more, there in (("a promise under no principle", [("made-up-topic", [("made-up-promise", None)])], tops), ("a promise under two principles", [], and_topic(tops[0][1][0])),
+                                  ("a promise that stands twice", [("made-up-topic", [groups[0][1][0]])], and_topic("made-up-topic")), ("a topic without a promise", [], and_topic("made-up-topic"))):
+            tester.GROUPS, tester.PRINCIPLES = [*groups, *more], there
+            if "principle" not in refused(tester.promise_table):
+                return f"{what} gets into {LIST}"
+    finally:
+        tester.GROUPS, tester.PRINCIPLES = groups, tops
+    return None
+
+
 def list_in_core(tester):
     """The table of core: written by the script, with every promise that the tests use, and in the same words."""
     if not hasattr(tester, "promise_table"):
         return "no script writes the table of all promises"
-    found = tables(read(LIST))
     wanted = [[title, str(n), promise.replace("|", "/")] for title, rows in tester.GROUPS for n, (promise, _check) in enumerate(rows, start=1)]
-    if len(found) != 1 or found[0] != [["Topic", "#", "What is promised"], *wanted]:
-        return f"{LIST} is not one table with every promise that the tests use, sorted by topic: run python test.py promises"
+    if reason := by_principle(read(LIST), wanted) or no_two_homes(tester):
+        return reason
     if read(LIST) != tester.promise_table():
         return f"{LIST} was changed by hand: run python test.py promises"
     if "`python test.py promises`" not in read("CLAUDE.md") or LIST not in read("CLAUDE.md") or LIST not in read("human-doc/1-your-control.md"):
@@ -805,7 +848,7 @@ def c_bug(_text):
         reason = rules.bugs_reason(report) if path.name != "TEMPLATE.md" and (new_rules(path.name, THIS_RUN) or 7 <= at_step(report) < 11 and not re.search("stopped|aborted", field(parts(report)[0][1], "Now at"))) else None
         if reason:
             return f"{path.name}: {reason}"
-    return None
+    return first_failing()
 
 
 OLD = "def a(t):\n    return 1\n\ndef b(t):\n    return 2\n\ndef c(t):\n    return 3\n\nGROUPS = [('g', [('promise-a', a), ('promise-b', b), ('promise-c', c)])]\n"

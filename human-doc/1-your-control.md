@@ -23,11 +23,11 @@ The test cases are what holds a promise in place after you have stopped looking.
 
 ## This folder
 
-This folder is yours, with one file for each principle and one table:
+This folder is yours, with one file for each principle and one for the promises:
 
 1. your control (this file)
 2. the loop: the ten steps that all work goes through, and self-improvement. `loop.svg` is its picture
 3. the guardrails: what Claude always asks first, and your limits, each with a number
-4. `human-doc/promises.md`: every promise in one table, sorted by topic. Each repo has such a table of its own.
+4. `human-doc/promises.md`: every promise, under the three principles and sorted by topic. Every other repo has a table of its own.
 
 Only your yes changes a file in this folder. The detailed rules for Claude are in files of their own, and they may not say anything else than these.

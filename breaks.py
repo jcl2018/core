@@ -98,6 +98,14 @@ def in_step(n, how):
     return whole
 
 
+def and_written(edit):
+    """The edit, and then the table of all promises written again, so that only what is wrong in it can give the fault away."""
+    def after(root):
+        edit(root)
+        subprocess.run([sys.executable, str(root / "test.py"), "promises"], check=True, capture_output=True)
+    return after
+
+
 def both(*edits):
     def edit(root):
         for one in edits:
@@ -178,7 +186,17 @@ BREAKS = [
     ("c_gone", "the pass does not compare the test cases at all", swap("breaks.py", "going = lost_" + "cases(old_tests", "going = [] and lost_cases(old_tests")),
     ("c_gone", "an aborted run of core is merged", swap("tests/control.py", "<= 11 and not " + "over else", "<= 11 else")),
     ("c_promises", "a promise is missing from the table of all promises", sub("human-doc/promises.md", r"^\| Shipping \| 2 \|[^\n]*\n", "")),
-    ("c_promises", "a promise stands in the table in other words", swap("human-doc/promises.md", "one table with all its promises", "one table with most of its promises")),
+    ("c_promises", "a promise stands in the table in other words", swap("human-doc/promises.md", "it holds all its promises", "it holds most of its promises")),
+    ("c_promises", "a topic stands under another principle than it belongs to", and_written(both(swap("test.py", '"The tests", ' + '"Shipping", ', '"The tests", '), swap("test.py", '["The guardrails", ' + '"This computer"]', '["The guardrails", "Shipping", "This computer"]')))),
+    ("c_promises", "Charlie's control stands under the loop", and_written(both(swap("test.py", '["Your control", "The principles ' + 'file, 7", ', '["The principles file, 7", '), swap("test.py", '["The principles file", "The run ' + 'report"', '["Your control", "The principles file", "The run report"')))),
+    ("c_promises", "a promise without a principle is left out quietly", swap("test.py", "            if names.count(name) " + "!= 1:\n", "            if name not in under:\n                continue\n            if names.count(name) != 1:\n")),
+    ("c_promises", "the guardrails on this computer stand under the loop", and_written(both(swap("test.py", '"Other ' + 'repos"]),', '"Other repos", "This computer"]),'), swap("test.py", '["The guardrails", ' + '"This computer"]', '["The guardrails"]')))),
+    ("c_promises", "a promise may stand twice", swap("test.py", " or [promise for promise in words " + "if words.count(promise) > 1]", "")),
+    ("c_promises", "a name without a promise may stand under a principle", swap("test.py", "if wrong := [name for name in names " + "if not under[name]] or ", "if wrong := ")),
+    ("c_promises", "a topic may stand under two principles", swap("test.py", "if names.count(name) " + "!= 1:", "if names.count(name) < 1:")),
+    ("c_promises", "the promises under a principle are not sorted by topic", and_written(swap("test.py", "for name in topics for row in " + "under[name])", "for row in sorted((row for name in topics for row in under[name]), key=lambda row: row.split(' | ')[1]))"))),
+    ("c_promises", "the principles have other names than in Charlie's files", and_written(swap("test.py", '("The third principle: ' + 'the guardrails", [', '("The third principle: the limits", ['))),
+    ("c_promises", "a promise gets other words because it moves", and_written(swap("test.py", "{promise.replace(" + "'|', '/')} |\\n", "{promise.replace('|', '/').rstrip('.')} |\\n"))),
     ("c_promises", "somebody writes into the table by hand", swap("human-doc/promises.md", "# All promises", "# Some promises")),
     ("c_promises", "a new session is not told how the table is kept", swap(C, "run `python test.py " + "promises`", "write it by hand")),
     ("c_promises", "the command does not write the table", swap("test.py", "path.write_text(promise_table()" + ', encoding="utf-8", newline="\\n")', "promise_table()")),
@@ -218,7 +236,7 @@ BREAKS = [
     ("c_folder", "the page does not show which of Charlie's files change", swap(G, "<h2>Your files " + "that change</h2>\\n  <p>{rich(files)}</p>", "")),
     ("c_folder", "a rule on who may skip a step stands in the detailed rules again", swap(P, "A skipped step says why, with Charlie's words.", "A step is skipped only on Charlie's word.")),
     ("p5", "a limit stands in the file on the loop", swap(H2, "Several runs can be open at the same time.", "At most 9 runs can be open at the same time.")),
-    ("t4", "a bug that Claude finds needs no failing check", swap(S, "A fault that Charlie or Claude finds and the checks missed", "A fault that Charlie finds and the checks missed")),
+    ("c_bug", "a bug that Claude finds needs no failing check", swap(S, "A fault that Charlie or Claude finds and the checks missed", "A fault that Charlie finds and the checks missed")),
     ("c_gone", "the page does not show the test cases that go", swap(G, 'told_part(report) + ' + 'delivered_part(', "delivered_part(")),
     ("c_folder", "the rules on tests let Claude delete a test case alone", add(S, "\nClaude may delete a test case that catches no break.\n")),
     ("c_folder", "the detailed rules let Claude drop a promise alone", add(P, "\nClaude may drop a promise.\n")),
@@ -382,8 +400,8 @@ BREAKS = [
     ("t3", "the script no longer notices that an older check changed", swap("breaks.py", "before[name] != " + "after[name]", "False")),
     ("t3", "the rule lets Claude change the older check instead of the new work", swap(S, "fixes the new work", "changes the older check", every=True)),
     ("t3", "the page no longer lists the older checks that changed", sub(G, r"\n    exceptions \+= bullets\(tested, \"Older checks changed[^\n]*", "")),
-    ("t4", "the rule that a fault becomes a failing check first is removed", swap(S, "becomes a failing check before it is fixed", "is fixed", every=True)),
-    ("t4", "a run that went back to step 4 no longer shows a check failing first", change(BACK, in_step(4, lambda body: re.sub(r"Pass 3:[^\n]*", lambda found: found.group(0).replace("fail", "pass"), body)))),
+    ("c_bug", "the rule that a fault becomes a failing check first is removed", swap(S, "becomes a failing check before it is fixed", "is fixed", every=True)),
+    ("c_bug", "a run that went back to step 4 no longer shows a check failing first", change(BACK, in_step(4, lambda body: re.sub(r"Pass 3:[^\n]*", lambda found: found.group(0).replace("fail", "pass"), body)))),
     ("t3", "the break script takes a changed note at the top of a function for a changed check", swap("breaks.py", "node.body = node" + ".body[1:]", "pass")),
     ("t3", "the break script no longer says that it runs on main", swap("breaks.py", 'if branch == ' + '"main":', "if False:")),
     ("t3", "a changed check without an older record is said to catch everything still", swap("breaks.py", "if before is " + "None:", "if before == 0:")),

@@ -1681,7 +1681,8 @@ def t3(_text):
     return None
 
 
-def t4(_text):
+def first_failing():
+    """A bug gets a test case that fails before the fix: TESTS.md says so, and each run that went back to step 4 shows it."""
     about = section(tests_file(), "Faults that got through")
     if "Charlie or Claude finds and the checks missed becomes a failing check before it is fixed" not in about:
         return "TESTS.md does not say that a fault Charlie or Claude finds becomes a failing check before it is fixed"
@@ -2942,7 +2943,7 @@ def his_control():
     spec = importlib.util.spec_from_file_location("control_checks", Path(__file__).with_name("tests") / "control.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    vars(module).update({name: globals()[name] for name in ("ROOT", "load_script", "read", "section", "tables", "parts", "field", "at_step", "reports", "new_rules", "sample_report", "refused", "load_page")}, adopted_list=a_list)
+    vars(module).update({name: globals()[name] for name in ("ROOT", "load_script", "read", "section", "tables", "parts", "field", "at_step", "reports", "new_rules", "sample_report", "refused", "load_page")}, adopted_list=a_list, first_failing=first_failing)
     return module
 
 
@@ -3226,7 +3227,7 @@ GROUPS = [
         ("A folder `human-doc` at the top of core holds what is Charlie's, with one file for each principle: first Charlie's control, second the loop, with self-improvement as a part of it and a picture that shows both, third the guardrails with Charlie's numbers and what Claude always asks first. The table of all promises lies there too. Each file on a principle is short enough to read in a few minutes, and none changes without Charlie's yes. A rule about Charlie's control stands in one place only. The detailed rules for Claude stay in files of their own, and every session reads both.", c_folder),
         ("When a bug or a missing feature is found, Claude says in plain words what went wrong and why no test case caught it, and proposes what to do with the test cases. A bug gets a test case that fails before the fix, and a missing feature first becomes a promise that Charlie approves.", c_bug),
         ("Before a test case is taken out, merged or made weaker, Claude shows Charlie what it catches today, why it should go and what catches that afterwards, and it happens only after Charlie's yes. A script compares the test cases with the last finished run, and no run finishes with one gone that Charlie was not shown.", c_gone),
-        ("Every repo has the file `human-doc/promises.md`: one table with all its promises, sorted by topic, that never changes without Charlie's yes. In core a script writes it from the list that the tests use. In every other repo the table is the list itself, and there is no second one. Adoption creates the file, or moves the list there.", c_promises),
+        ("Every repo has the file `human-doc/promises.md`: it holds all its promises, sorted by topic, and never changes without Charlie's yes. In core they stand under the three principles, each promise under one of them and in the same words as in the list that the tests use, from which a script writes the file. In every other repo it is one table, which is the list itself, and there is no second one. Adoption creates the file, or moves the list there.", c_promises),
     ]),
     ("The principles file", [
         ("The file on the loop holds that principle and nothing else.", p1),
@@ -3274,7 +3275,6 @@ GROUPS = [
     ("The tests", [
         ("Before Claude stops at step 6, a fault in what the run itself promises is fixed. Every other fault stops nothing: it becomes an open issue marked \"planned\" for another run, and the page shows it in full at step 7. A promise may carry weak checks and things no script can see, and they are no decision at a stop.", t2),
         ("When new work makes an older check fail, Claude fixes the new work. An older check is changed or removed only when Charlie changes or drops the promise it guards, or says yes to that check, and the page lists every older check that changed in the run.", t3),
-        ("A fault that Charlie or Claude finds and the checks missed becomes a failing check before it is fixed.", t4),
         ("The part of the page on tests opens with one verdict line and shows only the exceptions. The full table stays in the repo for Claude, and the page links to the open issues of each kind. It also shows how much the tests grew in the run, and clean-up proposes merges when the tests grew more than what they test.", t5),
         ("A run closes the weak checks on the promises it changes before it adds new ones. At step 7 the page names every weak check that is still open on a promise the run changed, and it says so, with both counts, when more weak checks are open than when the run started.", t6),
         ("At step 7 the message in the chat and the page show the open issues by kind, with the same counts and links. A fault that is not fixed is shown in full. The weak checks are one count, and what no script can see is one standing line, \"Rests on Claude\", with its count. Neither of the two is listed row by row for Charlie.", t7),
@@ -3319,11 +3319,28 @@ GROUPS = [
 ]
 
 
+PRINCIPLES = [  # the topics under each principle, in their order; a promise that stands apart from its topic is named with its number
+    ("The first principle: your control", ["Your control", "The principles file, 7", "The principles file, 8", "The status printout", "Core status"]),
+    ("The second principle: the loop", ["The principles file", "The run report", "What is tested", "The tests", "Shipping", "Runs side by side", "Other repos"]),
+    ("The third principle: the guardrails", ["The guardrails", "This computer"]),
+]
+
+
 def promise_table():
-    """The table of all promises for Charlie, made from the list that the checks use, so that the two never say different things."""
-    rows = "".join(f"| {title} | {number} | {promise.replace('|', '/')} |\n" for title, checks in GROUPS for number, (promise, _check) in enumerate(checks, start=1))
-    return ("# All promises\n\nEverything core has to do, sorted by topic. Only your yes adds, changes or drops a promise. "
-            "A script writes this table from the list that the tests use.\n\n| Topic | # | What is promised |\n| --- | --- | --- |\n" + rows)
+    """The table of all promises for Charlie under the three principles, made from the list that the checks use, so that the two never say different things."""
+    names, words = [name for _top, topics in PRINCIPLES for name in topics], [promise for _title, checks in GROUPS for promise, _check in checks]
+    under = {name: [] for name in names}
+    for title, checks in GROUPS:
+        for number, (promise, _check) in enumerate(checks, start=1):
+            name = f"{title}, {number}" if f"{title}, {number}" in under else title
+            if names.count(name) != 1:
+                sys.exit(f"refused: {title}, {number} has to stand under exactly one principle. The list PRINCIPLES in test.py says which.")
+            under[name].append(f"| {title} | {number} | {promise.replace('|', '/')} |\n")
+    if wrong := [name for name in names if not under[name]] or [promise for promise in words if words.count(promise) > 1]:
+        sys.exit(f"refused: a name under a principle has no promise, or a promise stands twice: {wrong[0][:80]}")
+    return ("# All promises\n\nEverything core has to do, under the three principles and sorted by topic. Only your yes adds, changes or drops a promise. "
+            "A script writes this file from the list that the tests use.\n"
+            + "".join(f"\n## {top}\n\n| Topic | # | What is promised |\n| --- | --- | --- |\n" + "".join(row for name in topics for row in under[name]) for top, topics in PRINCIPLES))
 
 
 CRASHED = "the check crashed"
