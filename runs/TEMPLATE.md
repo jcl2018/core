@@ -10,12 +10,13 @@ How to fill this in:
 - "In short" holds two to four short facts for the step's box on the page, split by "; ". After a way back, write: Pass 1: fact; fact | Pass 2: fact. Write - while there is nothing to show, and start with the word Skipped for a step that was skipped.
 - Every hole the checker finds in the checks becomes an issue with `python run.py find`, and its number stands here.
 - At step 3 describe the pictures of the run in the part "The pictures of this run": one ### part for each picture. A place is a row a to e and a column 1 to 3. An icon is one of the names in `page.py`. A number is a test case, or an issue such as #7, and stands at a box (a1) or on an arrow (a1>a2). A promise without a picture gets a line: Not drawn: 9, because ...
+- In "What went wrong" and "Test cases that go or change", leave the tables without rows while there is nothing to tell. From step 7 on, a run in which nobody found a bug says in the first one: No bug was found.
 - Name every question put to Charlie and quote his answer, so that a one-word answer can be traced to its question.
 - At step 2 draw each promise in the part "The promises of this run": one row for each promise, numbered like the table in step 2.
 - At step 6 fill in the part "What was delivered": the new test cases of each promise first, then one row for each promise of the run. Until then, leave its tables without rows and write "Not yet" in its three fields.
 - At step 7 run `python page.py message` on the report: it writes the four lines from "Faults not fixed" to "Warnings passed". Write the short list yourself. Until then these five say "Not yet".
 - After the verdict, complete steps 7, 8, 9 and 10: his verdict in his words, any correction, what was deleted, the pull request and the merge.
-- A step that did not happen says: Skipped because ..., and only Charlie can skip a step.
+- A step that did not happen says: Skipped because ..., with Charlie's words.
 - When the loop went back, a repeated step's section tells every pass in order: "Pass 1: ..." then "Pass 2: ...".
 -->
 
@@ -27,6 +28,7 @@ How to fill this in:
 - **Needs Charlie:** <what Charlie must still decide, and what is unchecked, or Nothing>
 - **Now at:** <Step N. Name of the step, written by `python run.py`, with ", stopped" or ", aborted" behind it; or Finished>
 - **Ways back taken:** <None, or for example: the want is new: back to 2 (once)>
+- **Changed in human-doc:** <None, or for example: `2-the-loop.md`: what changed. Yes: "their words">
 - **Page:** <the link of the one page of the repo, from `CLAUDE.md`>
 - **Checker:** <Not read yet; or: Read once, not since the last fix; or: Read again after the last fix>
 - **Skill questions:** <each question a skill asked, with the answer Claude gave, or None>
@@ -56,6 +58,18 @@ Promises: <the numbers of the promises that share it>
 | Mark | Where | What it says | Result |
 | --- | --- | --- | --- |
 | 1 | a1>a2 | <a test case, in one line> | <planned, pass or fail; for an issue its kind> |
+
+## What went wrong
+
+| What went wrong | Why no test case caught it | What happens to the test cases | Failed before the fix |
+| --- | --- | --- | --- |
+| <a bug or something missing, in plain words> | <why the test cases let it through> | <which ones are added, changed, merged or taken out> | <Failed: "what the new test case said before the fix"; when it passed because a planted fault was missing: Planted fault: "its name"; for something missing: New promise: "its words"> |
+
+## Test cases that go or change
+
+| Test case | What it catches today | Why it goes or changes | What catches it afterwards | Charlie |
+| --- | --- | --- | --- | --- |
+| <the words of "Test cases that need Charlie's yes" in TESTED.md> | <the fault it catches> | <why> | <the test case that catches it now, or nothing, and why that is right> | <Yes: "their words"; or No: "their words"> |
 
 ## What was delivered
 

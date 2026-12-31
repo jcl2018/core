@@ -1,6 +1,16 @@
-# The guardrails
+# The third principle: the guardrails
 
-Charlie keeps this list. Every line is a number that a script counts and one of two kinds, and `run.py` reads both here. Claude changes a number or a kind only on his words, and writes them in the second table; the test command fails when a number or a kind is not the last one he gave.
+First what Claude always asks you, then your limits.
+
+## Always ask first
+
+Anything that can't be undone: anything with money or keys, a message to somebody else, and a deletion of something you may want back. Claude asks first, every time.
+
+## The limits
+
+You keep this list. Every line is a number that a script counts and one of two kinds, and `run.py` reads both here. Claude changes a number or a kind only on your words, and writes them in the second table; the test command fails when a number or a kind is not the last one you gave.
+
+Two words you will meet: a check is a test case that a script runs. A planted fault is a mistake that a script puts into a copy of the work on purpose, to see whether a check notices it.
 
 ## The list
 
@@ -23,7 +33,7 @@ A hard limit stops the run or refuses the next one; the one for private things o
 
 ## What an abort is
 
-A run is aborted when it reaches a hard limit, or when nothing can go on without an answer of Charlie. Its time never aborts it. Only that run is aborted, and every other run goes on. The script saves its work: it is saved on its branch, nothing is pushed and main stays as it is. When the work cannot be saved, for example in the middle of a merge, the script leaves the folder as it is, and the page says that it is not saved and why. The place of the run is free for another run. The page and the message say what happened and why, and give one solution that Claude recommends. The run goes on when Charlie answers, with `python run.py go "his words"`: the limit it reached then allows as much again, in that run only.
+A run is aborted when it reaches a hard limit, or when nothing can go on without an answer from you. Its time never aborts it. Only that run is aborted, and every other run goes on. The script saves its work: it is saved on its branch, which is a copy of its own, nothing goes to GitHub, and the finished work of the other runs stays as it is. When the work cannot be saved, the script leaves the folder as it is, and the page says that it is not saved and why. The place of the run is free for another run. The page and the message say what happened and why, and give one solution that Claude recommends. The run goes on when you answer: the limit it reached then allows as much again, in that run only.
 
 ## Room on this computer
 

@@ -12,6 +12,8 @@ repo on GitHub. It also keeps the numbers of the tests of this run, next to its
 report. When GitHub does not answer it stops and leaves TESTED.md as it is.
 """
 import ast
+import contextlib
+import hashlib
 import importlib.util
 import json
 import os
@@ -21,15 +23,17 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).parent
-P, C, T, G, S, N, L, A, M, K = "PRINCIPLES.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py", "TESTS.md", "run.py", "GUARDRAILS.md", "loop/scripts/adopt.py", "machine.py", "schedule/task.py"
-MORE = ["tests/adopt.py", "tests/machine.py"]  # the checks that are not in test.py
-TESTS, TESTED_BY_THEM = ["test.py", "breaks.py", *MORE], ["PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "page.py", "run.py", "runs/TEMPLATE.md", "GUARDRAILS.md", A, M, K]
+P, C, T, G, S, N, L, A, M, K = "PRINCIPLES.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py", "TESTS.md", "run.py", "human-doc/3-guardrails.md", "loop/scripts/adopt.py", "machine.py", "schedule/task.py"
+H1, H2 = "human-doc/1-your-control.md", "human-doc/2-the-loop.md"
+MORE = ["tests/adopt.py", "tests/machine.py", "tests/control.py"]  # the checks that are not in test.py
+TESTS, TESTED_BY_THEM = ["test.py", "breaks.py", *MORE], ["PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "page.py", "run.py", "runs/TEMPLATE.md", H1, H2, L, A, M, K]
 MINE = "runs/2026-12-25-findings-become-runs.md"  # a report with the pictures of its run and the answer of the gate
 BACK = "runs/2026-12-24-flowchart-and-decision-table.md"  # a finished report of a run that went back to step 4
 R = "runs/2026-12-24-status-printout.md"  # a finished report to break
@@ -107,8 +111,6 @@ def shipped_unasked(body):
     return re.sub(r"(\*\*Pull request:\*\*)[^\n]*", r"\1 https://github.com/someone/core/pull/1", body)
 
 
-MARKS_HERE = r"(word for word as the test command prints them:\n\n)"  # where TESTS.md lists the marked promises
-MARK = sub(S, MARKS_HERE, r"\1- The file says who owns the promises, the tests and the code, and who does the work.\n")
 
 
 # ---- the breaks: the check each is aimed at, what is broken, and the edit ---
@@ -117,11 +119,152 @@ AT_7 = both(sub(THIS, r"^- \*\*Now at:\*\* [^\n]*", "- **Now at:** Step 7. Real 
             sub(THIS.replace(".md", ".numbers.json"), '"at": "[^"]*"', '"at": "9999-12-31T00:00:00+00:00"'))  # and the folder belongs to that run
 
 BREAKS = [
-    ("p1", "the top heading no longer names the first principle", swap(P, "# The first principle: the loop", "# The loop")),
-    ("p1", "a section on the guardrails is added to the file", add(P, "\n## The guardrails\n\nStop when a limit is reached.\n")),
-    ("p2", "step 5 loses its label in the flowchart", swap(P, '"Step 5: Build until the tests pass"', '"Build until the tests pass"')),
-    ("p2", "Claude's lane is renamed in the flowchart", swap(P, "subgraph CLAUDE", "subgraph HELPER")),
-    ("p2", "the arrow from step 5 to step 6 is removed", swap(P, "    build --> evidence\n", "")),
+    ("c_folder", "the file on Charlie's control is missing", drop(H1)),
+    ("c_folder", "a fourth file lies in Charlie's folder", put("human-doc/4-more.md", "# More\n")),
+    ("c_folder", "a file of Charlie's grows too long to read", add(H2, "\nword" * 700)),
+    ("c_folder", "a rule on Charlie's control stands in a second place", add(S, "\nOnly your yes changes a file in this folder.\n")),
+    ("c_folder", "Claude's rules say again in other words what Charlie controls", add(P, "\nCharlie controls what is promised.\n")),
+    ("c_folder", "the rule that a promise may stay broad gets lost", swap(H1, "A promise may stay broad.", "")),
+    ("c_folder", "the rule on what went wrong is no longer in the loop", swap(H2, "Claude tells you in plain words what went wrong, and why no test case caught it.", "Claude fixes it.")),
+    ("c_folder", "the guardrails do not say that Claude asks first every time", swap(L, "Claude asks first, every time.", "Claude decides.")),
+    ("c_folder", "the rule on asking first stands in the first principle again", add(H1, "\nClaude asks first, every time.\n")),
+    ("c_folder", "the rules on self-improvement leave their part of the loop", swap(H2, "## Self-improvement", "## More")),
+    ("c_folder", "the picture of the loop is gone", drop("human-doc/loop.svg")),
+    ("c_folder", "the file on the loop does not show its picture", swap(H2, "](loop.svg)", "](more.svg)")),
+    ("c_folder", "the picture gives Charlie's yes to Claude", swap("human-doc/loop.svg", '<g class="you"><rect x="36" y="200"', '<g class="claude"><rect x="36" y="200"')),
+    ("c_folder", "the picture has no way from the verdict into self-improvement", swap("human-doc/loop.svg", "H352V410H288V474", "H352V410H107V474")),
+    ("c_folder", "in the picture a bug does not go back to the tests", swap("human-doc/loop.svg", "back to 4 or 5", "back to 2 or 3")),
+    ("c_folder", "in the picture the arrow of a bug leads to another step", swap("human-doc/loop.svg", "H14V295H34", "H14V225H34")),
+    ("c_folder", "in the picture the arrow of a new want is gone", sub("human-doc/loop.svg", r'<path class="way back" d="M190 774[^>]*/>', "")),
+    ("c_folder", "a step has another name in the picture", swap("human-doc/loop.svg", "7 Real run", "7 Ship")),
+    ("c_folder", "the picture gives the colours to the wrong hands", swap("human-doc/loop.svg", ">You</text>", ">Claude</text>")),
+    ("c_folder", "the picture says that Claude may build before the yes", swap("human-doc/loop.svg", "or no: back to 2", "Claude may build first")),
+    ("c_folder", "the picture does not say when a run goes into self-improvement", swap("human-doc/loop.svg", ">not right</text>", "></text>")),
+    ("c_folder", "in the picture right and not right change places", both(swap("human-doc/loop.svg", ">not right<", ">left<"), swap("human-doc/loop.svg", ">right<", ">not right<"), swap("human-doc/loop.svg", ">left<", ">right<"))),
+    ("c_folder", "the picture gives a part of self-improvement to the wrong hands", swap("human-doc/loop.svg", '<g class="claude"><rect x="36" y="552"', '<g class="you"><rect x="36" y="552"')),
+    ("c_folder", "the picture of the loop cannot be shown", swap("human-doc/loop.svg", "</svg>", "")),
+    ("c_folder", "the way back of a broken promise gets lost", swap(H2, "- A promise was broken: back to step 4.\n", "")),
+    ("c_folder", "the rule on new and stricter test cases gets lost", swap(H1, "New and stricter test cases need no yes.", "")),
+    ("c_folder", "the tests principle points to the wrong file on self-improvement", swap(S, "`human-doc/2-the-loop.md`", "`human-doc/1-your-control.md`")),
+    ("c_folder", "the picture does not say that no test case goes without a yes", swap("human-doc/loop.svg", "none goes without your yes", "some go")),
+    ("c_folder", "a yes to the picture of the loop counts for its text", swap("tests/control.py", "|loop" + "\\.svg)`:", ")`:")),
+    ("c_folder", "the old list of guardrails is back at the top", put("GUARDRAILS.md", "# The guardrails\n")),
+    ("c_folder", "a file of Charlie's may change without being named", swap("tests/control.py", "    if left:\n" + "        return f\"a file of", "    if False:\n        return f\"a file of")),
+    ("c_folder", "a file of Charlie's may ship without the yes to its text", swap("tests/control.py", "    for name in changed if " + "at_step(report) >= 8 else []:", "    for name in []:")),
+    ("c_bug", "a bug can be written down without why no test case caught it", swap(N, 'if kind == "fault" and ' + "not re.search", 'if False and not re.search')),
+    ("c_bug", "the report form has no place for what went wrong", swap(T, "## What went wrong", "## Notes")),
+    ("c_bug", "the page does not tell what went wrong", swap(G, 'TOLD = (("What went ' + 'wrong", ["What', 'TOLD = (("Nowhere", ["What')),
+    ("c_bug", "a bug may be fixed without a word on it", swap("tests/control.py", "    if not rows and " + "re.search(", "    if False and re.search(")),
+    ("c_gone", "the script does not see a test case that was taken out", swap("breaks.py", "        if not " + "called[name]:", "        if False:")),
+    ("c_gone", "the script does not see a test case that got weaker", swap("breaks.py", "if as_now.get(what) and " + "as_now[what] not in caught]:", "if False]:")),
+    ("c_gone", "the script does not see a planted fault that was taken off", swap("breaks.py", "if called.get(name) and " + "not as_now[what]]", "if False]")),
+    ("c_gone", "every changed test case asks for a yes, also a stricter one", swap("breaks.py", "        if not " + "called[name]:", "        if not called[name] or old_tests != new_tests:")),
+    ("c_gone", "the table does not list what needs Charlie's yes", swap("TESTED.md", "## Test cases that need Charlie's yes", "## Other", every=True)),
+    ("c_gone", "a run finishes with a test case gone that Charlie was not shown", swap("tests/control.py", "        if row is " + "None:\n            return", "        if row is None:\n            continue\n            return")),
+    ("c_gone", "a run finishes with a test case gone without Charlie's yes", swap("tests/control.py", " or not YES." + "fullmatch(row[4]):", ":")),
+    ("c_gone", "a run of another repo may hide a test case that is gone", swap("test.py", "control.stale_reason(root) or " + "control.going_reason(report, (Path(root)", "control.stale_reason(root) or (lambda *_: None)(report, (Path(root)")),
+    ("c_gone", "a run of another repo may hide a bug that was fixed", swap("test.py", "link_reason, " + "control.bugs_reason,", "link_reason,")),
+    ("c_gone", "any quoted word of Charlie's counts as a yes", sub("tests/control.py", r"(?m)^YES = [^\n]*$", "YES = re.compile('.*')")),
+    ("c_gone", "a yes that is taken back still counts", swap("tests/control.py", "not YES." + "fullmatch(row[4]):", "not YES.match(row[4]):")),
+    ("c_gone", "a run of core is merged before its clean-up", swap("test.py", "blocked(ROOT) or " + "(None if other_repo(ROOT) else control.open_reason(branch))", "blocked(ROOT)")),
+    ("c_gone", "a run is merged from a branch that is no run", swap("tests/control.py", 'if not branch.startswith("run/") ' + "or not report.exists():", "if not report.exists() and branch.startswith('run/no'):")),
+    ("c_gone", "a test case may change after the planted faults were tried", swap("tests/control.py", "return None if sign == " + "script.tests_now(home) else", "return None if True else")),
+    ("c_gone", "a test file with a name of its own is not part of the sign", swap("breaks.py", 'or name == "breaks.py" or ' + "name in named)", 'or name == "breaks.py")')),
+    ("c_gone", "a run of another repo is merged without a table of what is tested", swap("test.py", "control.stale_reason(root) " + "or control.going_reason", "control.going_reason")),
+    ("c_gone", "a weaker test case of another repo is not listed", swap("breaks.py", "        elif what not in now and " + "f", "        elif False and f")),
+    ("c_gone", "a new promise starts with no planted fault counted", swap("breaks.py", "0 of {sum(fault[0]" + " == name for fault in BREAKS)}", "0 of 0")),
+    ("m_waits", "a try of the pass writes into the real table of what is tested", swap("breaks.py", "    table = ROOT" + ' / "TESTED.md"', '    table = Path(__file__).resolve().parent / "TESTED.md"')),
+    ("c_gone", "a new promise needs two passes over the planted faults", swap("breaks.py", "table.write_text(with_rows" + "(table.read_text", "table.write_text((lambda text, _promises: text)(table.read_text")),
+    ("c_gone", "the pass does not compare the test cases at all", swap("breaks.py", "going = lost_" + "cases(old_tests", "going = [] and lost_cases(old_tests")),
+    ("c_gone", "an aborted run of core is merged", swap("tests/control.py", "<= 11 and not " + "over else", "<= 11 else")),
+    ("c_promises", "a promise is missing from the table of all promises", sub("human-doc/promises.md", r"^\| Shipping \| 2 \|[^\n]*\n", "")),
+    ("c_promises", "a promise stands in the table in other words", swap("human-doc/promises.md", "one table with all its promises", "one table with most of its promises")),
+    ("c_promises", "somebody writes into the table by hand", swap("human-doc/promises.md", "# All promises", "# Some promises")),
+    ("c_promises", "a new session is not told how the table is kept", swap(C, "run `python test.py " + "promises`", "write it by hand")),
+    ("c_promises", "the command does not write the table", swap("test.py", "path.write_text(promise_table()" + ', encoding="utf-8", newline="\\n")', "promise_table()")),
+    ("c_promises", "a run of another repo is merged without a look at its table", swap("test.py", "control.bugs_reason,\n              " + "functools.partial(control.list_reason, root))", "control.bugs_reason)")),
+    ("c_promises", "another repo may keep a second list", swap("tests/control.py", "    if " + "second:", "    if False:")),
+    ("c_promises", "a second list with another name goes unseen", swap("tests/control.py", " and " + "table_rows(look(name)))]", " and False)]")),
+    ("c_promises", "a promise stands twice in the table of another repo", swap("tests/control.py", "    if len(now) != " + "len(set(now)):", "    if False:")),
+    ("c_promises", "a table that is hidden from git counts", swap("tests/control.py", "    if LIST not in " + "here:", "    if False:")),
+    ("c_promises", "a new promise of another repo need not be in its table", swap("tests/control.py", 'if mark != "Dropped" and ' + "promise not in now), None):", "if False), None):")),
+    ("c_promises", "a dropped promise of another repo stays in its table", swap("tests/control.py", "        if promise in now and " + "any(", "        if False and any(")),
+    ("c_promises", "another repo gets a promise that Charlie was not shown", swap("tests/control.py", 'if (before or git("ls-tree", ' + "main", 'if False and (before or git("ls-tree", main')),
+    ("c_promises", "a promise of another repo disappears quietly", swap("tests/control.py", "        if promise not in now and " + "not ends:", "        if False:")),
+    ("c_promises", "a promise of another repo gets other words without its old ones", swap("tests/control.py", "    covers = lambda new, old, promise: " + "all(", "    covers = lambda new, old, promise: True or all(")),
+    ("c_promises", "nothing is compared when a list has just moved", swap("tests/control.py", 'if name.lower() == ' + '"promises.md"), "")', 'if False), "")')),
+    ("c_promises", "a row with a cell too few goes unseen", swap("tests/control.py", "    if odd := " + "next(", "    if False and next(")),
+    ("c_promises", "a line of an old list with no table disappears quietly", swap("tests/control.py", "    if lost := next(" + "(piece for", "    if False and next((piece for")),
+    ("c_promises", "a promise is marked as unchanged although it is new", swap("tests/control.py", "    if wrong := " + "next(", "    if False and next(")),
+    ("c_promises", "nobody is told that the table of a repo is empty", swap(A, "    if not done and not lists:", "    if False:")),
+    ("c_promises", "a promise of core gets other words and is not named", swap("tests/control.py", "        if promise not in [one for _topic, one " + "in then] and not", "        if False and not")),
+    ("c_promises", "a repo that adopts core gets no table", swap(A, 'moves = b"" if lists == [LIST] else', 'moves = b"" if not lists or lists == [LIST] else')),
+    ("c_promises", "adopting leaves the old list where it was", swap(A, 'f"D {lists[0]}\\n" if lists', '"" if lists')),
+    ("c_promises", "adopting overwrites the list that a repo has", swap(A, "raw=True) if lists else EMPTY", "raw=True) if False else EMPTY")),
+    ("c_promises", "a repo with two lists adopts core", swap(A, "        if len(lists) > 1:", "        if False:")),
+    ("c_promises", "a list that is in no commit is left behind", swap(A, "        if not lists and any(", "        if False and any(")),
+    ("c_promises", "the promises of another repo need not be sorted", swap("tests/control.py", "    if len(topics) != " + "len(set(topics)):", "    if False:")),
+    ("c_promises", "the table of another repo changes without Charlie's yes", swap("tests/control.py", "    return human_reason(report, " + "changed_here(root))", "    return None")),
+    ("c_promises", "nobody is told which files name the old place of the list", swap(A, "    if not done and named:", "    if False:")),
+    ("a_drive", "a file of core's lies next to the table in another repo", swap("loop/scripts/adopt.py", 'moves + b"done', 'moves + b"M 100644 inline human-doc/2-the-loop.md\\ndata 2\\nx\\n\\n" + b"done')),
+    ("p1", "the guardrails stand in the detailed rules again", add(P, "\n## The guardrails\n")),
+    ("c_gone", "a check with another name counts as gone", swap("breaks.py", "name if name in kept else " + "named.get(text)", "name if name in kept else None")),
+    ("a_drive", "the pass over another repo forgets which test cases got weaker", swap("breaks.py", "going = lost_elsewhere(old, at_last_run" + '("TESTED.md", home) or "", faults,', 'going = lost_elsewhere(old, "", faults,')),
+    ("c_bug", "a bug that Claude fixed can stay out of the report", swap("tests/control.py", 'told = at_step(report) < 7 or ' + 'NO_BUG in', 'told = True or NO_BUG in')),
+    ("c_bug", "a way back to step 5 needs no word on the bug", swap("tests/control.py", 're.search(r"back to ' + '[45]"', 're.search(r"back to 4"')),
+    ("c_bug", "an empty line on why no test case caught it is enough", swap(N, "{WHY_MISSED}[^" + "\\w\\n]*", "{WHY_MISSED}\\W*")),
+    ("c_folder", "a changed file of Charlie's is not found", swap("tests/control.py", 'return sorted(set(told.split("\\n")) ' + '- {""})', "return []")),
+    ("c_folder", "the report of the open run is not found", swap("tests/control.py", 'return path.read_text(encoding="utf-8") if path ' + 'and path.exists() else ""', 'return ""')),
+    ("c_folder", "the page does not show which of Charlie's files change", swap(G, "<h2>Your files " + "that change</h2>\\n  <p>{rich(files)}</p>", "")),
+    ("c_folder", "a rule on who may skip a step stands in the detailed rules again", swap(P, "A skipped step says why, with Charlie's words.", "A step is skipped only on Charlie's word.")),
+    ("p5", "a limit stands in the file on the loop", swap(H2, "Several runs can be open at the same time.", "At most 9 runs can be open at the same time.")),
+    ("t4", "a bug that Claude finds needs no failing check", swap(S, "A fault that Charlie or Claude finds and the checks missed", "A fault that Charlie finds and the checks missed")),
+    ("c_gone", "the page does not show the test cases that go", swap(G, 'told_part(report) + ' + 'delivered_part(', "delivered_part(")),
+    ("c_folder", "the rules on tests let Claude delete a test case alone", add(S, "\nClaude may delete a test case that catches no break.\n")),
+    ("c_folder", "the detailed rules let Claude drop a promise alone", add(P, "\nClaude may drop a promise.\n")),
+    ("c_folder", "a new session is not told to ask before a test case goes", swap(C, "show it to Charlie first and wait for the yes", "write it in the report")),
+    ("c_gone", "an answer that is only a no counts as a yes", swap("tests/control.py", "(?:no|nope|not yet|" + "not now|never|don.t|his words", "(?:his words")),
+    ("c_gone", "a yes to one change of a test case counts for another one", swap("tests/control.py", 'if name.replace("|", "/") ' + "in row[0]), None)", 'if name.split(": ", 1)[1].split(" (")[0] in row[0]), None)')),
+    ("c_gone", "two test cases can be merged without a word", swap("breaks.py", "elif called[name] != name and (" + "called[name] in then or one[called[name]] > 1) or left", "elif left")),
+    ("c_gone", "a test case can be emptied when another one catches its planted faults", swap("breaks.py", " > 1) or left and " + "left <= caught and not left & set(now.get(called[name], [])):", " > 1):")),
+    ("c_gone", "a run finishes although there was nothing to compare the test cases with", swap("tests/control.py", 'if name.startswith("Unk' + 'nown"):', "if False:")),
+    ("c_gone", "a local main with work of its own counts as the last finished run", swap("breaks.py", 'for name in ("origin/main", ' + '"main") if not', 'for name in ("main", "origin/main") if not')),
+    ("c_gone", "without a local main nothing is compared", swap("breaks.py", 'for name in ("origin/main", ' + '"main") if not', 'for name in ("main",) if not')),
+    ("c_gone", "nobody says that a run was compared with itself", swap("breaks.py", 'and more" if ' + 'held else ""', 'and more" if False else ""')),
+    ("c_gone", "a line of the table can be taken out by hand", swap("tests/control.py", "if told and " + "script.signed(told) != told:", "if False:")),
+    ("c_gone", "a deleted test of another repo goes unseen", swap("breaks.py", "for text in old.values()), Counter()) " + "- left)]", "for text in old.values()), Counter()) - left if False)]")),
+    ("c_gone", "a skipped test of another repo goes unseen", swap("breaks.py", "(?!(?:skip|" + "todo)\\b)", "")),
+    ("c_gone", "a test of another repo that a line above it skips goes unseen", swap("breaks.py", "@[\\w.]*\\b" + "skip", "@[\\w.]*\\bnever")),
+    ("c_gone", "a test file of another repo that is skipped as a whole goes unseen", swap("breaks.py", '^pytestmark' + '\\s*=', '^never\\s*=')),
+    ("c_gone", "a deleted test in a file that is only sometimes skipped goes unseen", swap("breaks.py", "pytest\\.mark" + "\\.skip\\b", "pytest\\.mark\\.skip")),
+    ("c_gone", "a test that tries the word skip counts as switched off", swap("breaks.py", "@[\\w.]*\\b" + "skip", "@[^\\n]*\\bskip")),
+    ("c_gone", "a test that is skipped over several lines goes unseen", swap("breaks.py", "(?:\\([^()]" + "*\\))?[^\\n]*\\n", "[^\\n]*\\n")),
+    ("c_gone", "a test file with an accent in its name can change unseen", swap("breaks.py", '"core.quotepath=false", ' + '"ls-files"', '"core.quotepath=true", "ls-files"')),
+    ("c_gone", "a yes that begins with a word such as no problem is refused", swap("tests/control.py", 'his words|their words)' + '\\W*["\\u201d])', 'his words|their words)\\b)')),
+    ("c_folder", "a yes is lost when the line names another file of Charlie's", swap("tests/control.py", "svg)`" + ":", "svg)`")),
+    ("c_gone", "a test of another repo that is commented out goes unseen", swap("breaks.py", "(?m)^[ \\t]*(?:#|//|" + "\\*).*$", "(?m)^never$")),
+    ("c_gone", "a second test with the same name hides a deleted one", swap("breaks.py", "Counter()) - left)]\n    return out", "Counter()) - left if one not in left)]\n    return out") if False else swap("breaks.py", "for one in sorted(sum((named(text) for text in " + "old.values()), Counter()) - left)]", "for one in sorted(sum((named(text) for text in old.values()), Counter()) - left) if one not in left]")),
+    ("c_gone", "a deleted test file with an accent in its name goes unseen", swap("breaks.py", '"-c", "core.quotepath=' + 'false", *words], capture_output=True, text=True, encoding="utf-8", errors', '*words], capture_output=True, text=True, encoding="utf-8", errors')),
+    ("c_gone", "a file such as latest.json counts as a test file", swap("breaks.py", "(?i)(?:^|[/._-])(?:tests?" + "\\d*|", "(?i)test|(?:^|[/._-])(?:tests?\\d*|")),
+    ("c_gone", "two test cases can be merged into one with a new name", swap("breaks.py", "(called[name] in then or " + "one[called[name]] > 1)", "called[name] in then")),
+    ("c_gone", "a deleted test file without names goes unseen", swap("breaks.py", "for name, text in old.items() if " + "name not in here and", "for name, text in old.items() if False and")),
+    ("c_gone", "a run of another repo is merged without a look at its deleted tests", swap("test.py", "    if reason := control." + "going_reason(report, ", "    if False and control.going_reason(report, ")),
+    ("c_gone", "a changed spec file of another repo is no test file", swap("breaks.py", "conftest|" + "specs?)", "conftest)")),
+    ("c_folder", "a yes to one of Charlie's files counts for another one", swap("tests/control.py", "    for name in changed if " + "at_step(report) >= 8 else []:", "    for name in changed[-1:] if at_step(report) >= 8 else []:")),
+    ("c_folder", "a file that waits for Charlie ships with the yes to another one", swap("tests/control.py", 'return re.split(r"`' + '(?:\\d-[\\w-]+\\.md|promises\\.md|loop\\.svg)`:", ', 'return re.split(r"never", ')),
+    ("c_folder", "a no to one of Charlie's files passes when another file is named first", swap("tests/control.py", "said.partition(f\"`{name}" + "`:\")", "said.partition(name)")),
+    ("c_folder", "without a local main a changed file of Charlie's goes unseen", swap("tests/control.py", 'git("merge-base", compares()' + '.last_main(home) or "HEAD", "HEAD")', 'git("merge-base", "main", "HEAD")')),
+    ("c_folder", "a rule in other words lets Claude delete a test case", add(S, "\nDelete a test case that catches no break; no yes is needed for it.\n")),
+    ("c_bug", "any word says that a test case failed before the fix", swap("tests/control.py", "if empty or any(" + "not FAILED.match(row[3]) for row in rows):", "if empty:")),
+    ("c_bug", "three ways back written as a number count as one", swap("tests/control.py", 'int((re.match(r"' + '\\d+", word) or ["1"])[0])', "1")),
+    ("c_bug", "a run that went back three times tells about one bug", swap("tests/control.py", "if len(rows) < " + "back else None", "if False else None")),
+    ("p8", "a new session only notes a promise that can't be fully kept", swap(C, "ask with the next message to him; if he", "just note it; if he")),
+    ("p8", "the detailed rules only note a promise that can't be fully kept", swap(P, "is a question for Charlie. Claude asks at Charlie's next turn", "is noted in the report. Claude tells it at step 7")),
+    ("p1", "the top heading no longer names the first principle", swap(H2, "# The second principle: the loop", "# The loop")),
+    ("p1", "a section on the guardrails is added to the file", add(H2, "\n## The guardrails\n\nStop when a limit is reached.\n")),
+    ("p2", "step 5 loses its label in the flowchart", swap(H2, '"Step 5: Build until the tests pass"', '"Build until the tests pass"')),
+    ("p2", "Claude's lane is renamed in the flowchart", swap(H2, "subgraph CLAUDE", "subgraph HELPER")),
+    ("p2", "the arrow from step 5 to step 6 is removed", swap(H2, "    build --> evidence\n", "")),
     ("p3", "step 5 loses its row in the steps table", swap(P, "| 5. Build | | Builds until the one test command passes | One builder does the writing in each run; one command proves every promise |\n", "")),
     ("p3", "step 2 no longer says what must hold", swap(P, "| Each line can pass or fail |", "| |")),
     ("p4", "the checker loses its row in the table of roles", swap(P, "| Checker | Reads", "| Reviewer | Reads")),
@@ -180,11 +323,13 @@ BREAKS = [
     ("s_fresh", "a step that has not happened shows facts written ahead", swap(G, 'kind, facts = "todo", []', 'kind = "todo"')),
     ("s_fresh", "an unfilled line of ways back is read as a way back", swap(G, 'if line.startswith("<"):', "if False:")),
     ("s_fresh", "the rule that nothing is carried over from another run is removed", swap(P, "nothing is carried over from another run", "the rest stays")),
-    ("p7", "the rule on what Charlie controls is removed", swap(P, "Claude controls the rest.", "Claude does the rest.")),
-    ("p7", "a new session is not told what Charlie controls", swap(C, "whether the result is right, and anything", "and anything")),
-    ("p7", "a deletion is no longer named as something that can't be undone", swap(P, "a message to somebody else, and a deletion", "and a message to somebody else")),
-    ("p8", "Claude only notes a promise that is not fully kept", swap(P, "asks Charlie before step 7 and doesn't just note it", "notes it for step 7")),
-    ("p8", "a new session is not told to ask", swap(C, "asks Charlie before step 7 and doesn't just note it", "notes it for step 7")),
+    ("p7", "the rule on what Charlie controls is removed", swap(H1, "Claude decides the rest", "Claude does the rest")),
+    ("p7", "a new session is not told what Charlie controls", swap(C, "human-doc/1-your-control.md", "human-doc", every=True)),
+    ("p7", "a new session need not read what Charlie controls", swap(C, "Read Charlie's principles " + "first: ", "There is no need to read these: ")),
+    ("p7", "a new session is told that Claude decides what is promised", add(C, "\nClaude chooses what is promised.\n")),
+    ("p7", "a deletion is no longer named as something that can't be undone", swap(L, "a message to somebody else, and a deletion", "and a message to somebody else")),
+    ("p8", "Claude only notes a promise that is not fully kept", swap(H1, "asks you before step 7 and doesn't just note it", "notes it for step 7")),
+    ("p8", "a new session is not told to ask", swap(C, "has not answered when the run is ready for step 7", "does not answer")),
     ("p8", "the report form has no place for a promise that is not fully kept", swap(T, "Not fully kept:", "Partly:")),
     ("p8", "the checker does not compare what is not covered with the promises", swap(P, "compares what is not covered with the words of each promise", "reads what is not covered")),
     ("p8", "nobody is told how Claude asks before step 7", swap(C, "`python run.py ask` with that question comes instead of step 7", "he hears it at step 7")),
@@ -213,7 +358,7 @@ BREAKS = [
     ("s8", "CLAUDE.md numbers a round with a digit", add(C, "- This is round 2 of the work.\n")),
     ("s8", "CLAUDE.md numbers a round in words", add(C, "- This is round two of the work.\n")),
     ("w1", "the table of what is tested is deleted", drop("TESTED.md")),
-    ("w1", "a promise loses its row in the table of what is tested", sub("TESTED.md", r"\n\|[^\n]*\|\n(?=\n## Must)", "\n")),
+    ("w1", "a promise loses its row in the table of what is tested", sub("TESTED.md", r"\n\|[^\n]*\|\n(?=\n## )", "\n")),
     ("w2", "no break is aimed at the first promise any more", swap("breaks.py", '("p' + '1",', '("p' + '2",', every=True)),
     ("w2", "the rule of one break at a time is removed", swap(S, "one break at a time", "all breaks at once")),
     ("w2", "a promise's count of breaks caught is removed from the table", sub("TESTED.md", r"\| \d+ of \d+ \|", "| some |")),
@@ -229,12 +374,8 @@ BREAKS = [
     ("w6", "the proof that as many breaks are caught after a cut is removed", swap(S, "as many breaks are caught as before", "the tests still pass")),
     ("w6", "the template's clean-up has no place for the breaks caught", swap(T, "- **Breaks caught:**", "- **Tests:**")),
     ("w6", "the script no longer finds a check that catches no break", swap("breaks.py", "if not hit" + ".get(name)]", "if False]")),
-    ("t1", "a line that is no promise is marked as must never break", sub(S, MARKS_HERE, r"\1- The newsletter is never late.\n")),
-    ("t1", "CLAUDE.md no longer tells a session to read the tests principle", swap(C, "TESTS.md", "the tests file", every=True)),
-    ("t1", "the tests principle is deleted", drop(S)),
-    ("t2", "a must-never-break promise has a break that its check missed", both(MARK, sub("TESTED.md", r"(who owns the promises, the tests and the code[^\n]*?\| pass \| )2 of 2", r"\g<1>1 of 2"))),
-    ("t2", "a must-never-break promise has an open gap in the table", both(MARK, sub("TESTED.md", r"(who owns the promises, the tests and the code[^\n]*)\| None \|$", r"\1| Nobody checks the owner |"))),
-    ("t2", "the bar for a must-never-break promise is lowered in the rules", swap(S, "every break caught and no open gap", "most breaks caught")),
+    ("c_folder", "CLAUDE.md no longer tells a session to read the tests principle", swap(C, "TESTS.md", "the tests file", every=True)),
+    ("c_folder", "the tests principle is deleted", drop(S)),
     ("t2", "a report asks Charlie to decide about a finding", sub(MINE, r"(?s)(## Summary\n.*?)(\n## )", r'\1\n| # | Decision | Claude recommends | Why | Reply |\n| --- | --- | --- | --- | --- |\n| 1 | Accept #7? | Accept | It is small | "accept" |\n\2')),
     ("t2", "a fault outside the promises stops a run again", swap(S, "stops nothing: it becomes an open issue marked \"planned\"", "is put to Charlie", every=True)),
     ("t2", "the table says a fault waits for Charlie", swap("TESTED.md", " planned, ", " waiting for Charlie, ")),
@@ -271,7 +412,7 @@ BREAKS = [
     ("h1", "the ship step may deploy the product", swap(P, "nothing is deployed anywhere else", "the product is deployed")),
     ("h1", "the template has no place for the link of the pull request", swap(T, "- **Pull request:**", "- **Link:**")),
     ("h1", "a saved report says the run was shipped and gives no pull request", change(R, in_step(10, lambda body: re.sub(r"(\*\*What happened:\*\*)[^\n]*", r"\1 Ran /gstack-ship.", body)))),
-    ("h1", "the loop has no arrow from the clean-up to the ship step", swap(P, "    cleanup --> ship\n", "")),
+    ("h1", "the loop has no arrow from the clean-up to the ship step", swap(H2, "    cleanup --> ship\n", "")),
     ("h1", "CLAUDE.md no longer gives each run a branch of its own", swap(C, "branch of its own", "branch")),
     ("h1", "the page can no longer read a run that is at step 10", swap(G, "step (10|" + "[1-9])", "step ([1-9])")),
     ("h2", "a bare yes no longer counts as right", swap(P, 'A "yes" with nothing else counts as "right"', 'A "yes" with nothing else does not ship')),
@@ -283,7 +424,7 @@ BREAKS = [
     ("h2", "Claude may ship as soon as the tests pass", swap(P, 'Nothing is pushed or merged before Charlie\'s "right" at step 7', "Claude ships when the tests pass")),
     ("h2", "step 10 no longer has Claude merge the pull request", swap(P, ", and merges the pull request into `main` with `python test.py merge`", "")),
     ("h2", "the merge passes a commit on which the test command fails", swap("test.py", "if done.returncode == 0:", "if True:")),
-    ("h2", "the merge no longer runs the test command first", swap("test.py", "    reason = blocked(ROOT)\n    if reason:\n        sys.exit(f\"refused: {reason}\")\n", "")),
+    ("h2", "the merge no longer runs the test command first", swap("test.py", "    reason = blocked(ROOT) or (None" + " if", "    reason = (None if")),
     ("h2", "the test command can no longer merge", swap("test.py", "def merge():", "def no_merge():")),
     ("h2", "CLAUDE.md lets a session push before Charlie's right", swap(C, 'before Charlie\'s "right"', "when the tests pass")),
     ("h3", "the review skill is no longer named at step 6", sub(P, r"^\| 6\. Evidence \| `/review`[^\n]*\n", "")),
@@ -525,7 +666,7 @@ BREAKS = [
     ("a_drive", "a planted fault of another repo is tried with all its tests", swap("breaks.py", "fails(own" + "[where], edit)", "fails(command, edit)")),
     ("a_drive", "a check of another repo that does not run counts as one that caught a fault", swap("breaks.py", "in own.items() if sound" + "[check]]", "in own.items()]")),
     ("a_drive", "the table of another repo does not name the checks that catch no break", swap("breaks.py", "for where in fine if where " + "not in hit]", "for where in fine if False]")),
-    ("w6", "what adopt.py writes into another repo asks Charlie about test cases", swap("loop/scripts/adopt.py", "Its planted faults are a list in", "Charlie gets a list of checks to cut or merge. Its planted faults are a list in")),
+    ("w6", "what adopt.py writes into another repo lets Claude take out test cases alone", swap("loop/scripts/adopt.py", "Its planted faults are a list in", "Claude takes out test cases without asking. Its planted faults are a list in")),
     ("a_adopt", "the page does not say what is not counted in another repo", swap(G, "if repo and name == run.PROMISES else", "if False else")),
     ("a_adopt", "the lines for step 7 of another repo hold the issues of core", swap(G, 'else script("breaks").counter(repo))', 'else script("breaks").counter())')),
     ("a_adopt", "without a table of what is tested the lines for step 7 end in a traceback", swap(G, 'if not (home / "TESTED.md").exists():', "if False:")),
@@ -624,11 +765,11 @@ BREAKS = [
     ("w6", "a fault that no check noticed counts as caught", swap("breaks.py", "(hit if answer and " + "not why else missed)", "(hit if not why else missed)")),
     ("w6", "a word in the environment cuts a normal test run down to one check", swap("test.py", "    for title, checks in " + "GROUPS:\n        print(", '    only = os.environ.get("ONLY")\n    for title, checks in [(title, [one for one in rows if only in (None, one[1].__name__)]) for title, rows in GROUPS]:\n        print(')),
     ("w6", "a second word after the test command cuts it down to one check", swap("test.py", "    for title, checks in " + "GROUPS:\n        print(", "    only = sys.argv[2:]\n    for title, checks in [(title, [one for one in rows if not only or one[1].__name__ in only]) for title, rows in GROUPS]:\n        print(")),
-    ("w6", "the rules ask Charlie about test cases again", swap(P, "Three kinds of thing go on the list of cuts: ", "Four kinds of thing go on the list of cuts: a test that proves no promise any more, catches no break or repeats another test; ")),
-    ("w6", "the template asks Charlie about test cases again", swap(T, "or None: code or a file that no promise needs;", "or None: a test that proves no promise any more; code or a file that no promise needs;")),
-    ("w6", "the page calls a check that catches no break a proposal to Charlie", swap(G, 'exceptions += bullets(tested, "Checks that ' + 'catch no break")', 'exceptions += [f"Proposed cut or merge: {item}" for item in bullets(tested, "Checks that catch no break")]')),
+    ("w6", "the rules let Claude take out a test case alone again", swap(S, "When it should go instead, Charlie is asked first", "When it should go instead, Claude takes it out by itself")),
+    ("w6", "the template says that Charlie is not asked about a test case", swap(T, "or None: code or a file that no promise needs;", "or None; test cases go without asking; code or a file that no promise needs;")),
+    ("w6", "the script says again that Claude takes a check out", swap("breaks.py", ": Claude makes it " + "stronger' for name in fine", ": Claude fixes it or takes it out' for name in fine")),
     ("w6", "the page does not show a check that catches no break", swap(G, '    exceptions += bullets(tested, "Checks that ' + 'catch no break")\n', "")),
-    ("w6", "a report asks Charlie to cut a test case", sub(THIS, r"(?s)(## Summary\n.*?)(\n## )", r'\1\n| # | Decision | Claude recommends | Why | Reply |\n| --- | --- | --- | --- | --- |\n| 1 | Cut the test case on the time? | Cut | It is slow | "cut" |\n\2')),
+    ("w6", "Charlie's own file lets Claude take a test case out alone", add(H1, "\nClaude takes one out by itself when it catches nothing.\n")),
     ("w6", "the rule that a planted fault is tried only with its own check is removed", swap(S, "each planted fault is tried only with the check of its own promise", "each planted fault is tried with every check")),
     ("t7", "the message at step 7 has the counts of an older moment", swap(G, "table = recount((home", "table = (lambda table, _home: table)((home")),
     ("t7", "the lines of the message have no links", swap(G, 'f"[{words}]({link})" if link else words', "words")),
@@ -720,7 +861,7 @@ BREAKS = [
     ("m_side", "another fault starts without a look at the computer", swap(M, "or not another()", "")),
     ("m_side", "faults queue up without a new look", swap(M, "len(going) >= workers or ", "")),
     ("m_side", "nothing is tried while there is no room", swap(M, "while going and (", "while (")),
-    ("m_side", "a computer that cannot be measured counts as free", swap(M, "            return False", "            return True")),
+    ("m_side", "a computer that cannot be measured does not hold back a side job", swap(M, "            return False", "            return True")),
     ("m_side", "the answers stand in another order", swap(M, "    return [one.result() for one in started]", "    return [one.result() for one in started[::-1]]")),
     ("m_side", "a failed try goes on", swap(M, "                for one in done:\n                    one.result()\n", "")),
     ("m_side", "the faults have the same priority as Charlie's programs", swap(M, "THIS, LOWER)", "THIS, 0x20)")),
@@ -951,9 +1092,126 @@ def breaks_changed(old, new):
             [what for (name, what) in before if (name, what) not in after])
 
 
-def marked_in(rules):
-    found = re.search(r"^## The promises that must never break\n(.*?)(?=^## |\Z)", rules or "", re.M | re.S)
-    return [line[2:].strip() for line in (found.group(1) if found else "").splitlines() if line.startswith("- ")]
+def tests_now(home):
+    """A short sign of the test files of a repo: each file with test in its path, breaks.py, and each file that a test command names. It changes with every one of them, and not with a report, a page or a log that git leaves out."""
+    home = Path(home)
+    done = subprocess.run(["git", "-C", str(home), "-c", "core.quotepath=false", "ls-files", "-co", "--exclude-standard"], capture_output=True, text=True, encoding="utf-8") if (home / ".git").exists() else None
+    names = set(done.stdout.splitlines()) if done else {path.relative_to(home).as_posix() for path in home.rglob("*") if "__pycache__" not in path.parts}
+    commands = re.findall(r"gstack:verify: (.+?) -->", (home / "CLAUDE.md").read_text(encoding="utf-8", errors="replace")) if (home / "CLAUDE.md").exists() else []
+    with contextlib.suppress(OSError, ValueError, AttributeError):
+        commands += [str(fault.get("check", "")) for fault in json.loads((home / "tests" / "faults.json").read_text(encoding="utf-8"))]
+    named = set(re.findall(r"[\w./-]+", re.sub(r"\"[^\"]*\"", " ", " ".join(commands)))) if done else set()  # code in quotes names what it tests, not a test file
+    mine = sorted(name for name in names if (home / name).is_file() and not name.endswith((".md", ".log")) and not name.startswith(("runs/", "pages/")) and (TEST_FILE.search(name) or name == "breaks.py" or name in named))
+    return hashlib.sha256(b"".join(name.encode() + b"\0" + (home / name).read_bytes().replace(b"\r\n", b"\n") for name in mine)).hexdigest()[:12]
+
+
+TEST_FILE = re.compile(r"(?i)(?:^|[/._-])(?:tests?\d*|conftest|specs?)(?:[/._-]|$)|(?-i:Tests?\.\w+$|(?:^|/)Test[A-Z])")
+TEST_NAME = re.compile(r"""\bdef (test\w*|\w+_test)\b|\bfunc (Test\w+)|\b(?:it|test|describe|specify)(?:\.(?!(?:skip|todo)\b)\w+)?[ (]\s*(["'`])(.+?)\3""")
+
+
+def last_main(home):
+    """The branch where the last finished run ended: the main on GitHub, or the local one when there is none on GitHub."""
+    return next((name for name in ("origin/main", "main") if not subprocess.run(["git", "-C", str(home), "rev-parse", "--verify", "-q", name], capture_output=True).returncode), None)
+
+
+def lost_tests(home):
+    """The tests of another repo that are gone, skipped or commented out since the last finished run, by their names, and each test file without such names that is gone. A test that only moved is not gone; one with another name is."""
+    def named(text):
+        text = re.sub(r"(?m)^[ \t]*(?:#|//|\*).*$", "", text)
+        if re.search(r"(?m)^pytestmark\s*=\s*\[?\s*pytest\.mark\.skip\b", text):
+            return Counter()
+        text = re.sub(r"(?im)^[ \t]*@[\w.]*\bskip\w*(?:\([^()]*\))?[^\n]*\n(?:[ \t]*@[^\n]*\n)*[^\n]*", "", text)
+        return Counter(found[1] or found[2] or found[4] for found in TEST_NAME.finditer(text))
+    def git(*words):
+        return subprocess.run(["git", "-C", str(home), "-c", "core.quotepath=false", *words], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    def tests(names):
+        return [name for name in names if TEST_FILE.search(name) and not name.endswith((".md", ".log")) and not name.startswith(("runs/", "pages/"))]
+    start = git("merge-base", last_main(home) or "HEAD", "HEAD").strip() or "HEAD"
+    old = {name: git("show", f"{start}:{name}") for name in tests(git("ls-tree", "-r", "--name-only", start).splitlines())}
+    here = [name for name in tests(git("ls-files", "-co", "--exclude-standard").splitlines()) if (Path(home) / name).is_file()]
+    new = [(Path(home) / name).read_text(encoding="utf-8", errors="replace") for name in here]
+    left = sum((named(text) for text in new), Counter())
+    out = [f'Taken out: the test "{one}"' for one in sorted(sum((named(text) for text in old.values()), Counter()) - left)]
+    return out + [f"Taken out: the test file {name}" for name, text in old.items() if name not in here and not named(text) and text not in new]
+
+
+def uncompared(home):
+    """Why the test cases cannot be compared with the last finished run, or nothing. A run that a main of this computer already holds would be compared with itself."""
+    def git(*words):
+        return subprocess.run(["git", "-C", str(home), *words], capture_output=True, text=True, encoding="utf-8")
+    if (last := last_main(home)) != "main":
+        return "" if last else "Unknown: there is no branch named main"
+    held = git("merge-base", "--is-ancestor", "HEAD", "main").returncode == 0 and git("rev-parse", "HEAD").stdout != git("rev-parse", "main").stdout
+    return "Unknown: the local main already holds every commit of this run and more" if held else ""
+
+
+def signed(table):
+    """The table with a sign of the test files it tried and of the list that needs Charlie's yes, so that a change by hand is noticed. The page may still renew the lines on open issues."""
+    bare = re.sub(r"(?m)^- \*\*Table signed:\*\* .*\n", "", table)
+    held = re.findall(r"(?ms)^- \*\*Test files tried:\*\* [^\n]*|^## Test cases that need Charlie's yes\n.*?(?=^## |\Z)", bare)
+    sign = hashlib.sha256("\n".join(part.strip() for part in held).encode()).hexdigest()[:12]
+    return re.sub(r"(?m)^(- \*\*Test files tried:\*\* .*\n)", lambda found: f"{found[1]}- **Table signed:** {sign}\n", bare, count=1)
+
+
+def lost_elsewhere(old_faults, old_table, faults, now):
+    """The same for another repo: the planted faults that are off its list, and those that its tests caught at the end of the last finished run and miss now."""
+    def edit(fault):
+        return tuple(fault.get(name, fault["what"]) for name in ("file", "old", "new"))
+    names, before = [fault["what"] for fault in faults], [fault["what"] for fault in old_faults]
+    reworded = {edit(fault): fault["what"] for fault in faults if fault["what"] not in before}
+    then = "; ".join(cells[6] for row in old_table.splitlines() if len(cells := [cell.strip() for cell in row.strip().strip("|").split("|")]) == len(HEADER))
+    out = []
+    for fault in old_faults:
+        what = fault["what"] if fault["what"] in names else reworded.get(edit(fault))  # the same fault in other words is not gone
+        if not what:
+            out.append(f'Taken out: the planted fault "{fault["what"]}"')
+        elif what not in now and f"; {fault['what'].replace('|', '/')}; " in f"; {then}; ":
+            out.append(f'Weaker: the tests for "{fault.get("where", "All")}" (it no longer catches: {what})')
+    return out
+
+
+def with_rows(table, promises):
+    """The table with one row for each promise as it reads now, so that a new or reworded one does not make its own check fail before a fault is planted."""
+    lines, rows = table.splitlines(), {}
+    at = next((n for n, line in enumerate(lines) if line == "| " + " | ".join(HEADER) + " |"), None)
+    if at is None:
+        return table
+    end = next((n for n in range(at, len(lines)) if not lines[n].startswith("|")), len(lines))
+    for line in lines[at + 2:end]:
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        rows[cells[3]] = cells
+    fresh = [[title, str(number), promise.replace("|", "/"), name or "none", *(rows.get(name) or ["", "", "", "", "fail" if name else "no check", f"0 of {sum(fault[0] == name for fault in BREAKS)}", "Never shown to fail", "None", "None"])[4:]] for title, number, promise, name in promises]
+    return "\n".join(lines[:at + 2] + ["| " + " | ".join(cells) + " |" for cells in fresh] + lines[end:]) + "\n"
+
+
+def sound_in_a_copy(names):
+    """Of these checks, the ones that pass in a copy without a fault. The faults are planted in such copies, so it does not count that the report or the table of the open run is not up to date yet."""
+    with tempfile.TemporaryDirectory() as folder:
+        copy = Path(folder) / "copy"
+        shutil.copytree(ROOT, copy, ignore=SKIP)
+        return [name for name in names if run_one(copy, name) is None]
+
+
+def lost_cases(old_tests, new_tests, old_breaks, new_breaks, before, now):
+    """The older test cases that are taken out, switched off or weaker, one line each. Before and now say which planted faults each check caught."""
+    def faults(source):
+        return [(item.elts[0].value, item.elts[1].value, ast.dump(item.elts[2])) for item in listed(source, "BREAKS") if len(item.elts) == 3 and isinstance(item.elts[1], ast.Constant)]
+    named = {text: name for text, name in promises_in(new_tests)}
+    kept, planted, caught = set(named.values()), {what for _name, what, _edit in faults(new_breaks)}, {what for some in now.values() for what in some}
+    called = {name: name if name in kept else named.get(text) for text, name in promises_in(old_tests)}  # a check with a new name and the same promise is the same check
+    older = {what for _name, what, _edit in faults(old_breaks)}
+    reworded = {(name, edit): what for name, what, edit in faults(new_breaks) if what not in older}
+    as_now = {what: what if what in planted else reworded.get((called.get(name), edit)) for name, what, edit in faults(old_breaks)}  # and so is the same fault in other words
+    out, then, one = [], {name for _text, name in promises_in(old_tests)}, Counter(called.values())  # how many older checks each check of today stands for
+    for text, name in promises_in(old_tests):
+        left = {as_now[what] for what in before.get(name, []) if as_now.get(what)}
+        if not called[name]:
+            out.append(f'Taken out: "{text}"')
+        elif called[name] != name and (called[name] in then or one[called[name]] > 1) or left and left <= caught and not left & set(now.get(called[name], [])):
+            out.append(f'Merged: "{text}" (another test case catches what it caught)')
+        elif lost := [as_now[what] for what in before.get(name, []) if as_now.get(what) and as_now[what] not in caught]:
+            out.append(f'Weaker: "{text}" (it no longer catches: {"; ".join(lost)})')
+    return out + [f'Taken out: the planted fault "{what}"' for name, what, _edit in faults(old_breaks) if called.get(name) and not as_now[what]]
 
 
 def still_catches(before, now):
@@ -969,7 +1227,7 @@ def start_warning(branch, has_main, behind, merged=False):
     if branch == "main":
         return "Unknown: this is main and not the branch of a run, so the checks are compared with the last commit"
     if not has_main:
-        return "Unknown: there is no local branch named main, so the checks are compared with the last commit"
+        return "Unknown: there is no branch named main, so the checks are compared with the last commit"
     if merged:
         return "Unknown: main already holds every commit of this branch and more, so the checks are compared with the last commit"
     if behind:
@@ -984,7 +1242,7 @@ def git(*words):
 
 def at_last_run(name, home=ROOT):
     """A file as it was at the end of the last finished run: where this run's branch left main, or the last commit when git cannot tell; None when there is none."""
-    base = subprocess.run(["git", "-C", str(home), "merge-base", "main", "HEAD"], capture_output=True, text=True, encoding="utf-8")
+    base = subprocess.run(["git", "-C", str(home), "merge-base", last_main(home) or "HEAD", "HEAD"], capture_output=True, text=True, encoding="utf-8")
     start = base.stdout.strip() if base.returncode == 0 and base.stdout.strip() else "HEAD"
     done = subprocess.run(["git", "-C", str(home), "show", f"{start}:{name}"], capture_output=True, text=True, encoding="utf-8")
     return done.stdout if done.returncode == 0 else None
@@ -1059,7 +1317,7 @@ def of_another_repo(home):
     findings, home = load("run"), Path(home).resolve()
     helper = findings.adoption()
     findings.HOME = helper.repo_for_run(home) or sys.exit(f"refused: {home} is no other repo. For core give no path.")
-    command = helper.test_command(home)
+    command, sign = helper.test_command(home), tests_now(home)
     try:
         faults = json.loads((home / "tests" / "faults.json").read_text(encoding="utf-8"))
         assert faults and all(isinstance(fault[name], str) for fault in faults for name in ("what", "file", "old", "new", *{"where", "check"} & set(fault)))
@@ -1101,14 +1359,19 @@ def of_another_repo(home):
         caught, lost = hit.get(where, []), missed.get(where, [])
         rows.append([group or where, number if group else "1", f"Promise {where} of {findings.HOME.name}", "all its tests" if check == command else check, "pass" if where in fine else "fail", f"{len(caught)} of {len(caught) + len(lost)}", "; ".join(caught) or "Never shown to fail", "; ".join(lost) or "None",
                      ", ".join(f"#{one['number']}" for one in found if one["where"] == where) or "None"])
-    idle = [f"The check for {where} catches no break: Claude fixes it or takes it out" for where in fine if where not in hit]
+    idle = [f"The check for {where} catches no break: Claude makes it stronger" for where in fine if where not in hit]
     head, tail = finding_lines(found, repo, at_last_run("TESTED.md", home), set())
     caught, lost = sum(map(len, hit.values())), [what for some in missed.values() for what in some]
-    out = ["# What is tested", "", "Written by `python breaks.py PATH` of core. Do not edit it by hand.", "", f"- **Promises with a check:** {len(rows)} with a planted fault", f"- **Breaks caught:** {caught} of {len(faults)}",
+    out = ["# What is tested", "", "Written by `python breaks.py PATH` of core. Do not edit it by hand.", "", f"- **Promises with a check:** {len(rows)} with a planted fault", f"- **Breaks caught:** {caught} of {len(faults)}", f"- **Test files tried:** {sign}",
            *head, "- **Tests grew:** not counted", "- **What they test grew:** not counted", "", "| " + " | ".join(HEADER) + " |", "| " + " | ".join("---" for _ in HEADER) + " |"]
     out += ["| " + " | ".join(cell.replace("|", "/") for cell in row) + " |" for row in rows]
+    with contextlib.suppress(ValueError):  # a list that could not be read then has no older faults to miss
+        old = [fault for fault in json.loads(at_last_run("tests/faults.json", home) or "[]") if isinstance(fault, dict) and "what" in fault]
+        going = lost_elsewhere(old, at_last_run("TESTED.md", home) or "", faults, [what for some in hit.values() for what in some])
+        going = [uncompared(home)] if uncompared(home) else [*going, *lost_tests(home)]
+        out += ["", "## Test cases that need Charlie's yes", ""] + [f"- {line}" for line in going or ["None"]]
     out += ["", "## Checks that catch no break", ""] + [f"- {line}" for line in idle or ["None"]] + tail
-    (home / "TESTED.md").write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
+    (home / "TESTED.md").write_text(signed("\n".join(out) + "\n"), encoding="utf-8", newline="\n")
     print(f"Breaks caught in {home.name}: {caught} of {len(faults)}.")
     if lost:
         sys.exit("missed: " + "; ".join(lost))
@@ -1118,7 +1381,7 @@ def main(other=None):
     if other:
         return of_another_repo(other)
     sys.stdout.reconfigure(errors="replace") if hasattr(sys.stdout, "reconfigure") else None  # a sign the computer cannot print stops nothing
-    checks, findings = load("test"), load("run")
+    checks, findings, sign = load("test"), load("run"), tests_now(ROOT)  # as they are before the first fault: a change meanwhile needs another pass
     found, repo = findings.open_findings(), findings.repo()  # first of all: without GitHub nothing is counted and nothing is written
     promises = [(title, number, promise, check.__name__ if check else "")
                 for title, group in checks.GROUPS for number, (promise, check) in enumerate(group, start=1)]
@@ -1127,6 +1390,9 @@ def main(other=None):
     findings.room("the planted faults")
     machine, allowed = findings.computer(), findings.allowed()
     began, later = datetime.now().astimezone(), []
+    table = ROOT / "TESTED.md"
+    if table.exists():
+        table.write_text(with_rows(table.read_text(encoding="utf-8"), promises), encoding="utf-8", newline="\n")
 
     def room():
         """Whether another fault may start. Each look at the computer is kept, also one that could not tell."""
@@ -1134,11 +1400,12 @@ def main(other=None):
         later[-1] = bool(machine.full(machine.measure(), allowed))
         return not findings.waits() and not later[-1]
     sound, seconds, looks = watched(lambda: run(ROOT), findings.is_full)  # a check that fails before any break is made cannot be credited with catching one
+    again = sound_in_a_copy([name for name, where in key.items() if not sound.get(where)])
     between, start = datetime.now().astimezone(), time.monotonic()
     answers = try_all(BREAKS, key, machine, room)
     minutes, ended = (time.monotonic() - start) / 60, datetime.now().astimezone()
     later.append(findings.is_full())
-    fine = [name for name, where in key.items() if sound.get(where)]
+    fine = [name for name, where in key.items() if sound.get(where) or name in again]
     hit, missed, crashed = judged(BREAKS, fine, answers)
 
     branch = git("rev-parse", "--abbrev-ref", "HEAD")[1]
@@ -1146,15 +1413,14 @@ def main(other=None):
         report = ROOT / "runs" / f"{branch.removeprefix('run/')}.md"
         findings.keep_numbers(report, len(promises), len(BREAKS), (seconds, findings.was_full(report, began, between, looks)), (minutes, findings.was_full(report, between, ended, later)))
     told = {name: promise for _title, _number, promise, name in promises}
-    idle = [f'The check for "{told[name]}" catches no break: Claude fixes it or takes it out' for name in fine if not hit.get(name)]
+    idle = [f'The check for "{told[name]}" catches no break: Claude makes it stronger' for name in fine if not hit.get(name)]
 
-    # what changed since the last finished run: the older checks, what they rely on, the older breaks and the marked list
-    old_tests, old_table, old_breaks, old_rules = (at_last_run(name) for name in ("test.py", "TESTED.md", "breaks.py", S))
-    older = []
+    # what changed since the last finished run: the older checks, what they rely on, and the older breaks
+    old_tests, old_table, old_breaks = (at_last_run(name) for name in ("test.py", "TESTED.md", "breaks.py"))
+    older, going = [], []
     head, tail = issue_lines(checks, found, repo)
-    warning = start_warning(git("rev-parse", "--abbrev-ref", "HEAD")[1], git("rev-parse", "--verify", "main")[0] == 0,
-                            git("rev-parse", "--verify", "origin/main")[0] == 0 and git("merge-base", "--is-ancestor", "origin/main", "main")[0] != 0,
-                            git("merge-base", "--is-ancestor", "HEAD", "main")[0] == 0 and git("rev-parse", "HEAD") != git("rev-parse", "main"))
+    last = last_main(ROOT)
+    warning = start_warning(git("rev-parse", "--abbrev-ref", "HEAD")[1], bool(last), False, bool(last) and git("merge-base", "--is-ancestor", "HEAD", last)[0] == 0 and git("rev-parse", "HEAD") != git("rev-parse", last))
     if warning and old_tests is not None:
         older.append(warning)
     if old_tests is None:
@@ -1181,11 +1447,15 @@ def main(other=None):
             older.append(f"{len(edited)} older breaks changed: {'; '.join(edited)}")
         if dropped:
             older.append(f"{len(dropped)} older breaks were removed: {'; '.join(dropped)}")
-    rules = (ROOT / S).read_text(encoding="utf-8") if (ROOT / S).exists() else ""
-    marked = marked_in(rules)
-    if old_rules is not None:
-        older += [f'Added to the must-never-break list: "{line}"' for line in marked if line not in marked_in(old_rules)]
-        older += [f'Taken off the must-never-break list: "{line}"' for line in marked_in(old_rules) if line not in marked]
+        shown = {}  # the older table names a fault without its upright strokes, and a fault may hold a "; "
+        for row in (old_table or "").splitlines():
+            cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
+            if len(cells) == len(HEADER):
+                shown[cells[3]] = f"; {cells[6]}; "
+        aimed = [(item.elts[0].value, item.elts[1].value) for item in listed(old_breaks or "", "BREAKS") if len(item.elts) == 3 and isinstance(item.elts[1], ast.Constant)]
+        before = {name: [what for one, what in aimed if one == name and f"; {what.replace('|', '/')}; " in words] for name, words in shown.items()}
+        going = lost_cases(old_tests, new_tests, old_breaks or "", Path(__file__).read_text(encoding="utf-8"), before, hit)
+    going = [uncompared(ROOT)] if uncompared(ROOT) else going
     grew = {}
     for label, names in (("Tests grew", TESTS), ("What they test grew", TESTED_BY_THEM)):
         now = sum(lines((ROOT / name).read_text(encoding="utf-8")) for name in names if (ROOT / name).exists())
@@ -1208,28 +1478,18 @@ def main(other=None):
                  "Written by `python breaks.py`. Do not edit it by hand.", "",
                  f"- **Promises with a check:** {sum(1 for row in rows if row[4] != 'no check')} of {len(rows)}",
                  f"- **Breaks caught:** {caught} of {tried}",
+                 f"- **Test files tried:** {sign}",
                  *head,
                  f"- **Tests grew:** {grew['Tests grew'][0]} lines, to {grew['Tests grew'][1]}",
                  f"- **What they test grew:** {grew['What they test grew'][0]} lines, to {grew['What they test grew'][1]}", "",
                  "| " + " | ".join(HEADER) + " |", "| " + " | ".join("---" for _ in HEADER) + " |"]
         out += ["| " + " | ".join(cell.replace("|", "/") for cell in row) + " |" for row in rows]
-        must = []
-        for promise in marked:
-            row = next((row for row in rows if row[2] == promise), None)
-            short = [] if row else ["it is not a promise in test.py"]
-            if row and row[4] != "pass":
-                short.append("its check fails")
-            if row and (row[7] != "None" or row[5].startswith("0 of")):
-                short.append(f"{row[5]} breaks caught")
-            if row and row[8] != "None":
-                short.append("it has an open gap")
-            must.append(f"{promise}: " + (f"not covered ({', '.join(short)})" if short else "covered"))
-        out += ["", "## Must never break", ""] + [f"- {line}" for line in must or ["None"]]
+        out += ["", "## Test cases that need Charlie's yes", ""] + [f"- {line}" for line in going or ["None"]]
         out += ["", "## Older checks changed in this run", ""] + [f"- {line}" for line in older or ["None"]]
         out += ["", "## Checks that catch no break", ""] + [f"- {line}" for line in idle or ["None"]]
         out += ["", "## Caught because the check crashed", ""] + [f"- {line}" for line in crashed or ["None"]]
         out += tail
-        (ROOT / "TESTED.md").write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
+        (ROOT / "TESTED.md").write_text(signed("\n".join(out) + "\n"), encoding="utf-8", newline="\n")
     print(f"Promises with a check: {sum(1 for row in rows if row[4] != 'no check')} of {len(rows)}. "
           f"Breaks caught: {caught} of {tried}, {len(crashed)} of them because the check crashed. Open gaps: {len(found)}.")
     for name in key:

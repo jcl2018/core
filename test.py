@@ -2,8 +2,10 @@
 
 `python test.py merge` merges the run's branch into main, and only when every check passes on the commit that is merged.
 `python test.py merge PATH` does the same for the folder of a run in another repo, with the tests of that repo.
+`python test.py promises` writes the table of all promises, human-doc/promises.md, from the list at the end of the checks.
 """
 import contextlib
+import functools
 import importlib.util
 import inspect
 import io
@@ -19,7 +21,7 @@ from types import SimpleNamespace
 from urllib.parse import quote
 
 sys.dont_write_bytecode = True  # loading the repo's scripts must leave no cache files behind
-ROOT = Path(next((word for word in sys.argv[1:] if word != "merge"), Path(__file__).parent))  # the first word names the folder, also behind "merge"
+ROOT = Path(next((word for word in sys.argv[1:] if word not in ("merge", "promises")), Path(__file__).parent))  # the first word names the folder, also behind "merge"
 
 FIELDS = ["Who", "What happened", "Evidence", "What changed", "Problems and fixes", "Still open"]
 SUMMARY = ["Goal", "Result", "Files and lines", "Needs Charlie"]
@@ -37,21 +39,27 @@ def section(text, heading):
     return match.group(1) if match else ""
 
 
-def flowchart(text):
-    match = re.search(r"```mermaid\n(.*?)```", text, re.S)
+LOOP_FILE = "human-doc/2-the-loop.md"
+
+
+def flowchart(_text):
+    match = re.search(r"```mermaid\n(.*?)```", read(LOOP_FILE), re.S)
     return match.group(1) if match else ""
 
 
 # ---- The principles file -------------------------------------------------
 
-def p1(text):
+def p1(_text):
+    text = read(LOOP_FILE)
     headings = [line for line in text.splitlines() if line.startswith("#")]
     top = [line for line in headings if line.startswith("# ")]
     if len(top) != 1:
         return f"expected one top heading, found {len(top)}"
-    if "first principle" not in top[0].lower():
-        return "the top heading does not name the first principle"
-    extra = [line for line in headings if "guardrail" in line.lower() or "second principle" in line.lower()]
+    if "second principle" not in top[0].lower():
+        return "the top heading does not name the second principle"
+    extra = [line for line in headings if any(word in line.lower() for word in ("guardrail", "first principle", "third principle", "your control"))]
+    if not extra:
+        extra = [line for line in read("PRINCIPLES.md").splitlines() if line.startswith("#") and any(word in line.lower() for word in ("guardrail", "second principle", "third principle"))]
     return f"a heading belongs to another principle: {extra[0]}" if extra else None
 
 
@@ -103,16 +111,23 @@ def p4(text):
     return None
 
 
-CONTROL = "Charlie controls what is promised, whether the result is right, and anything that can't be undone. Claude controls the rest."
-ASK_FIRST = "When a promise can't be fully kept, Claude asks Charlie before step 7 and doesn't just note it."
+CONTROL = "You decide three things: what is promised, whether the result is right, and anything that can't be undone. Claude decides the rest"
+ASK_FIRST = "When a promise can't be fully kept, Claude asks you before step 7 and doesn't just note it."
+CONTROL_FILE = "human-doc/1-your-control.md"
 
 
 def p7(text):
-    if CONTROL not in section(text, "Who owns what") or CONTROL not in read("CLAUDE.md"):
-        return "PRINCIPLES.md and CLAUDE.md do not both say what Charlie controls and that Claude controls the rest"
+    rules = read(CONTROL_FILE)
+    if CONTROL not in rules:
+        return "the first principle does not say what Charlie decides and that Claude decides the rest"
+    told = read("CLAUDE.md")
+    if not re.search(rf"(?m)^Read Charlie's principles first: `{re.escape(CONTROL_FILE)}`", told) or "What Charlie decides stands in the first file" not in told:
+        return "a new session is not told to read first what Charlie decides"
+    if other := re.search(r"(?i)no need to read|Claude (?:also )?(?:decides|controls|chooses) (?:what is promised|whether the result|anything that can't)", told + text):
+        return f"the rules for Claude say something else about what Charlie decides: {other[0]}"
     for word in ("money", "keys", "a message to somebody else", "a deletion"):
-        if word not in section(text, "Who owns what"):
-            return f"'Who owns what' does not name this as something that can't be undone: {word}"
+        if word not in section(read("human-doc/3-guardrails.md"), "Always ask first"):
+            return f"the guardrails do not name this as something that can't be undone: {word}"
     return None
 
 
@@ -129,14 +144,16 @@ def half_kept_reason(report):
 
 
 def p8(text):
-    for name, words in (("PRINCIPLES.md", text), ("CLAUDE.md", read("CLAUDE.md"))):
-        if ASK_FIRST not in words:
-            return f"{name} does not say that Claude asks when a promise can't be fully kept"
+    if ASK_FIRST not in read(CONTROL_FILE):
+        return "the first principle does not say that Claude asks when a promise can't be fully kept"
     if "Not fully kept:" not in section(read("runs/TEMPLATE.md"), "What was delivered") or "compares what is not covered with the words of each promise" not in text:
         return "the report form or the checker's work does not name a promise that is not fully kept"
     for name in ("PRINCIPLES.md", "CLAUDE.md"):
         if "has not answered when the run is ready for step 7, `python run.py ask`" not in read(name):
             return f"{name} does not say how Claude asks before step 7"
+    for name, words in (("PRINCIPLES.md", "A promise that can't be fully kept is a question for Charlie. Claude asks at Charlie's next turn"), ("CLAUDE.md", "When a promise can't be fully kept, ask with the next message to him")):
+        if words not in read(name):
+            return f"{name} no longer says that Claude asks when a promise can't be fully kept"
     judge = load_script("test.py").delivered_reason  # the one that also holds other repos to it
     full = sample_report(now="Step 7. Real run")[0].replace("- **Now at:** Step 7. Real run", "- **Now at:** Step 7. Real run\n- **Made with:** core 1.0.0, gstack 1.0", 1)
     if "| hole-one |" not in full or "| pass | met |" not in full or judge(full):
@@ -158,7 +175,12 @@ def p8(text):
 
 
 def p5(text):
-    body = re.sub(r"https?://\S+", "", text)
+    return settings_in(text) or settings_in(read("human-doc/2-the-loop.md"))
+
+
+def settings_in(text):
+    """The first line with a number that is no label of a step."""
+    body = re.sub(r"https?://\S+|human-doc/\d-[a-z-]+\.md", "", text)  # the name of a file is no setting
     body = re.sub(r"\b(?:10\. (?=Ship)|[1-9]\. )", "", body)  # a step label: "3. Yes"
     body = re.sub(r"\bsteps? (?:10|[1-9])(?:(?:, | and | to )(?:10|[1-9]))*", "", body, flags=re.I)  # "steps 4 to 6"
     body = re.sub(r"\bback to [1-9]\b", "", body)  # a loop-back to a step
@@ -1167,10 +1189,10 @@ def w3(text):
     with tempfile.TemporaryDirectory() as folder:
         words = Path(folder) / "words.md"
         for private in ("write to some.one" + "@example.com", "it lies in C:" + "\\Users\\somebody\\code", "see /home" + "/somebody/x", "the key is ghp" + "_a1B2c3D4e5F6g7H8i9J0", "password" + ": hunter2hunter2"):
-            words.write_text(private, encoding="utf-8")
+            words.write_text(private + "\n\nWhy no test case caught it: nobody looked there.", encoding="utf-8")  # so that only the private part can be refused
             if not refused(script.main, ["find", "fault", "Shipping, 3", "Claude in a-run", "A title", str(words)]) or sent:
                 return "something private can go into a public issue"
-        words.write_text("The page is wrong in one place.", encoding="utf-8")
+        words.write_text("The page is wrong in one place.\n\nWhy no test case caught it: nobody looked there.", encoding="utf-8")
         for bad in (["bug", "Shipping, 3", "Claude in a-run"], ["fault", "Shipping, 99", "Claude in a-run"], ["fault", "Shipping, 3", "somebody"]):
             if not refused(script.main, ["find", *bad, "A title", str(words)]) or sent:
                 return f"an issue is opened without a right label, promise or finder: {bad}"
@@ -1308,15 +1330,7 @@ GROUPS = [("made-up", [("promise-a", a), ("promise-b", b), ("promise-c", c), ("p
 
 
 """
-ASKS = re.compile(r"(?i)\bmerges? of (?:the )?(?:checks|tests)|\b(?:checks?|tests?|test cases) to (?:cut|merge)|cut or merge|\b(?:a|each) (?:test|check|test case) that (?:proves no promise|Claude proposes)|catches only what another")
-ASKED = re.compile(r"(?i)\b(?:cut|delete|merge|drop|remove|take out)\s+(?:\S+\s+){0,3}?(?:tests?|test cases?|checks?|planted faults?)\b")
-
-
-def cases_reason(report):
-    """A decision that asks Charlie about a test case. A promise, a file or a rule may be asked about, and a decision that names a promise by its number is about that promise."""
-    promise = re.compile("|".join(rf"{re.escape(title)}, \d+" for title, _checks in GROUPS))
-    rows = [row for table in tables((parts(report) or [("", "")])[0][1]) for row in table[1:]]
-    return next((f"a decision asks Charlie about a test case: {row[1][:60]}" for row in rows if len(row) > 1 and ASKED.search(row[1]) and not promise.search(row[1])), None)
+ALONE = re.compile(r"(?i)takes? (?:it|one|them) out by itself|fixes it or takes it out|fixes or takes out a check|test cases?[^.;]{0,30} without asking|(?:never|not) ask(?:ed)?(?: Charlie)? about (?:a )?test cases?|Charlie is not asked")
 
 
 def small_pass(home):
@@ -1375,14 +1389,14 @@ def whole_run(home):
 
 def w6(text):
     about = about_tests(text)
-    for words in ("names a few promises to merge, to drop, or to fix", "Nothing changes there without Charlie's yes", "He is not asked about test cases",
-                  "tried only with the check of its own promise", "fixes or takes out a check that catches no break", "as many breaks are caught as before"):
+    for words in ("names a few promises to merge, to drop, or to fix", "Nothing changes there without Charlie's yes", "When it should go instead, Charlie is asked first",
+                  "tried only with the check of its own promise", "makes a check that catches no break stronger", "as many breaks are caught as before"):
         if words not in about:
             return f"TESTS.md does not say: {words}"
-    for name in ("PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py", "loop/scripts/adopt.py"):
-        asks = ASKS.search(read(name))
-        if asks:
-            return f"{name} still asks Charlie about test cases: {asks.group(0)}"
+    for name in ("PRINCIPLES.md", "TESTS.md", "CLAUDE.md", "runs/TEMPLATE.md", "page.py", "loop/scripts/adopt.py", CONTROL_FILE):
+        alone = ALONE.search(read(name))
+        if alone:
+            return f"{name} lets Claude take out a test case without asking Charlie: {alone.group(0)}"
     if "**Breaks caught:**" not in section(read("runs/TEMPLATE.md"), "Step 9. Clean-up"):
         return "the template's clean-up step has no place for the breaks caught before and after"
     with tempfile.TemporaryDirectory() as folder:
@@ -1396,7 +1410,7 @@ def w6(text):
         if "break-c: KeyError" not in section(table, "Caught because the check crashed") or "break-a" in section(table, "Caught because the check crashed"):
             return "a planted fault that was only caught because the check crashed is not named"
         idle = section(table, "Checks that catch no break")
-        if [f'"promise-{name}"' in idle for name in "abcd"] != [False, True, False, True] or "Claude fixes it or takes it out" not in idle:
+        if [f'"promise-{name}"' in idle for name in "abcd"] != [False, True, False, True] or "Claude makes it stronger" not in idle:
             return "TESTED.md does not name the checks that catch no break, as work for Claude"
         reason = whole_run(Path(folder))
         if reason:
@@ -1404,11 +1418,6 @@ def w6(text):
     made_up, _reason = sample_page(tested=MADE_UP)
     if "made-up-idle" not in (made_up or ""):
         return "the page does not show the checks that catch no break"
-    row = "# Run report: r\n\n## Summary\n\n| # | Decision | Claude recommends | Why | Reply |\n| --- | --- | --- | --- | --- |\n| 1 | WHAT | Yes | the check of it is slow | \"yes\" |\n"
-    if any(cases_reason(row.replace("WHAT", words)) for words in ("Merge the promises The tests, 5 and 7?", "Drop the cuts of checks from The status printout, 13?")):
-        return "a decision about a promise is taken for one about a test case"
-    if not all(cases_reason(row.replace("WHAT", words)) for words in ("Cut the test case on late orders?", "Merge two checks?", "Delete three old checks?")):
-        return "a decision that asks Charlie about a test case is not caught"
     full, passed = sample_report(now="Step 7. Real run")[0], ["Promises: 61 of 60 promises, 1 more"]
     good = short_list(full, "The tests, 7: merge with What is tested, 5, because both read the same table; Shipping, 4: drop, because no gate is left")
     if short_list_reason(good, passed) or short_list_reason(short_list(full, "None"), []):
@@ -1424,8 +1433,6 @@ def w6(text):
         return "a promise that is gone or reworded without Charlie's words is not caught"
     for path in reports():
         report = path.read_text(encoding="utf-8")
-        if new_rules(path.name, KINDS_RUN) and cases_reason(report):
-            return f"{path.name}: {cases_reason(report)}"
         if new_rules(path.name, KINDS_RUN) and path == run_here() and 7 <= at_step(report) <= 10:  # while the table of what is tested is the one of that run
             reason = (short_list_reason(report, tests_passed(path)) if at_step(report) == 7 else None) or gone_reason(report, read("TESTED.md"))
             if reason:
@@ -1480,8 +1487,8 @@ def w8(text):
         return "no script keeps the numbers of the tests for each run"
     lines = ["Promises", "Planted faults", "Time for all checks", "Time for all planted faults"]
     for line in lines[2:]:
-        if "also on a full computer; the page says so" not in next((row for row in read("GUARDRAILS.md").splitlines() if row.startswith(f"| {line} |")), ""):
-            return f"GUARDRAILS.md does not say that a time on a full computer counts: {line}"
+        if "also on a full computer; the page says so" not in next((row for row in read("human-doc/3-guardrails.md").splitlines() if row.startswith(f"| {line} |")), ""):
+            return f"3-guardrails.md does not say that a time on a full computer counts: {line}"
     with tempfile.TemporaryDirectory() as folder:
         home = Path(folder)
         (home / "runs").mkdir()
@@ -1581,7 +1588,6 @@ def w8(text):
 
 # ---- The tests -----------------------------------------------------------
 
-MUST = "The promises that must never break"
 HEALTH = """- **Promises with a check:** 7 of 9
 - **Breaks caught:** 11 of 15
 - **Open gaps:** 4
@@ -1592,10 +1598,9 @@ HEALTH = """- **Promises with a check:** 7 of 9
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | made-up-group | 1 | made-up-promise | m1 | pass | 2 of 2 | made-up-break | None | None |
 
-## Must never break
+## Test cases that need Charlie's yes
 
-- made-up-safe: covered
-@@MUST@@
+@@GOING@@
 
 ## Older checks changed in this run
 
@@ -1611,28 +1616,8 @@ def tests_file():
     return read("TESTS.md")
 
 
-def marked():
-    """The promises Charlie marked as must never break, as TESTS.md lists them."""
-    return [line[2:].strip() for line in section(tests_file(), MUST).splitlines() if line.startswith("- ")]
-
-
 def all_promises():
     return [promise for _title, checks in GROUPS for promise, _check in checks]
-
-
-def t1(_text):
-    rules = tests_file()
-    top = [line for line in rules.splitlines() if line.startswith("# ")]
-    if len(top) != 1 or "second principle" not in top[0].lower():
-        return "TESTS.md is missing, or its one top heading does not name the second principle"
-    if "Charlie marks which promises must never break" not in section(rules, MUST) or "ordinary" not in section(rules, MUST):
-        return "TESTS.md does not say that Charlie marks which promises must never break and that the others are ordinary"
-    for line in marked():
-        if line not in all_promises():
-            return f"TESTS.md marks a line that is not a promise, word for word: {line[:60]}"
-    if "TESTS.md" not in read("CLAUDE.md"):
-        return "CLAUDE.md does not tell a new session to read TESTS.md"
-    return None
 
 
 def asked_reason(report):
@@ -1642,27 +1627,13 @@ def asked_reason(report):
 
 
 def t2(_text):
-    about = section(tests_file(), MUST)
-    for words in ("every break caught and no open gap", "A fault in what the run itself promises is fixed before that stop", 'it becomes an open issue marked "planned"', "stops nothing", "is not asked about them"):
+    about = section(tests_file(), "Faults before the stop")
+    for words in ("A fault in what the run itself promises is fixed before that stop", 'it becomes an open issue marked "planned"', "stops nothing", "they are no decision at a stop"):
         if words not in about:
             return f"TESTS.md does not say: {words}"
     sample = "# Run report: r\n\n## Summary\n\n| # | Decision | Claude recommends | Why | Reply |\n| --- | --- | --- | --- | --- |\n| 1 | WHAT | Yes | #7 stays open | \"yes\" |\n"
     if asked_reason(sample.replace("WHAT", "Is the build right?")) or not asked_reason(sample.replace("WHAT", "Accept #7?")) or not asked_reason(sample.replace("WHAT", "Fix gap 7?")):
         return "a decision that asks Charlie about a finding is not caught"
-    rows = {row[2]: row for row in (table_in("TESTED.md", TESTED) or [])[1:] if len(row) == len(TESTED)}
-    names = {promise: check.__name__ for _title, checks in GROUPS for promise, check in checks if check}
-    aimed = [name for name, _what, _edit in load_script("breaks.py").BREAKS] if marked() else []
-    for promise in marked():
-        row = rows.get(promise)
-        if not row:
-            return f"TESTED.md has no row for the must-never-break promise: {promise[:60]}"
-        some, _of, every = row[5].partition(" of ")
-        if row[4] != "pass" or some != every or every == "0" or row[7] != "None":
-            return f"a must-never-break promise does not have every break caught: {promise[:60]}"
-        if every != str(aimed.count(names[promise])) or int(every) < 2:
-            return f"a must-never-break promise has fewer than two breaks, or the table is older than its breaks: {promise[:60]}"
-        if row[8] != "None":
-            return f"a must-never-break promise has an open gap: {promise[:60]}"
     if re.search(r"(?:\d|,) waiting for Charlie|Asked in", read("TESTED.md") + read("TESTS.md")):
         return "a fault still waits for an answer of Charlie"
     for path in reports():
@@ -1712,8 +1683,8 @@ def t3(_text):
 
 def t4(_text):
     about = section(tests_file(), "Faults that got through")
-    if "becomes a failing check before it is fixed" not in about:
-        return "TESTS.md does not say that a fault Charlie finds becomes a failing check before it is fixed"
+    if "Charlie or Claude finds and the checks missed becomes a failing check before it is fixed" not in about:
+        return "TESTS.md does not say that a fault Charlie or Claude finds becomes a failing check before it is fixed"
     for path in reports():
         report = path.read_text(encoding="utf-8")
         bodies, _reason = step_bodies(report)
@@ -1725,8 +1696,8 @@ def t4(_text):
     return None
 
 
-def health(grew="120", must="- made-up-must: not covered (1 of 2 breaks caught)", older="None"):
-    return HEALTH.replace("@@GREW@@", grew).replace("@@MUST@@", must).replace("@@OLDER@@", older)
+def health(grew="120", going='- Taken out: "made-up-gone"', older="None"):
+    return HEALTH.replace("@@GREW@@", grew).replace("@@GOING@@", going).replace("@@OLDER@@", older)
 
 
 def t5(_text):
@@ -1740,14 +1711,14 @@ def t5(_text):
     top, folded, rest = html.partition('<details class="all">')
     if not folded:
         return "the page does not fold the full table away, closed"
-    if 'class="verdict' not in top or top.index('class="verdict') > top.index("made-up-must"):
+    if 'class="verdict' not in top or top.index('class="verdict') > top.index("made-up-gone"):
         return "the part of the page on tests does not open with one verdict line"
-    for part in ("made-up-must", "120", "40", "The tests grew more than what they test", "proposes merges at step 7"):
+    for part in ("made-up-gone", "120", "40", "The tests grew more than what they test", "proposes merges at step 7"):
         if part not in top:
             return f"the page does not show this exception or size above the fold: {part}"
     if "made-up-promise" in top or "made-up-promise" not in rest:
         return "the full table is not kept below the fold"
-    calm, _reason = sample_page(tested=health(grew="10", must=""))
+    calm, _reason = sample_page(tested=health(grew="10", going="- None"))
     if "Healthy" not in calm.split('<details class="all">')[0] or "The tests grew more than what they test" in calm:
         return "a run without exceptions does not get a healthy verdict"
     if not re.search(r"\*\*Tests grew:\*\* -?\d+ lines", read("TESTED.md")):
@@ -1818,7 +1789,7 @@ def with_kinds(table, kinds):
 
 def sorted_page(weak="5 open, 4 when the run started", still="gap 9 (made-up-group, 1)\n- gap 11 (made-up-group, 2)"):
     """The page of a made-up run whose table of what is tested sorts the gaps into the three kinds; the part above the fold."""
-    table = health(grew="10", must="").replace("| None | None |", "| None | made-up-weak |")
+    table = health(grew="10", going="- None").replace("| None | None |", "| None | made-up-weak |")
     html, reason = sample_page(now="Step 7. Real run", tested=with_kinds(table, SORTED.replace("@@WEAK@@", weak).replace("@@OPEN@@", still)))
     return (html or "").split('<details class="all">')[0], reason
 
@@ -1881,7 +1852,7 @@ def t7(text):
         return "the page does not give the weak checks as one count and what rests on Claude as one standing line with its count"
     if "made-up-weak" in top:
         return "the page lists a weak check row by row above the fold"
-    plain, _reason = sample_page(now="Step 7. Real run", tested=health(grew="10", must=""))
+    plain, _reason = sample_page(now="Step 7. Real run", tested=health(grew="10", going="- None"))
     if "Rests on Claude" in plain.split('<details class="all">')[0]:
         return "the page shows the three kinds for a table that does not sort the gaps"
     if "python page.py message" not in read("CLAUDE.md") or "same counts and links" not in status(text):
@@ -2169,8 +2140,8 @@ def n_apart(text):
     script = load_script("run.py")
     if script is None or not hasattr(script, "open_run"):
         return "no script opens a run on its own branch in its own folder"
-    if script.limits()["Runs open at once"] != float(re.search(r"\| Runs open at once \| (\d+)", read("GUARDRAILS.md")).group(1)):
-        return "the script that opens a run does not use the limit from GUARDRAILS.md"
+    if script.limits()["Runs open at once"] != float(re.search(r"\| Runs open at once \| (\d+)", read("human-doc/3-guardrails.md")).group(1)):
+        return "the script that opens a run does not use the limit from 3-guardrails.md"
     return in_made_up_repo(two_runs, script)
 
 
@@ -2212,7 +2183,8 @@ def made_up_repo(home, script):
     """A repo with small limits and the template, in which the script works; GitHub is a stand-in whose main is one commit ahead."""
     home = home / "home"
     (home / "runs").mkdir(parents=True)
-    (home / "GUARDRAILS.md").write_text(made_up_limits(), encoding="utf-8")
+    (home / "human-doc").mkdir(exist_ok=True)
+    (home / "human-doc" / "3-guardrails.md").write_text(made_up_limits(), encoding="utf-8")
     (home / "runs" / "TEMPLATE.md").write_text(read("runs/TEMPLATE.md"), encoding="utf-8")
     (home / ".gitignore").write_text("pages/\n", encoding="utf-8")
     git_at(home, "init", "-q", "-b", "main")
@@ -2295,7 +2267,7 @@ def merge_order():
         return git
     for moved in (True, False):
         merger = load_script("test.py")
-        merger.git, merger.blocked = answers(moved), lambda _root: None
+        merger.git, merger.blocked, merger.control.open_reason = answers(moved), lambda _root: None, lambda _branch: None  # only the order counts here
         try:
             merger.merge()
             stopped = ""
@@ -2344,7 +2316,7 @@ def n_broken(text):
             return "a run moves on while its report has no line for the step it is at"
         (runs / "good.md").write_text(good, encoding="utf-8")
         script.ROOT = Path(folder)  # a place without a list of guardrails
-        if "GUARDRAILS.md" not in refused(script.main, ["step", "2", str(runs / "good.md")]) or log.read_text(encoding="utf-8") != before:
+        if "3-guardrails.md" not in refused(script.main, ["step", "2", str(runs / "good.md")]) or log.read_text(encoding="utf-8") != before:
             return "a run moves on in its log although its limits cannot be read"
         narrow = {**os.environ, "PYTHONIOENCODING": "ascii"}
         done = subprocess.run([sys.executable, str(ROOT / "run.py"), "part", "1", "2", "\u2714 done", str(runs / "good.md")], capture_output=True, env=narrow)
@@ -2635,9 +2607,9 @@ def rails_reason(text, counted):
     numbers = next((rows[1:] for rows in tables(text) if rows[0] == RAILS), [])
     changes = next((rows[1:] for rows in tables(text) if rows[0] == CHANGED), [])
     if sorted(row[0] for row in numbers) != sorted(counted):
-        return "GUARDRAILS.md does not hold exactly the lines that the script counts"
+        return "3-guardrails.md does not hold exactly the lines that the script counts"
     if any(len(row) != len(RAILS) or row[2] not in ("Hard limit", "Warning") for row in numbers):
-        return "a line of GUARDRAILS.md is neither a hard limit nor a warning"
+        return "a line of 3-guardrails.md is neither a hard limit nor a warning"
     if any(len(row) != len(CHANGED) or not re.fullmatch(r"\d{4}-\d\d-\d\d", row[0]) or not QUOTE.search(row[4]) for row in changes):
         return "a change of a guardrail has no date or no words of Charlie"
     latest = {row[1]: row[2:4] for row in changes}
@@ -2647,12 +2619,12 @@ def rails_reason(text, counted):
 
 
 def g2(_text):
-    rules, script = read("GUARDRAILS.md"), load_script("run.py")
+    rules, script = read("human-doc/3-guardrails.md"), load_script("run.py")
     if not rules or not hasattr(script, "limits"):
         return "there is no list of guardrails, or no script that reads it"
-    for words in ("Charlie keeps this list", "only on his words", "saved on its branch", "every other run goes on", "one solution", "A hard limit stops the run or refuses the next one", "A warning only warns"):
+    for words in ("You keep this list", "only on your words", "saved on its branch", "every other run goes on", "one solution", "A hard limit stops the run or refuses the next one", "A warning only warns"):
         if words not in rules:
-            return f"GUARDRAILS.md does not say: {words}"
+            return f"3-guardrails.md does not say: {words}"
     line = "| Work time in one run | 3 hours | Warning |"
     if rails_reason(rules, script.COUNTED):
         return rails_reason(rules, script.COUNTED)
@@ -2664,7 +2636,7 @@ def g2(_text):
         return "the script does not read the kind of each line from the list"
     if not rails_reason(re.sub(r"(?m)^\| Tries on [^\n]*tries \| Fixes[^\n]*\n", "", rules), [name for name in script.COUNTED if name != script.TRIES]):
         return "a limit that was taken off without Charlie's words is not caught"
-    if re.search(r"at most \d", read("CLAUDE.md")) or "GUARDRAILS.md" not in read("CLAUDE.md"):
+    if re.search(r"at most \d", read("CLAUDE.md")) or "3-guardrails.md" not in read("CLAUDE.md"):
         return "CLAUDE.md still holds a limit of its own, or does not name the guardrails"
     sample = sample_report(now="Step 5. Build, aborted")[0]
     full = sample.replace("- **Now at:**", "- **Why it was aborted:** x\n- **Solution:** y\n- **Now at:**")
@@ -2780,7 +2752,8 @@ def time_as_hard_limit(script):
     """If Charlie ever makes the time a hard limit again, the kind in his list is enough: the run is aborted, and after his answer it is not aborted again for time it had used before."""
     with tempfile.TemporaryDirectory() as folder:
         mine, script.ROOT, script.folders = plain_run(folder), Path(folder), lambda *_repo: {}
-        (Path(folder) / "GUARDRAILS.md").write_text(made_up_limits({"Work time in one run": "3 hours | Hard limit"}), encoding="utf-8")
+        (Path(folder) / "human-doc").mkdir(exist_ok=True)
+        (Path(folder) / "human-doc" / "3-guardrails.md").write_text(made_up_limits({"Work time in one run": "3 hours | Hard limit"}), encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()):
             return time_ends_a_run(script, mine)
 
@@ -2942,10 +2915,10 @@ def other_repos():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     module.ROOT = ROOT
-    return module.begin, module.a_adopt, module.a_drive, module.a_page, module.a_own, module.a_version, module.a_private
+    return module.begin, module.a_list, module.a_adopt, module.a_drive, module.a_page, module.a_own, module.a_version, module.a_private
 
 
-begin_others, a_adopt, a_drive, a_page, a_own, a_version, a_private = other_repos()
+begin_others, a_list, a_adopt, a_drive, a_page, a_own, a_version, a_private = other_repos()
 
 
 # ---- This computer ---------------------------------------------------------
@@ -2960,6 +2933,21 @@ def this_computer():
 
 
 m_limits, m_waits, m_told, m_side = this_computer()
+
+
+# ---- Charlie's control ----------------------------------------------------------
+
+def his_control():
+    """The checks on Charlie's control and on how the tests get better, from tests/control.py next to this file."""
+    spec = importlib.util.spec_from_file_location("control_checks", Path(__file__).with_name("tests") / "control.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    vars(module).update({name: globals()[name] for name in ("ROOT", "load_script", "read", "section", "tables", "parts", "field", "at_step", "reports", "new_rules", "sample_report", "refused", "load_page")}, adopted_list=a_list)
+    return module
+
+
+control = his_control()
+c_folder, c_bug, c_gone, c_promises = control.c_folder, control.c_bug, control.c_gone, control.c_promises
 
 
 # ---- Core status, the task of this repo for the core scheduler ------------------
@@ -3234,8 +3222,14 @@ def ask_for_room(*words):
 
 
 GROUPS = [
+    ("Your control", [
+        ("A folder `human-doc` at the top of core holds what is Charlie's, with one file for each principle: first Charlie's control, second the loop, with self-improvement as a part of it and a picture that shows both, third the guardrails with Charlie's numbers and what Claude always asks first. The table of all promises lies there too. Each file on a principle is short enough to read in a few minutes, and none changes without Charlie's yes. A rule about Charlie's control stands in one place only. The detailed rules for Claude stay in files of their own, and every session reads both.", c_folder),
+        ("When a bug or a missing feature is found, Claude says in plain words what went wrong and why no test case caught it, and proposes what to do with the test cases. A bug gets a test case that fails before the fix, and a missing feature first becomes a promise that Charlie approves.", c_bug),
+        ("Before a test case is taken out, merged or made weaker, Claude shows Charlie what it catches today, why it should go and what catches that afterwards, and it happens only after Charlie's yes. A script compares the test cases with the last finished run, and no run finishes with one gone that Charlie was not shown.", c_gone),
+        ("Every repo has the file `human-doc/promises.md`: one table with all its promises, sorted by topic, that never changes without Charlie's yes. In core a script writes it from the list that the tests use. In every other repo the table is the list itself, and there is no second one. Adoption creates the file, or moves the list there.", c_promises),
+    ]),
     ("The principles file", [
-        ("One file holds principle 1 and nothing else.", p1),
+        ("The file on the loop holds that principle and nothing else.", p1),
         ("The file shows the loop as a flowchart with both lanes, every step and both loop-backs.", p2),
         ("For every step, the file says who acts, what they do and what must hold.", p3),
         ("The file says who owns the promises, the tests and the code, and who does the work.", p4),
@@ -3273,15 +3267,14 @@ GROUPS = [
         ("Everything the checks cannot see is an open issue on the repo's GitHub page, in plain words, with who found it, the promise it belongs to and whether Charlie accepted it. Each issue has one of three labels: a fault that is not fixed, a check that is too weak, or something no script can see. The issue is closed with a word on what closed it. Nothing a checker finds is left only in a run report.", w3),
         ("A checker with a clean context reads the result at step 6, and once more after the last fix. When that second reading did not happen, the page says so.", w4),
         ("The page of a run has a part \"What is tested\" under the flowchart: three numbers (promises with a check, breaks caught, open gaps) and the table of promises and checks. It fills in at every stop, and Charlie judges it at step 7.", w5),
-        ("When a warning about the tests is passed, Claude names a few promises at step 7 to merge, to drop, or to fix because they are no longer valid, each with the reason. Nothing changes there without Charlie's yes. He is not asked about test cases: each planted fault is tried only with the check of its own promise, and Claude fixes or takes out a check that catches no break by itself. As many breaks are caught afterwards as before.", w6),
+        ("When a warning about the tests is passed, Claude names a few promises at step 7 to merge, to drop, or to fix because they are no longer valid, each with the reason. Nothing changes there without Charlie's yes. Each planted fault is tried only with the check of its own promise. Claude makes a check that catches no break stronger, and asks Charlie first when it should go instead. As many breaks are caught afterwards as before.", w6),
         ("When a run is merged and faults are planned, Claude opens one run for them, drafts its promises and stops at step 3. It builds nothing there before Charlie's yes. A fault that is found later joins that run until its promises are approved.", w7),
         ("The number of promises, the number of planted faults and the time that each takes to run are kept for every run by a script, and the page shows how they grew. Every time counts, and the page says when the computer was at its limit meanwhile.", w8),
     ]),
     ("The tests", [
-        ("Charlie marks which promises must never break. All other promises are ordinary.", t1),
-        ("Before Claude stops at step 6, a must-never-break promise has every break caught and no open gap. A fault in what the run itself promises is fixed before that stop. Every other fault stops nothing: it becomes an open issue marked \"planned\" for another run, and the page shows it in full at step 7. An ordinary promise may carry weak checks and things no script can see, and Charlie is not asked about them.", t2),
-        ("When new work makes an older check fail, Claude fixes the new work. An older check is changed or removed only when Charlie changes or drops the promise it guards, and the page lists every older check that changed in the run.", t3),
-        ("A fault that Charlie finds and the checks missed becomes a failing check before it is fixed.", t4),
+        ("Before Claude stops at step 6, a fault in what the run itself promises is fixed. Every other fault stops nothing: it becomes an open issue marked \"planned\" for another run, and the page shows it in full at step 7. A promise may carry weak checks and things no script can see, and they are no decision at a stop.", t2),
+        ("When new work makes an older check fail, Claude fixes the new work. An older check is changed or removed only when Charlie changes or drops the promise it guards, or says yes to that check, and the page lists every older check that changed in the run.", t3),
+        ("A fault that Charlie or Claude finds and the checks missed becomes a failing check before it is fixed.", t4),
         ("The part of the page on tests opens with one verdict line and shows only the exceptions. The full table stays in the repo for Claude, and the page links to the open issues of each kind. It also shows how much the tests grew in the run, and clean-up proposes merges when the tests grew more than what they test.", t5),
         ("A run closes the weak checks on the promises it changes before it adds new ones. At step 7 the page names every weak check that is still open on a promise the run changed, and it says so, with both counts, when more weak checks are open than when the run started.", t6),
         ("At step 7 the message in the chat and the page show the open issues by kind, with the same counts and links. A fault that is not fixed is shown in full. The weak checks are one count, and what no script can see is one standing line, \"Rests on Claude\", with its count. Neither of the two is listed row by row for Charlie.", t7),
@@ -3324,6 +3317,13 @@ GROUPS = [
         ("The task only looks. No step, test, merge or page of core waits for it or changes because of it.", j_looks),
     ]),
 ]
+
+
+def promise_table():
+    """The table of all promises for Charlie, made from the list that the checks use, so that the two never say different things."""
+    rows = "".join(f"| {title} | {number} | {promise.replace('|', '/')} |\n" for title, checks in GROUPS for number, (promise, _check) in enumerate(checks, start=1))
+    return ("# All promises\n\nEverything core has to do, sorted by topic. Only your yes adds, changes or drops a promise. "
+            "A script writes this table from the list that the tests use.\n\n| Topic | # | What is promised |\n| --- | --- | --- |\n" + rows)
 
 
 CRASHED = "the check crashed"
@@ -3383,9 +3383,18 @@ def unfinished(root):
     left = next((one for one in re.findall(r"<[^<>\n]+>", form.read_text(encoding="utf-8")) if one in report), None)
     if left:
         return f"its report still holds a placeholder: {left[:40]}"
-    checks = (summary_reason, steps_reason, fields_reason, promises_reason, quotes_reason, pictures_reason, drawings_reason, delivered_reason, asked_reason, gate_reason, link_reason)
+    checks = (summary_reason, steps_reason, fields_reason, promises_reason, quotes_reason, pictures_reason, drawings_reason, delivered_reason, asked_reason, gate_reason, link_reason, control.bugs_reason,
+              functools.partial(control.list_reason, root))
     reason = next((reason for check in checks if (reason := check(report))), None)
     if reason:
+        return reason
+    if (Path(root) / "tests" / "faults.json").exists() or git("cat-file", "-e", "origin/main:tests/faults.json", check=False) == 0:  # a list that is gone holds nobody
+        reason = control.stale_reason(root) or control.going_reason(report, (Path(root) / "TESTED.md").read_text(encoding="utf-8"))
+        if reason:
+            return reason
+    script = control.compares()  # also a repo without a list of planted faults shows Charlie each test that goes
+    gone = [script.uncompared(root)] if script.uncompared(root) else script.lost_tests(root)
+    if reason := control.going_reason(report, "\n".join([f"## {control.NEEDS_YES}", "", *(f"- {line}" for line in gone)])):
         return reason
     if at_step(report) < 9 or field(parts(report)[0][1], "Now at").endswith(("aborted", "stopped")):
         return "its report does not stand at step 9 or later"
@@ -3429,7 +3438,7 @@ def merge():
         return 0
     if git("merge-base", "--is-ancestor", base, head, check=False) != 0:
         sys.exit("refused: main has moved on. Merge main into the branch first.")
-    reason = blocked(ROOT)
+    reason = blocked(ROOT) or (None if other_repo(ROOT) else control.open_reason(branch))
     if reason:
         sys.exit(f"refused: {reason}")
     version = "" if other_repo(ROOT) else rules().due(git)  # a changed loop needs a new version number
@@ -3459,6 +3468,11 @@ def after_merge():
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(errors="replace")  # a sign the computer cannot print stops nothing
+    if sys.argv[1:] == ["promises"]:
+        path = ROOT / control.LIST
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(promise_table(), encoding="utf-8", newline="\n")
+        sys.exit(0)
     if len(sys.argv) == 1:  # not for a copy, as breaks.py gives it
         ask_for_room("all checks")
     elif sys.argv[1:2] == ["merge"]:  # it waits itself, where it can be seen and ended, and writes nothing in a log: a changed file stops a merge

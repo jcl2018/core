@@ -19,7 +19,7 @@ left comes from the logs of finished runs, and it leaves out waiting for Charlie
 The first four commands with the path of a report, and open, find, close and next with the
 path of another repo as one more word at the end, work on the repo of that path. A repo that
 adopted core is driven by the shipped version, in the folder core-shipped next to core.
-The limits and the warnings are the lines in GUARDRAILS.md. The findings are the open issues of the
+The limits and the warnings are the lines in 3-guardrails.md. The findings are the open issues of the
 repo on GitHub, read and written with gh.
 """
 import contextlib
@@ -43,7 +43,8 @@ STEPS = {"1": "Goal", "2": "Promises", "3": "Yes", "4": "Tests fail first", "5":
 CHARLIES = ("3", "7")  # the steps at which a run waits for his answer
 STRAIGHT = [step for step in STEPS if step != "8"]  # the way of a run that he calls right the first time
 OVER = ("finished", "stopped")
-HARD, WARNS = "Hard limit", "Warning"  # the two kinds of lines in GUARDRAILS.md
+WHY_MISSED = "Why no test case caught it:"  # the line that every fault has to answer
+HARD, WARNS = "Hard limit", "Warning"  # the two kinds of lines in 3-guardrails.md
 OF_TESTS = PROMISES, FAULTS, CHECKS, PLANTED = ("Promises", "Planted faults", "Time for all checks", "Time for all planted faults")
 COUNTED = TRIES, OPEN, ASKED, TIME, IDLE, *_tests = ("Tries on one failing check", "Runs open at once", "Decisions at one stop", "Work time in one run", "Standing still", *OF_TESTS)
 NOBODY = "nobody"  # whose turn it was while a run stood still
@@ -126,7 +127,7 @@ def signs(report, log):
 
 
 def looked(report, log, now):
-    """The log with what a look at the folder adds: the end of a wait whose program is gone, since when a run at Claude's turn stands still, with no sign of work for more whole minutes than GUARDRAILS.md allows, and since when there is work again."""
+    """The log with what a look at the folder adds: the end of a wait whose program is gone, since when a run at Claude's turn stands still, with no sign of work for more whole minutes than 3-guardrails.md allows, and since when there is work again."""
     over = settled(report, log)
     if len(over) > len(log):  # first the quiet time before the end of the wait, then that end
         return looked(report, quiet(report, log, when(over[-1])) + over[-1:], now)
@@ -236,7 +237,7 @@ def move(report, step, done=None, of=None, what=None, **more):
     try:
         log = looked(report, log, now)  # the time without a sign of work is nobody's
     except (LookupError, OSError) as fault:
-        sys.exit(f"refused: the limits of GUARDRAILS.md cannot be read: {fault}")
+        sys.exit(f"refused: the limits of 3-guardrails.md cannot be read: {fault}")
     row = {"at": now.isoformat(timespec="seconds"), "step": step}
     if step not in OVER:
         row["turn"] = "Charlie" if step in (*CHARLIES, "aborted") else "Claude"
@@ -258,7 +259,7 @@ def move(report, step, done=None, of=None, what=None, **more):
                 if kind == HARD and count - (forgiven(log + [row]) if line == TIME else 0) >= number:
                     reached = reached or (line, f"{line}, {round(count, 1):g} {unit}")
         except (LookupError, OSError) as fault:
-            sys.exit(f"refused: the limits of GUARDRAILS.md cannot be read: {fault}")
+            sys.exit(f"refused: the limits of 3-guardrails.md cannot be read: {fault}")
     append(report, log[old:] + [row])
     made, made_now = re.search(r"(?m)^- \*\*Made with:\*\* (.*)\n", text), adoption().made_with()
     if made and any(old["step"] in STEPS and int(old["step"]) >= 4 for old in log):  # the version a run was built with stays, and a later one is added
@@ -273,11 +274,11 @@ def move(report, step, done=None, of=None, what=None, **more):
 # ---- the limits ----------------------------------------------------------------
 
 def rules():
-    """The lines of GUARDRAILS.md: the number, its unit and the kind of each."""
-    text = (ROOT / "GUARDRAILS.md").read_text(encoding="utf-8")
+    """The lines of 3-guardrails.md: the number, its unit and the kind of each."""
+    text = (ROOT / "human-doc" / "3-guardrails.md").read_text(encoding="utf-8")
     found = {line: re.search(rf"(?m)^\| {line} \| ([\d.]+) ([^|]*?) \| ({HARD}|{WARNS}) \|", text) for line in COUNTED}
     if None in found.values():
-        raise LookupError("GUARDRAILS.md has no number with a kind for: " + ", ".join(line for line in found if not found[line]))
+        raise LookupError("3-guardrails.md has no number with a kind for: " + ", ".join(line for line in found if not found[line]))
     return {line: (float(one.group(1)), one.group(2), one.group(3)) for line, one in found.items()}
 
 
@@ -411,7 +412,7 @@ def forgiven(log):
 
 
 def counts(report, log, now):
-    """What is counted of one run, by the line in GUARDRAILS.md and in its unit. A line that nobody measured is left out, and never guessed."""
+    """What is counted of one run, by the line in 3-guardrails.md and in its unit. A line that nobody measured is left out, and never guessed."""
     log, kept = looked(report, log, now), numbers_of(report)
     stood = [(end - when(row)).total_seconds() // 60 for row, end in zip(log, [when(row) for row in log[1:]] + [now]) if row.get("turn") == NOBODY]
     if log and log[-1].get("turn") == "Claude":  # quiet, but not yet for as long as the list allows
@@ -428,7 +429,7 @@ def passed(found):
 # ---- the numbers of the tests, kept for every run ---------------------------------
 
 def is_full():
-    """Whether the computer is at a limit of GUARDRAILS.md now, or None when it cannot be measured."""
+    """Whether the computer is at a limit of 3-guardrails.md now, or None when it cannot be measured."""
     with contextlib.suppress(OSError):
         return bool(computer().full(computer().measure(), allowed()))
     return None
@@ -737,9 +738,11 @@ def find(kind, where, finder, title, words):
         sys.exit(f"refused: a finding has one of the kinds {', '.join(KINDS)}, a promise as the test command prints it, such as \"Shipping, 3\", or All, a finder such as \"Checker in RUN\", a title and a text")
     public(finder, title, words)
     at_home(finder, title, words)
+    if kind == "fault" and not re.search(rf"(?mi)^\W*{WHY_MISSED}[^\w\n]*\w", words):
+        sys.exit(f"refused: Charlie reads with each fault why the test cases missed it. Add a line to the text: {WHY_MISSED} ...")
     head, close_when = KINDS[kind]
     body = (f"**{head}**\n\n{words.strip()}\n\n**The promise it belongs to** ({where})\n\n> {known[where]}\n\n**When this can be closed**\n\n{close_when} Close it with one line on what solved it.\n\n---\n\n"
-            f"- Found by: {finder}\n- Charlie: was not asked{'; it is planned for another run' if kind == 'fault' else ''}\n- Before you work on it, read `PRINCIPLES.md` and `TESTS.md`. A promise changes only with Charlie's yes.\n")
+            f"- Found by: {finder}\n- Charlie: was not asked{'; it is planned for another run' if kind == 'fault' else ''}\n- Before you work on it, read the folder `human-doc`, `PRINCIPLES.md` and `TESTS.md`.\n")
     made = gh(f"repos/{repo()}/issues", {"title": title, "body": body, "labels": [kind] + (["planned"] if kind == "fault" else [])})
     print(f"#{made['number']}: {title}")
 

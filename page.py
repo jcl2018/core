@@ -218,6 +218,22 @@ def delivered_part(report, now, known=None):
     return f'<section>\n  <h2>What was delivered</h2>\n  {lead}{flows}\n  <ul class="ends">{ends}</ul>\n</section>'
 
 
+HIS_FILES = "Changed in human-doc"
+TOLD = (("What went wrong", ["What went wrong", "Why no test case caught it", "What happens to the test cases", "Failed before the fix"]),
+        ("Test cases that go or change", ["Test case", "What it catches today", "Why it goes or changes", "What catches it afterwards", "Charlie"]))
+
+
+def told_part(report):
+    """What went wrong in this run, and the test cases that go or change: each as a short list, at every step, and nothing when there is none."""
+    files = field(section(report, "Summary"), HIS_FILES)
+    out = "" if files.startswith(("<", "None")) or not files else f"<section>\n  <h2>Your files that change</h2>\n  <p>{rich(files)}</p>\n</section>\n"
+    for title, head in TOLD:
+        rows = [row for row in decisions(section(report, title)) if len(row) == len(head) and row != head and not row[0].startswith("<")]
+        lists = "".join("<li>" + "".join(f"<p><b>{html.escape(name)}</b> {rich(cell)}</p>" for name, cell in zip(head, row)) + "</li>" for row in rows)
+        out += f'<section>\n  <h2>{title}</h2>\n  <ul class="told">{lists}</ul>\n</section>\n' if rows else ""
+    return out
+
+
 def decisions(summary):
     rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in summary.splitlines() if line.strip().startswith("|")]
     return [row for row in rows if not all(re.fullmatch(r":?-+:?", cell) for cell in row)]
@@ -340,12 +356,11 @@ def tested_part(tested):
     rows = [row for row in decisions(tested) if len(row) == 9][1:]
     if not rows:
         return '<p class="quiet">Not measured yet. `python breaks.py` writes the table this part is built from.</p>'
-    must = [found.groups() for found in (re.match(r"(.*): (covered|not covered.*)$", item) for item in bullets(tested, "Must never break")) if found]
     sizes = [int(found.group(1)) if (found := re.search(r"(-?\d+) lines", field(tested, label))) else None
              for label in ("Tests grew", "What they test grew")]
     exceptions = [f"A check fails: {row[2]}" for row in rows if row[4] not in ("pass", "no check")]
     exceptions += [f"A promise has no check: {row[2]}" for row in rows if row[4] == "no check"]
-    exceptions += [f"Must never break, and {state}: {promise}" for promise, state in must if state != "covered"]
+    exceptions += bullets(tested, "Test cases that need Charlie's yes")
     exceptions += bullets(tested, "Older checks changed in this run")
     if None not in sizes and sizes[0] > sizes[1]:
         exceptions.append(f"The tests grew more than what they test: {sizes[0]} lines against {sizes[1]}. "
@@ -355,17 +370,13 @@ def tested_part(tested):
     exceptions += more
     if exceptions:
         verdict = f'<p class="verdict look">{len(exceptions)} {"thing" if len(exceptions) == 1 else "things"} to look at in the tests</p>'
-    elif not must:
-        verdict = '<p class="verdict">No exceptions, and no promise is marked as must never break yet.</p>'
     else:
-        verdict = (f'<p class="verdict ok">Healthy: all {len(must)} must-never-break promises are fully covered, '
-                   'no older check changed, and the tests did not outgrow what they test.</p>')
+        verdict = '<p class="verdict ok">Healthy: no test case went or got weaker, no older check changed, and the tests did not outgrow what they test.</p>'
     listing = "<ul class=\"exceptions\">" + "".join(f"<li>{linked(item, base)}</li>" for item in exceptions) + "</ul>" if exceptions else ""
     gapped = sum(1 for row in rows if row[8] != "None")
     grown = "".join(f"<li><b>{label}</b>{'unknown' if size is None else f'{size:+d} lines'}</li>"
                     for label, size in zip(("Tests grew in this run", "What they test grew"), sizes))
-    facts = (f'<ul class="facts"><li><b>Must never break</b>{f"{sum(1 for _p, state in must if state == 'covered')} of {len(must)} fully covered" if must else "None marked yet"}</li>'
-             f'{grown}<li><b>Ordinary promises with known gaps</b>{gapped} of {len(rows) - len(must)}</li></ul>')
+    facts = f'<ul class="facts">{grown}<li><b>Promises with known gaps</b>{gapped} of {len(rows)}</li></ul>'
     numbers = "".join(f"<li><b>{label}</b><span>{esc(field(tested, label) or '-')}</span></li>"
                       for label in ("Promises with a check", "Breaks caught", "Open gaps"))
     bodies, groups = {True: "", False: ""}, {True: "", False: ""}  # weak rows first, fully covered rows folded away
@@ -806,7 +817,7 @@ def view(report, tested="", before=None, status="", alarm="", rails=""):
             .replace("@@NOW@@", esc(opening(report)))
             .replace("@@WENT@@", esc(went))
             .replace("@@CHANGES@@", esc(changes))
-            .replace("@@DELIVERED@@", delivered_part(report, now, None if fresh else before.get("delivered", [])))
+            .replace("@@DELIVERED@@", told_part(report) + delivered_part(report, now, None if fresh else before.get("delivered", [])))
             .replace("@@PROMISES@@", f"<section>\n  <h2>The promises of this run</h2>\n  {drawn}\n</section>" if drawn and now <= 3 else "")
             .replace("@@PROMISED@@", f"<section>\n  <details><summary>The promises of this run ({count})</summary>\n  {drawn}\n  </details>\n</section>"
                      if drawn and now > 3 else "")
@@ -916,6 +927,8 @@ li.new, tr.new td { background: var(--here-wash); } li.new { border-radius: 3px;
 .flow.new .box { box-shadow: 0 0 0 3px var(--here-wash); }
 .ends { margin: 12px 0 0; padding: 0; list-style: none; max-width: 80ch; } .ends li + li { margin-top: 8px; }
 .ends b { display: block; font: 500 12px var(--display); color: var(--quiet); }
+.told { margin: 0; padding: 0; list-style: none; max-width: 80ch; } .told li + li { margin-top: 18px; } .told p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.told b { display: block; font: 500 12px var(--display); color: var(--quiet); }
 .backs { color: var(--quiet); font-size: 13px; } .back.taken { color: var(--accent); font-weight: 600; }
 @media (max-width: 760px) {
   table { min-width: 540px; font-size: 14px; }

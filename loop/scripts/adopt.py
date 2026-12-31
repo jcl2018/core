@@ -1,6 +1,6 @@
 """Let other repos on this computer use the loop, and keep all of them on the last shipped version of core.
 
-    python loop/scripts/adopt.py repo PATH      the repo adopts core: a few lines in its CLAUDE.md, on the branch adopt-core
+    python loop/scripts/adopt.py repo PATH      the repo adopts core: a few lines in its CLAUDE.md and the table of its promises, on the branch adopt-core
     python loop/scripts/adopt.py merge PATH "his words"   after Charlie's yes: bring those lines to main of the repo
     python loop/scripts/adopt.py check PATH     before every push: refuse a key, the owner's own e-mail address or a copy of the loop
     python loop/scripts/adopt.py settle         move all repos to the newest shipped version, unless something is being built in one
@@ -18,9 +18,11 @@ import sys
 from pathlib import Path
 
 CORE = Path(__file__).resolve().parents[2]
-LOOP = ["PRINCIPLES.md", "TESTS.md", "GUARDRAILS.md", "CLAUDE.md", "run.py", "page.py", "machine.py", "test.py", "breaks.py", "runs/TEMPLATE.md", "loop"]
+LOOP = ["PRINCIPLES.md", "TESTS.md", "human-doc", "CLAUDE.md", "run.py", "page.py", "machine.py", "test.py", "tests/control.py", "breaks.py", "runs/TEMPLATE.md", "loop"]
 VERSION = r"\d+\.\d+\.\d+(?:\.\d+)?"
 MARK, BRANCH = "<!-- core: the loop of this repo -->", "adopt-core"
+LIST = "human-doc/promises.md"
+EMPTY = b"# All promises\n\nEverything this repo has to do, sorted by topic. Only the owner's yes adds, changes or drops a promise.\n\n| Topic | # | When | What must happen | What must never happen |\n| --- | --- | --- | --- | --- |\n"
 CODE = r"(?![\"']?[$<{]|(?:process\.env|import\.meta|os\.environ|env|config|settings|secrets)\.|[A-Za-z_][\w.]*[(\[])"  # a value that is only read by its name
 WORDS = r"(?![\"']?[A-Za-z]+(?=[-_,.])(?:[-_,.](?:[A-Za-z]+|\d{1,2}))*(?:[-_.]20\d\d(?:[-_.]\d\d){0,2})?(?:[\"']|,?[ \t]*(?:#.*)?$))"  # ordinary words, numbers of one or two digits and a date at the end, such as change-me-please or release-2026-12-25
 NAME = r"[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)S?\d*(?:_[A-Z0-9_]*)?(?<!_FILE)(?<!_PATH)(?<!_DIR)(?<!_NAME)(?<!_ID)(?<!_URL)"
@@ -204,8 +206,8 @@ def no_keys(repo):
 
 def allowed():
     """How many private things may go to GitHub: the number in the list of guardrails."""
-    found = re.search(r"(?m)^\| Private things going to GitHub \| (\d+) ", (CORE / "GUARDRAILS.md").read_text(encoding="utf-8"))
-    return int(found[1]) if found else sys.exit("refused: GUARDRAILS.md does not say how many private things may go to GitHub")
+    found = re.search(r"(?m)^\| Private things going to GitHub \| (\d+) ", (CORE / "human-doc" / "3-guardrails.md").read_text(encoding="utf-8"))
+    return int(found[1]) if found else sys.exit("refused: 3-guardrails.md does not say how many private things may go to GitHub")
 
 
 def going_out(repo, branch="HEAD"):
@@ -274,6 +276,7 @@ def lines_for_repo():
 This repo is worked on by the loop of core, which lives in `{place}` on the owner's computer. Read `CLAUDE.md` there, and the files it names, before doing anything here, and work by them.
 
 - This repo holds only what is its own: its promises and tests, its run reports in `runs/`, and the product. The rules, the scripts, the report form and the guardrails stay in core and are never copied here.
+- Its promises are one table, sorted by topic, in `human-doc/promises.md`, and stand in no second list. Only the owner's yes changes it.
 - Before every commit and right before every push, `python loop/scripts/adopt.py check` in that folder, with the path of this repo, must find nothing: no key, no e-mail address of the owner, no copy of the loop.
 - The command that runs the tests of this repo stands in this file, in a line `gstack:verify: COMMAND` inside an HTML comment. Its planted faults are a list in `tests/faults.json`, each with the command that runs only the check of its promise.
 """
@@ -350,14 +353,26 @@ def adopt(path):
     if not done:
         end = b"\r\n" if b"\r\n" in old and b"\n" not in old.replace(b"\r\n", b"") else b"\n"
         new = old + (b"" if not old else end if old.endswith(b"\n") else end * 2) + lines_for_repo().encode().replace(b"\n", end)
+        lists = [name for name in git(repo, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", base).splitlines() if name.lower() in ("promises.md", LIST)] if base else []
+        if len(lists) > 1:
+            sys.exit(f"refused: {repo.name} has two lists of promises, {' and '.join(lists)}. Make one of them, on main, and adopt again.")
+        if not lists and any((repo / name).exists() for name in ("PROMISES.md", LIST)):
+            sys.exit(f"refused: the list of promises of {repo.name} is not in a commit on main, and would be left behind. Commit it first.")
+        table = git(repo, "cat-file", "blob", f"{base}:{lists[0]}", raw=True) if lists else EMPTY
+        moves = b"" if lists == [LIST] else (f"D {lists[0]}\n" if lists else "").encode() + f"M 100644 inline {LIST}\ndata {len(table)}\n".encode() + table + b"\n"
+        named = git(repo, "grep", "-lF", lists[0], base, check=False).splitlines() if lists and moves else []
         said = b"Adopt the loop of core\n"
         head = f"commit refs/heads/{BRANCH}\nauthor {author}\ncommitter {committer}\ndata {len(said)}\n".encode() + said + (f"from {base}\n".encode() if base else b"")
         # git takes this as one whole: the files somebody works on and what they have staged stay as they are
-        git(repo, "fast-import", "--quiet", "--done", input=head + f"M {row[0][:6] if row else '100644'} inline {row[1] if row else 'CLAUDE.md'}\ndata {len(new)}\n".encode() + new + b"\ndone\n")
+        git(repo, "fast-import", "--quiet", "--done", input=head + f"M {row[0][:6] if row else '100644'} inline {row[1] if row else 'CLAUDE.md'}\ndata {len(new)}\n".encode() + new + b"\n" + moves + b"done\n")
         git(repo, "config", "loop.lines", git(repo, "rev-parse", f"refs/heads/{BRANCH}"))  # the commit Charlie sees, and the only one that gets to main
     if repo not in listed():
         git(CORE, "config", "--add", "loop.repo", repo.as_posix())
     print(f"{repo.name}: " + ("it has adopted core already, and nothing in it changed" if done else f"the lines are on the branch {BRANCH}. Main gets them after Charlie's yes: python loop/scripts/adopt.py merge PATH \"his words\""))
+    if not done and not lists:
+        print("It had no PROMISES.md, so its table is empty: its next run puts every promise of the repo there")
+    if not done and named:
+        print(f"Its list of promises is {LIST} now. These files still name the old place: {', '.join(name.split(':', 1)[1] for name in named)}")
 
 
 def merge(path, words):
