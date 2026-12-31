@@ -319,4 +319,4 @@ Promises: 4
 - **What changed:** Only this report.
 - **Problems and fixes:** The first run of the checks said 69 of 70: two new test cases were in the list and not in the pictures. They came into the report after the last run of the checks, so "70 of 70" was not true for the report that Charlie saw at step 7. Both are drawn now, and that the page can say so is planned (#189). The reader also found that a repo that adopted an older version gets no table when it adopts again (#187), and three places where a text says something else than the scripts (#188).
 - **Still open:** Nothing.
-- **Pull request:** None yet.
+- **Pull request:** https://github.com/jcl2018/core/pull/190
