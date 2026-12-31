@@ -211,4 +211,4 @@ Promises: 2
 - **What changed:** Only this report.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
-- **Pull request:** None yet.
+- **Pull request:** https://github.com/jcl2018/core/pull/193
