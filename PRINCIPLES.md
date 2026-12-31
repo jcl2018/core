@@ -1,44 +1,14 @@
-# The first principle: the loop
+# How Claude works the loop
 
-Charlie owns what gets built. Claude owns how it gets built. All work moves through one loop, and the loop says who acts at each step and what must hold before the next step starts.
+The detailed rules for Claude. Charlie's principles come first and stand in `human-doc`: `human-doc/1-your-control.md` says what Charlie decides, `human-doc/2-the-loop.md` shows the loop with its picture, its flowchart and self-improvement, and `human-doc/3-guardrails.md` holds what Claude always asks first and the limits. This file says how Claude carries them out, and it never says anything else than they do.
 
-```mermaid
-flowchart TD
-    subgraph CHARLIE
-        goal["Step 1: Say the goal"]
-        yes["Step 3: Read the promises and say yes"]
-        real["Step 7: Read the status printout and the real output"]
-        wrong["Step 8: Say what is wrong"]
-    end
-    subgraph CLAUDE
-        promises["Step 2: Write the promises"]
-        tests["Step 4: Show the tests failing"]
-        build["Step 5: Build until the tests pass"]
-        evidence["Step 6: Save the run report and stop"]
-        cleanup["Step 9: Delete the approved cuts and commit the run"]
-        ship["Step 10: Ship the run and merge it"]
-    end
-    goal --> promises
-    promises --> yes
-    yes --> tests
-    yes -. "no: back to 2" .-> promises
-    tests --> build
-    build --> evidence
-    evidence --> real
-    real -- "right, with an answer on each cut" --> cleanup
-    real -- "not right" --> wrong
-    cleanup --> ship
-    wrong -. "a promise was broken: back to 4" .-> tests
-    wrong -. "the want is new: back to 2" .-> promises
-```
-
-Charlie decides at steps 1, 3, 7 and 8. Charlie's yes at step 3 is the only gate before a build. A run goes on by itself. It stops for Charlie only at steps 3 and 7, and step 6 ends with the status printout that waits for his verdict. A question that only he can answer is asked at his next turn, and the run does the rest until then. When nothing can go on without the answer, `python run.py ask` ends the wait: the run is aborted in the same way, with one solution, as when it reaches a hard limit in `GUARDRAILS.md`. A warning that is passed stops nothing: the run goes on, and the page and the message at step 7 say which number was passed and by how much. Step 10 ships and merges only what he called right at step 7, and needs no other word from him.
+Charlie decides at steps 1, 3, 7 and 8. A run goes on by itself. It stops for Charlie only at steps 3 and 7, and step 6 ends with the status printout that waits for his verdict. A question that only he can answer is asked at his next turn, and the run does the rest until then. When nothing can go on without the answer, `python run.py ask` ends the wait: the run is aborted in the same way, with one solution, as when it reaches a hard limit in `human-doc/3-guardrails.md`. A warning that is passed stops nothing: the run goes on, and the page and the message at step 7 say which number was passed and by how much. Step 10 ships and merges only what he called right at step 7, and needs no other word from him.
 
 ## What, why, how
 
-- **What:** All work moves through one loop in two lanes. Charlie's lane holds the goal, the yes on the promises, the verdict on the real output, the approval of the cuts and the correction. Claude's lane holds the promises draft, the tests, the build, the run report, the clean-up and the shipping. Only Charlie changes a promise.
+- **What:** All work moves through one loop in two lanes. Charlie's lane holds the goal, the yes on the promises, the verdict on the real output, the approval of the cuts and the correction. Claude's lane holds the promises draft, the tests, the build, the run report, the clean-up and the shipping.
 - **Why:** Charlie has no time to read code or approve steps. Deciding the outcome takes minutes and still controls the result. A fixed line between the two lanes stops Claude from quietly changing what "done" means.
-- **How:** Each step below says who acts and what must hold before the next step starts. A broken promise sends work back to step 4, where Claude first writes a test that fails on the problem. A new want sends it back to the promises. Every number the loop uses is a line in `GUARDRAILS.md`, the list that Charlie keeps, so this file names none.
+- **How:** Each step below says who acts and what must hold before the next step starts. A broken promise sends work back to step 4, where Claude first writes a test that fails on the problem. A new want sends it back to the promises. Every number the loop uses is a line in `human-doc/3-guardrails.md`, the list that Charlie keeps, so this file names none.
 - **Reference:** Charlie's loop and working rules from the December handover, and the habits described in [this article](https://andychuah.substack.com/p/claude-code-claude-code), each folded into a step.
 
 ## The steps
@@ -65,7 +35,7 @@ When the thing built is a file and not a program, the real output at step 7 is t
 Claude starts a run report at step 1 and brings it up to date every time the run moves to another step, because the page is built from it. At step 6, Claude runs the product for real, completes the report up to that step and stops. The report is the full record of the run. It is saved as one file in the `runs` folder, copied from `runs/TEMPLATE.md` and named by date and goal, and Charlie is never asked to read it: the status printout carries what he needs. A run that stops early gets a report too, and it says where the run stopped and why.
 
 - It opens with a summary: the goal in Charlie's words, the result, the file and line counts, and what still needs Charlie.
-- It has one section per step, in step order. A step is skipped only on Charlie's word, and a skipped step says why. A step that has not happened yet says what it is waiting for. When the loop went back, the section of a repeated step tells every pass in order.
+- It has one section per step, in step order. A skipped step says why, with Charlie's words. A step that has not happened yet says what it is waiting for. When the loop went back, the section of a repeated step tells every pass in order.
 - Every step section has the same fields: who acted, what happened, the evidence, what changed, problems and fixes, and what is still open.
 - The step 2 section lists every promise with its script result and the checker's result.
 - It quotes Charlie's own words for the goal, the yes and each correction.
@@ -75,23 +45,23 @@ Claude starts a run report at step 1 and brings it up to date every time the run
 - The summary records every question a skill asked and the answer Claude gave.
 - From step 6 on, a part "What was delivered" names, for each promise of the run, its new test cases and what was built.
 
-Three kinds of thing go on the list of cuts: code or a file that no promise needs; a rule in the files that no step used, and a question that Charlie answered with a bare yes every time. Test cases never go on it: Claude looks after them without asking, as `TESTS.md` says.
+Three kinds of thing go on the list of cuts: code or a file that no promise needs; a rule in the files that no step used, and a question that Charlie answered with a bare yes every time. A test case never goes on it: one that should go is shown in the part "Test cases that go or change", as `TESTS.md` says.
 
-Charlie approves or refuses each cut in the same answer as "right", and Claude deletes only the cuts he approved. After his verdict Claude completes the report: the verdict in his words, any correction with its later pass, and what was deleted. After the pull request is open and before the merge, it adds the link and the ending, so that `main` holds the finished report. This rule covers the clean-up: while it builds, Claude still rewrites the tests and code of the run it is in. Older checks are protected by the second principle. The test command fails when a saved report misses a step or a field.
+Charlie approves or refuses each cut in the same answer as "right", and Claude deletes only the cuts he approved. After his verdict Claude completes the report: the verdict in his words, any correction with its later pass, and what was deleted. After the pull request is open and before the merge, it adds the link and the ending, so that `main` holds the finished report. This rule covers the clean-up: while it builds, Claude still rewrites the tests and code of the run it is in. An older test case goes or gets weaker only as `human-doc/1-your-control.md` says. The test command fails when a saved report misses a step or a field.
 
 ## Who owns what
 
 | Layer | Owner | What it is | What holds for it |
 | --- | --- | --- | --- |
-| Promises | Charlie | One plain line each, naming an outcome | Only Charlie adds, changes or drops one |
-| Tests | Claude | Working tools that prove the promises | Claude adds them freely; what they cover and miss is shown in `TESTED.md`; Claude fixes or takes out a check that catches no break, and Charlie is not asked |
+| Promises | Charlie | One plain line each, naming an outcome | As `human-doc/1-your-control.md` says |
+| Tests | Claude | Working tools that prove the promises | Claude adds them freely; what they cover and miss is shown in `TESTED.md`; one that would go or get weaker waits for Charlie's yes |
 | Code | Claude | Whatever makes the tests pass | Its size is printed on every run |
 
-Charlie controls what is promised, whether the result is right, and anything that can't be undone. Claude controls the rest. What can't be undone is anything with money or keys, a message to somebody else, and a deletion of something he may want back; a check that catches no break is not among them.
+What Charlie decides stands in `human-doc/1-your-control.md`, and what counts as something that can't be undone in `human-doc/3-guardrails.md`. This file only says at which step it comes and how Claude carries it out.
 
-Charlie reads the promises, the cards, the status printouts and the real output. He never reads tests, code or run reports: a proposed cut reaches him as one row in a printout. The second principle, in `TESTS.md`, says how the tests are kept honest and small without his review.
+Charlie reads the promises, the cards, the status printouts and the real output. He never reads tests, code or run reports: a proposed cut reaches him as one row in a printout. `TESTS.md` says how the tests are kept honest and small without his review.
 
-When a promise can't be fully kept, Claude asks Charlie before step 7 and doesn't just note it. Claude asks at Charlie's next turn, as soon as the gap is known, and the run does the rest until then. If he has not answered when the run is ready for step 7, `python run.py ask` puts the question to him instead of step 7. The report then says "Not fully kept:" under what is not covered, with what is missing and Charlie's answer in his words, and the test command fails without that answer. The checker compares what is not covered with the words of each promise, so that a gap is not passed off as a small note.
+A promise that can't be fully kept is a question for Charlie. Claude asks at Charlie's next turn, as soon as the gap is known, and the run does the rest until then. If he has not answered when the run is ready for step 7, `python run.py ask` puts the question to him instead of step 7. The report then says "Not fully kept:" under what is not covered, with what is missing and Charlie's answer in his words, and the test command fails without that answer. The checker compares what is not covered with the words of each promise, so that a gap is not passed off as a small note.
 
 ## Who does the work
 
@@ -124,14 +94,14 @@ Nothing private goes to GitHub, and the list of guardrails has a line for it. Ri
 
 ## Several runs at the same time
 
-Several runs can be open at the same time in one session. How many is a line in `GUARDRAILS.md`.
+Several runs can be open at the same time in one session. How many is a line in `human-doc/3-guardrails.md`.
 
 - **Which run a message is about.** Every message about a run opens with the name of the run and its step, in the same words as the page; `python page.py` prints that line. A stop asks about one run only, and Charlie's answer counts for that run only. Other runs that wait are named in one line, and Claude asks about them one after the other.
 - **Runs stay apart.** Each run has its own branch and its own folder, and no run changes the files of another. `python run.py open` makes both from the newest `main`, and uses the folder of a merged run again. When two runs build at the same time, each has one builder.
 - **One merge after the other.** After one run is merged, every other open run takes in the new `main` before its own merge and passes every check again: the planted faults are run again too. `python test.py merge` refuses a branch that misses something `main` has. When taking in `main` changed more than the table of what is tested, the checker reads the run again. A clash between the promises of two runs goes to Charlie as one row, with both lines side by side.
 - **The status of a run.** The page opens each run with its status: when it started, how long it has been running, a progress bar over the ten steps that also moves inside a step, and when it is expected to be done. At the start of a step Claude says into how many parts it falls and logs each part that is finished. The estimate says what it is based on, leaves out the time spent waiting for Charlie, and says so when it has passed or when there is nothing to base it on. It takes the usual time of each step in the finished runs.
-- **Waiting and standing still.** A run that needs the code of another run says so: `python run.py wait` writes into its log for what and since when, and the page shows both. It waits only for code that is not settled, never for the merge or the verdict of another run. Code is settled when its run is at step 6 or later with the code committed, or when it is merged. The page then says that the run can go on, and Claude logs its step again and goes on. A run at Claude's turn stands still when neither its log nor its folder has changed for the minutes in `GUARDRAILS.md`, and the page warns. That holds too while a job of the run waits for room on this computer: the page then says both. Every line that a script writes into the log of a run, also the one at the end of a wait, and every page that is built from that run first write down since when nobody worked, and the next one writes when the first file changed after that, so a file that changes later does not hide it. For every other run the page only shows it and writes nothing. Only quiet time that ended with a changed file, before such a line or page, is not found again, because a file only shows its last change, and that time counts as work. Waiting, and standing still that was written down, do not count as work.
-- **Room on this computer.** Heavy work waits for room on this computer: a run of all checks, the planted faults, a browser or a new builder starts only while the processor and the memory are under their limits in `GUARDRAILS.md`, and goes on by itself when there is room again. The log says what waits, and that time does not count as work time. The page shows how much of each is in use, what waits and since when.
+- **Waiting and standing still.** A run that needs the code of another run says so: `python run.py wait` writes into its log for what and since when, and the page shows both. It waits only for code that is not settled, never for the merge or the verdict of another run. Code is settled when its run is at step 6 or later with the code committed, or when it is merged. The page then says that the run can go on, and Claude logs its step again and goes on. A run at Claude's turn stands still when neither its log nor its folder has changed for the minutes in `human-doc/3-guardrails.md`, and the page warns. That holds too while a job of the run waits for room on this computer: the page then says both. Every line that a script writes into the log of a run, also the one at the end of a wait, and every page that is built from that run first write down since when nobody worked, and the next one writes when the first file changed after that, so a file that changes later does not hide it. For every other run the page only shows it and writes nothing. Only quiet time that ended with a changed file, before such a line or page, is not found again, because a file only shows its last change, and that time counts as work. Waiting, and standing still that was written down, do not count as work.
+- **Room on this computer.** Heavy work waits for room on this computer: a run of all checks, the planted faults, a browser or a new builder starts only while the processor and the memory are under their limits in `human-doc/3-guardrails.md`, and goes on by itself when there is room again. The log says what waits, and that time does not count as work time. The page shows how much of each is in use, what waits and since when.
 - **Stopping a run.** Charlie can stop a run at any step. Claude ends its log with `python run.py stop` and writes in the report's result at which step and why. The run keeps its folder, because nothing is deleted without him, and it takes no place among the open runs.
 - **Planned faults.** When a run is merged and faults are planned, Claude opens one run for them with `python run.py next`, drafts its promises and stops at step 3. It builds nothing there before Charlie's yes. A fault that is found later joins that run until its promises are approved, and after that it waits for the next one.
 - **A broken run.** One broken report, a bad name or a stray file never breaks the page or the log of another run. The script says what is wrong and leaves nothing half done.
@@ -200,7 +170,7 @@ The page shows for each promise a short list in the same order: the promise, its
 
 ### What needs Charlie
 
-Everything open goes in one table, in the chat message and on the page, with one row per decision: every question, every proposed cut and every assumption Claude wants confirmed. The promises on the short list share one row. A test case is never a row, and a finding is not one either: a fault outside the promises of the run is planned for another run. At step 7 the first row is the verdict, "right" or "not right". On "right", Claude cleans up, ships and merges the pull request into `main` without another word from him. A "yes" with nothing else counts as "right" when that is what Claude recommends, and the message says what it starts. Nothing is pushed or merged before the verdict or after "not right".
+Everything open goes in one table, in the chat message and on the page, with one row per decision: every question, every proposed cut and every assumption Claude wants confirmed. The promises on the short list share one row. Test cases that would go or get weaker are one row together, which points to the list of them. A finding is not a row: a fault outside the promises of the run is planned for another run. At step 7 the first row is the verdict, "right" or "not right". On "right", Claude cleans up, ships and merges the pull request into `main` without another word from him. A "yes" with nothing else counts as "right" when that is what Claude recommends, and the message says what it starts.
 
 | # | Decision | Claude recommends | Why | Reply |
 | --- | --- | --- | --- | --- |
@@ -209,7 +179,7 @@ Everything open goes in one table, in the chat message and on the page, with one
 
 Each row has its own reply. A bare "yes" accepts every recommendation in the table, and the message says so. "Not sure" is an allowed reply to any row. Under the table, one line names anything unchecked that could change Charlie's answer. When nothing needs him, one line says so and there is no table.
 
-The number of decisions at one stop is limited, and the limit is a setting kept with the guardrails, in `GUARDRAILS.md`. When more are open, Claude asks about the ones that block the most work first, names the ones that wait in one line under the table, and asks them at the next stop. A proposed cut that waits is not deleted.
+The number of decisions at one stop is limited, and the limit is a setting kept with the guardrails, in `human-doc/3-guardrails.md`. When more are open, Claude asks about the ones that block the most work first, names the ones that wait in one line under the table, and asks them at the next stop. A proposed cut that waits is not deleted.
 
 ### The promises, at step 3
 

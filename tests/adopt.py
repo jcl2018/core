@@ -47,7 +47,7 @@ def first_world(home):
     """Core with version 1.0.0 shipped, and two repos with a main of their own. Every check gets a copy of it."""
     shutil.copytree(ROOT, home / "core", ignore=shutil.ignore_patterns(".git", ".gstack", "pages", "__pycache__", "2026-*"))
     write(home / "core" / "CHANGELOG.md", "# Changelog\n\n## 1.0.0\n\nThe first version.\n")
-    write(home / "core" / "GUARDRAILS.md", load(Path(__file__).resolve().parents[1] / "test.py").made_up_limits())  # a small limit keeps the check short
+    write(home / "core" / "human-doc" / "3-guardrails.md", load(Path(__file__).resolve().parents[1] / "test.py").made_up_limits())  # a small limit keeps the check short
     machine = (home / "core" / "machine.py").read_text(encoding="utf-8")
     write(home / "core" / "machine.py", machine + "\n\ndef measure(_sleep=None):\n    return 50, 50\n")  # there is always room, and no look at this computer
     write(home / "newsletter" / "check.py", "import sys\nsys.exit('hello' not in open('letter.txt').read())\n")
@@ -142,7 +142,7 @@ def ship(core, number):
     commit(core)
     git(core, "push", "-q", "origin", "HEAD")
     merger = load(core / "test.py")
-    merger.ROOT, merger.blocked = core, lambda _root: None
+    merger.ROOT, merger.blocked, merger.control.open_reason = core, lambda _root: None, lambda _branch: None  # this made-up core has no reports
     return refused(merger.merge)
 
 
@@ -150,6 +150,8 @@ def done_report(old, new=""):
     """A real finished report of core, which stands at the clean-up with Charlie's verdict in it, with one thing in it changed."""
     text = (ROOT / "runs" / "2026-12-25-findings-become-runs.md").read_text(encoding="utf-8")
     text = re.sub(r"(?m)^- \*\*Now at:\*\* .*$", "- **Now at:** Step 9. Clean-up", text)  # that run is over by now
+    text = text.replace("\n- **Page:** ", '\n- **Changed in human-doc:** `promises.md`: the promises of this run. Yes: "yes"\n- **Page:** ', 1)  # and this line
+    text = text.replace("\n## Step 1. Goal\n", "\n## What went wrong\n\nNo bug was found.\n\n## Step 1. Goal\n", 1)  # the form got this part later
     assert old in text
     return text.replace(old, new)
 
@@ -162,7 +164,9 @@ def told_by(call, *words):
 
 
 def merge(script, folder):
-    """The merge of a run in another repo, as the ship step does it: pushed first, then merged by the shipped core."""
+    """The merge of a run in another repo, as the ship step does it: pushed first, then merged by the shipped core. Its table of promises holds the ones of its report."""
+    listed = re.findall(r"(?m)^\| (\d+) \| ([^|\n]+) \| ([^|\n]+) \| ([^|\n]+) \| (?:New|Changed|Unchanged) \|", max((folder / "runs").glob("*.md"), key=lambda path: path.stat().st_mtime).read_text(encoding="utf-8"))
+    write(folder / "human-doc" / "promises.md", "# The promises\n\n| Topic | # | When | What must happen | What must never happen |\n| --- | --- | --- | --- | --- |\n" + "".join(f"| All | {' | '.join(row)} |\n" for row in listed))
     commit(folder)
     git(folder, "merge", "-q", "origin/main")
     git(folder, "push", "-q", "origin", "HEAD")
@@ -173,7 +177,7 @@ def merge(script, folder):
 
 # ---- the checks, one for each promise -------------------------------------------
 
-CHECKS = {"a_adopt": ["a_first"], "a_drive": ["a_work", "a_safe"], "a_page": [], "a_own": [], "a_version": [], "a_private": []}  # each with its other parts
+CHECKS = {"a_adopt": ["a_first"], "a_list": [], "a_drive": ["a_work", "a_safe"], "a_page": [], "a_own": [], "a_version": [], "a_private": []}  # each with its other parts
 BEGUN = []
 
 
@@ -211,8 +215,8 @@ def a_adopt(_text):
         after = state(repo)
         if git(repo, "rev-parse", "main", "origin/main").split() != [main, main] or after[1:] != before[1:]:
             return "adopting changes main, or the folder somebody works in"
-        if git(repo, "diff", "--name-only", "main", "adopt-core") != "CLAUDE.md" or git(repo, "rev-parse", "adopt-core~1") != main:
-            return "adopting does more than one commit on a branch of its own that changes CLAUDE.md"
+        if git(repo, "diff", "--name-only", "main", "adopt-core").split() != ["CLAUDE.md", "human-doc/promises.md"] or git(repo, "rev-parse", "adopt-core~1") != main:
+            return "adopting does more than one commit on a branch of its own that changes CLAUDE.md and makes the table of promises"
         old, new = (subprocess.run(["git", "-C", str(repo), "show", f"{branch}:CLAUDE.md"], capture_output=True).stdout for branch in ("main", "adopt-core"))
         if not new.startswith(old + b"\n") or not 3 <= new[len(old):].count(b"\n") <= 15:
             return "a line that was there is lost or changed, or more than a few lines are added"
@@ -242,7 +246,7 @@ def a_adopt(_text):
             return "a CLAUDE.md that is in no commit yet stands in the way of the lines, and nobody is told"
         (empty / "CLAUDE.md").rename(empty / "notes.txt")
         script.main(["repo", str(empty)])
-        if git(empty, "ls-tree", "-r", "--name-only", "adopt-core") != "CLAUDE.md" or git(empty, "branch", "--format=%(refname:short)") != "adopt-core":
+        if git(empty, "ls-tree", "-r", "--name-only", "adopt-core").split() != ["CLAUDE.md", "human-doc/promises.md"] or git(empty, "branch", "--format=%(refname:short)") != "adopt-core":
             return "an empty repo does not adopt core on a branch of its own"
         git(empty, "push", "-q", "origin", "adopt-core:main")  # Charlie said yes, and it is merged
         reason = refused(runner(home / "core-shipped").main, ["open", "first", "The first", str(empty)])
@@ -293,9 +297,51 @@ def a_first(_text):
         commit(trading)
         git(trading, "push", "-q", "origin", "main")
         reason = refused(script.main, ["merge", str(trading), "yes"])
-        if reason or sorted(git(trading, "ls-tree", "--name-only", "origin/main").split()) != ["CLAUDE.md", "newer.txt", "readme.txt"]:
+        if reason or sorted(git(trading, "ls-tree", "--name-only", "origin/main").split()) != ["CLAUDE.md", "human-doc", "newer.txt", "readme.txt"]:
             return f"the merge brings along what somebody else put on the branch, or does not go on when main has moved: {reason[:100]}"
         return first_run(home, repo)
+
+
+@apart
+def a_list(_text):
+    """Adopting makes the table of all promises, or moves the list there that the repo has. Its result counts for the promise on that table."""
+    place, mine = "human-doc/promises.md", "# Promises\r\n\r\nMine: keep it so.\r\n\n| # | When |\n| --- | --- |\n| 1 | always |"
+    head = "| Topic | # | When | What must happen | What must never happen |"
+    show = lambda repo, name: subprocess.run(["git", "-C", str(repo), "show", f"adopt-core:{name}"], capture_output=True).stdout
+    with world() as home:
+        script, repo = adoption(home / "core"), home / "newsletter"
+        if "table is empty" not in told_by(script.main, ["repo", str(repo)]):
+            return "nobody is told that the table of a repo without a list is empty"
+        table = show(repo, place).decode("utf-8")
+        if [line for line in table.splitlines() if line.startswith("|")] != [head, "| --- | --- | --- | --- | --- |"]:
+            return "a repo that adopts core gets no empty table for its promises"
+        if place not in show(repo, "CLAUDE.md").decode("utf-8"):
+            return "the lines in the CLAUDE.md of another repo do not name the table of its promises"
+        for name, start in (("Promises.md", home / "trading"), (place, home / "other"), ("human-doc/Promises.md", home / "third")):
+            if not start.exists():
+                git(home, "init", "-q", "-b", "main", start.name)
+            (start / name).parent.mkdir(exist_ok=True)
+            (start / name).write_bytes(mine.encode())
+            write(start / "readme.txt", f"See {name}.\n")
+            commit(start)
+            git(start, "push", "-q", "origin", "main") if git(start, "remote") else None  # what counts is the main on GitHub
+            told = told_by(script.main, ["repo", str(start)])
+            files = git(start, "ls-tree", "-r", "--name-only", "adopt-core").split()
+            if show(start, place) != mine.encode() or sorted(files) != ["CLAUDE.md", place, "readme.txt"]:
+                return f"the list of promises that a repo has is changed, lost or doubled when it adopts core: {files}"
+            if ("readme.txt" in told) != (name != place):
+                return "nobody is told which files still name the old place of the list, or somebody is told so for nothing"
+            if not (start / name).exists() or git(start, "status", "--porcelain"):
+                return "the folder that somebody works in changes when the list of promises is moved"
+        for name, words in (("fourth", "not in a commit"), ("fifth", "two lists")):
+            git(home, "init", "-q", "-b", "main", name)
+            for one in ("PROMISES.md", place) if name == "fifth" else ("readme.txt",):
+                write(home / name / one, "# Promises\n")
+            commit(home / name)
+            write(home / name / "PROMISES.md", "# Promises\n")
+            if words not in refused(script.main, ["repo", str(home / name)]) or "adopt-core" in git(home / name, "branch"):
+                return f"a repo adopts core although its list of promises could get lost: {words}"
+    return None
 
 
 def first_run(home, repo):
@@ -378,7 +424,7 @@ def a_drive(_text):
         if reason or len(reports) != 1:
             return f"no run can be opened in another repo: {reason.strip()[:80]}"
         report, folder, move = reports[0], reports[0].parent.parent, lambda step: refused(script.main, ["step", step, str(reports[0])])
-        if [name for name in ("run.py", "PRINCIPLES.md", "GUARDRAILS.md", "loop", "runs/TEMPLATE.md") if (folder / name).exists()]:
+        if [name for name in ("run.py", "PRINCIPLES.md", "loop", "runs/TEMPLATE.md") if (folder / name).exists()] or [path.name for path in (folder / "human-doc").rglob("*")] != ["promises.md"]:
             return "a run in another repo makes a copy of the loop there"
         if "yes" not in move("4") or move("2") or "yes" not in move("5") or move("3") or "yes" not in move("4"):
             return "a run in another repo builds before Charlie's yes"
@@ -439,7 +485,7 @@ def working(home, script, report, folder):
     shared, sent = home / "core-shipped", []
     git(folder, "remote", "set-url", "origin", "https://github.com/owner/newsletter.git")
     script.gh = lambda path, data=None, method="POST": sent.append(path) or ({"number": 7} if data else [])
-    write(home / "words.md", "The letter has no end.\n")
+    write(home / "words.md", "The letter has no end.\n\nWhy no test case caught it: no letter was read to its end.\n")
     script.main(["find", "fault", "The letter, 1", "Claude in the run The letter", "No end", str(home / "words.md"), str(folder)])
     script.main(["next", str(folder)])
     if not sent or [path for path in sent if not path.startswith("repos/owner/newsletter/issues")]:
@@ -481,6 +527,14 @@ def working(home, script, report, folder):
     write(folder / "letter.txt", "hello again\n")
     if not merges("") or git(folder, "tag"):
         return "a run in another repo whose tests pass is not merged, or gets a version of core"
+    git(home / "newsletter", "merge", "-q", "--ff-only", "origin/main")  # the main of this repo is open in its own folder
+    git(folder, "switch", "-q", "-c", "run/the-next-one")
+    kept = json.loads((folder / "tests" / "faults.json").read_text(encoding="utf-8"))[:2]
+    write(folder / "tests" / "faults.json", json.dumps([{**kept[0], "check": "python -c pass"}, kept[1]]))
+    refused(breaker.main, str(folder))
+    asks = (folder / "TESTED.md").read_text(encoding="utf-8").split("## Test cases that need Charlie's yes")[-1].split("\n## ")[0]
+    if 'Weaker: the tests for "The letter, 1" (it no longer catches: the check of its promise)' not in asks or 'Taken out: the planted fault "a check that is not there"' not in asks:
+        return f"a test case of another repo that went or got weaker does not ask for Charlie's yes: {asks.strip()[:150]}"
     return None
 
 
@@ -492,7 +546,7 @@ def a_safe(_text):
             adoption(core).main(["repo", str(home / name)])
             git(home / name, "push", "-q", "origin", "adopt-core:main")
         report = at_step(repo, "2026-01-02-letter", "5")
-        write(home / "words.md", "The letter has no end.\n")
+        write(home / "words.md", "The letter has no end.\n\nWhy no test case caught it: no letter was read to its end.\n")
         find = lambda core, finder, *more, text="No end": refused(core.main, ["find", "fault", "All", finder, text, str(home / "words.md"), *more])
         here, there, sent = runner(core), runner(shared), []
         for one in (here, there):
@@ -665,7 +719,7 @@ def a_version(_text):
 @apart
 def a_private(_text):
     """Test cases 13 to 16: nothing private goes to GitHub, and the number for it stands in the list of guardrails."""
-    rules, line, script = (ROOT / "GUARDRAILS.md").read_text(encoding="utf-8"), "| Private things going to GitHub | 0 things | Hard limit |", load(ROOT / "run.py")
+    rules, line, script = (ROOT / "human-doc" / "3-guardrails.md").read_text(encoding="utf-8"), "| Private things going to GitHub | 0 things | Hard limit |", load(ROOT / "run.py")
     if rules.count(line) != 2 or not rails_reason(rules.replace(line, line.replace("0", "1"), 1), script.COUNTED):
         return "the list of guardrails has no line that lets 0 private things go to GitHub, or its number can change without Charlie's words"
     for name, words in (("CLAUDE.md", "right before every push"), ("PRINCIPLES.md", "Right before every push")):
@@ -765,7 +819,7 @@ def ways_out(home, key):
     report = at_step(core, "2026-01-02-blue", "9")
     for title, words, what, where in ((f"The key {key}", "It has no end.", "something like a key", "the title"), ("No end", f"The key is {key} here.", "something like a key", "the words"),
                                       ("No end", f"Write to {OWNER}.", "the owner's own e-mail address", "the words"), ("No end", "It has no end.", "", "")):
-        write(home / "words.md", words)
+        write(home / "words.md", f"{words}\n\nWhy no test case caught it: nobody looked there.\n")
         told = refused(script.main, ["find", "fault", "All", "Claude in blue", title, str(home / "words.md")])
         if f"{what} in {where} of the issue" not in told if what else told or len(sent) != 1:
             return f"a new issue with {what or 'nothing private'} in {where or 'it'} is {'not refused with its place' if what else 'refused'}"
@@ -801,14 +855,14 @@ def ways_out(home, key):
     told = told_by(merger.merge)
     if "something like a key in both.txt" not in told or git(core, "ls-remote", "origin", "refs/heads/main").split()[0] == git(core, "rev-parse", "HEAD"):
         return "a run is merged with a key in it"
-    rules, helper = (core / "GUARDRAILS.md").read_text(encoding="utf-8"), adoption(core)
-    write(core / "GUARDRAILS.md", rules.replace("| 0 things |", "| 1 things |"))
+    rules, helper = (core / "human-doc" / "3-guardrails.md").read_text(encoding="utf-8"), adoption(core)
+    write(core / "human-doc" / "3-guardrails.md", rules.replace("| 0 things |", "| 1 things |"))
     one = helper.problems(core)
     write(core / f"{key}.txt", f"{key}2\n")
     git(core, "add", "-A")
     if one or not helper.problems(core):
         return "how many private things may go out is not read from the list of guardrails"
-    write(core / "GUARDRAILS.md", rules)
+    write(core / "human-doc" / "3-guardrails.md", rules)
     head = git(core, "rev-parse", "HEAD")
     git(core, "restore", "--staged", f"{key}.txt")
     told = told_by(script.main, ["ask", "Which one?", str(report)])

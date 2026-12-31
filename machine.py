@@ -10,7 +10,7 @@ import sys
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
-NAMES = ("Processor in use", "Memory in use")  # as in GUARDRAILS.md
+NAMES = ("Processor in use", "Memory in use")  # as in 3-guardrails.md
 CALM = 10  # seconds that both must have been under their limits before waiting work starts
 FAR = 1 << 20  # the place of the lock in a note, behind its words, so that others can read them
 LOWER, LOWEST, THIS = 0x4000, 0x40, ctypes.c_void_p(-1)  # two priorities of Windows, and its handle for this program

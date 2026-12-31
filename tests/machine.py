@@ -40,7 +40,7 @@ def m_limits(_text):
             return f"on another system it does not say plainly that it cannot measure: {fault}"
     finally:
         sys.platform = real
-    run, rules = load_script("run.py"), read("GUARDRAILS.md")
+    run, rules = load_script("run.py"), read("human-doc/3-guardrails.md")
     for name in machine.NAMES:
         found = re.search(rf"(?m)^\| {name} \| (\d+) % \| Hard limit \|[^|\n]*\|([^|\n]*)\|$", rules)
         if not found or "waits" not in found.group(2) or name not in run.COUNTED or run.limits()[name] != int(found.group(1)):
@@ -82,7 +82,7 @@ def m_waits(_text):
     with tempfile.TemporaryDirectory() as folder:  # the test command asks first, and not when it is given a copy, as breaks.py does
         home = Path(folder)
         (home / "tests").mkdir()
-        for name in ("test.py", "tests/machine.py", "tests/adopt.py"):
+        for name in ("test.py", "tests/machine.py", "tests/adopt.py", "tests/control.py"):
             shutil.copy(ROOT / name, home / name)
         (home / "run.py").write_text("def room(what, *more):\n    print('asked for', what)\n    open('asked.txt', 'a').write(what)\n", encoding="utf-8")
         alone, merge = (subprocess.run([sys.executable, "test.py", *words], cwd=home, capture_output=True, text=True, encoding="utf-8").stdout for words in ((), ("merge",)))
@@ -95,7 +95,10 @@ def m_waits(_text):
         return "the merge does not ask for room itself, on the screen, or the checks it starts ask once more where nobody sees it"
     if "promises pass" not in (copy or ""):
         return f"the checks on a copy do not run: {copy}"
+    table = read("TESTED.md")
     calls = planted(machine)[0]
+    if read("TESTED.md") != table:
+        return "a check writes into the real table of what is tested"
     if calls[:3] != ["room for the planted faults", "all checks once", "the faults"]:
         return f"the planted faults do not ask for room first: {calls}"
     asked, script = [], load_script("run.py")
@@ -118,7 +121,9 @@ def planted(machine):
         sys.exit("far enough")
     script.load, script.run, script.try_all = lambda _name: stand_in, lambda _root: calls.append("all checks once"), try_all
     kept = sys.stdout
-    refused(lambda: script.main() if hasattr(sys.stdout, "reconfigure") else (setattr(sys.stdout, "reconfigure", lambda **_more: None), script.main()))
+    with tempfile.TemporaryDirectory() as folder:  # not in this repo: the pass writes into its table
+        script.ROOT, script.tests_now = Path(folder), lambda _root: ""
+        refused(lambda: script.main() if hasattr(sys.stdout, "reconfigure") else (setattr(sys.stdout, "reconfigure", lambda **_more: None), script.main()))
     sys.stdout = kept
     return calls[:3], calls[3:]
 
@@ -135,7 +140,8 @@ def waiting_run(home, script):
     processor, memory = script.RESOURCES
     for name in (".git", "runs", "pages"):
         (home / name).mkdir()
-    (home / "GUARDRAILS.md").write_text(made_up_limits({"Work time in one run": "3 hours | Hard limit"}), encoding="utf-8")  # a hard limit on the time shows what counts as work, and what a line about waiting does
+    (home / "human-doc").mkdir(exist_ok=True)
+    (home / "human-doc" / "3-guardrails.md").write_text(made_up_limits({"Work time in one run": "3 hours | Hard limit"}), encoding="utf-8")  # a hard limit on the time shows what counts as work, and what a line about waiting does
     mine, now = home / "runs" / "one.md", datetime.now().astimezone()
     mine.write_text(named_report("one", "Step 5. Build"), encoding="utf-8")
     script.ROOT, script.git = home, lambda *_words, **_more: "run/one"
