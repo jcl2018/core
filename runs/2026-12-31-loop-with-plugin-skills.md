@@ -6,7 +6,7 @@
 - **Result:** All four promises are kept, and every check passes
 - **Files and lines:** 18 files; about 1,020 lines new and 215 gone, close to half of them test cases
 - **Needs Charlie:** Nothing
-- **Now at:** Step 8. Clean-up
+- **Now at:** Step 9. Ship
 - **Made with:** core 1.2.0, gstack 1.114.1.0; from step 4: core 1.3.0, gstack 1.114.1.0
 - **Ways back taken:** None
 - **Changed in human-doc:** `2-the-loop.md`: the skills of each step and the choice of the next run. Yes: "yes to both"; `loop.svg`: the picture that Charlie sent. Yes: "yes to both"; `promises.md`: `Shipping, 3` and `The principles file, 2` have other words, `Skills and messages, 1` and `Skills and messages, 2` are new. Yes: "yes to both"
