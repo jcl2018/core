@@ -2,24 +2,26 @@
 
 All work goes through one loop of nine steps. Whatever is not right goes through self-improvement and comes back into the loop.
 
-![The loop: nine steps, and self-improvement on the way back](loop.svg)
+![The loop: nine steps with their skills, and self-improvement on the way back](loop.svg)
 
 The same nine steps, sorted by who acts:
 
 ```mermaid
 flowchart TD
     subgraph CHARLIE
-        goal["Step 1: Say the goal"]
+        goal["Step 1: Say the goal<br/>brainstorm, product-brainstorming, competitive-brief"]
         yes["Step 3: Read the promises and the old test cases that go, and say yes"]
         real["Step 6: Look at the real output"]
         wrong["Step 7: Say what is wrong"]
     end
     subgraph CLAUDE
-        promises["Step 2: Write the promises"]
-        build["Step 4: Show the tests failing, then build until they pass"]
-        evidence["Step 5: Save the run report and stop"]
-        cleanup["Step 8: Delete the approved cuts and commit the run"]
-        ship["Step 9: Ship the run and merge it"]
+        promises["Step 2: Write the promises<br/>write-spec, synthesize-research"]
+        build["Step 4: Show the tests failing, then build until they pass<br/>testing-strategy, system-design, architecture, debug, /build-check"]
+        evidence["Step 5: Save the run report and stop<br/>code-review, /review"]
+        cleanup["Step 8: Delete the approved cuts and commit the run<br/>tech-debt, documentation"]
+        ship["Step 9: Ship the run and merge it<br/>deploy-checklist, stakeholder-update, /gstack-ship"]
+        next["Next run: Choose what to build<br/>roadmap-update, sprint-planning, metrics-review, standup"]
+        better["Self-improvement, at any time<br/>incident-response"]
     end
     goal --> promises
     promises --> yes
@@ -30,8 +32,15 @@ flowchart TD
     real -- "right, with an answer on each cut" --> cleanup
     real -- "not right" --> wrong
     cleanup --> ship
+    ship --> next
+    next --> goal
     wrong -. "a promise was broken: back to 4" .-> build
     wrong -. "the want is new: back to 2" .-> promises
+    evidence -- "a fault" --> better
+    wrong --> better
+    better -.-> build
+    better -.-> promises
+    better --> next
 ```
 
 ## Where you act
@@ -52,6 +61,12 @@ A run goes on by itself and stops for you only at steps 3 and 6. A question come
 - **Step 9, Ship.** Claude puts it on GitHub and merges it.
 
 A run that began when the loop had ten steps keeps them on the page.
+
+## The skills
+
+They come from two plugins, Product Management and Engineering, and from gstack. At the nine steps Claude uses them without asking: one marked "every run" always, another one when the words beside it apply. At steps 3, 6 and 7 there is none, because you decide. For the next run and in self-improvement Claude only offers them, and one runs after your word.
+
+Each time a run comes to another step, Claude tells you in the chat, in at most three short lines, where it is, what was done, what each skill found and what comes next.
 
 ## Self-improvement
 

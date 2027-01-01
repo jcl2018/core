@@ -80,7 +80,7 @@ def p2(text):
                        ("build", "evidence"), ("evidence", "real"), ("real", "cleanup"), ("real", "wrong"), ("cleanup", "ship")):
         if not re.search(rf"(?m)^\s*{start} --[^\n]*> {end}$", chart):
             return f"the flowchart has no arrow from {start} to {end}"
-    return None
+    return control.drawn_reason()
 
 
 def p3(text):
@@ -484,7 +484,7 @@ def s2(text):
     if [n for n, state in nodes if f'data-state="{state}"' not in card(html, n)[:300]] or dict(nodes)["3"] != "current" or dict(nodes)["1"] != "done":
         return "the picture of the loop does not mark the finished steps and the current step"
     ids = dict(re.findall(r'(\w+)\["Step (\d+): ', flowchart(text)))
-    ways = sorted(f"{ids[a]}-{ids[b]}" for a, b in re.findall(r"(?m)^\s*(\w+) -[-.][^\n]*> (\w+)$", flowchart(text)))
+    ways = sorted(f"{ids[a]}-{ids[b]}" for a, b in re.findall(r"(?m)^\s*(\w+) -[-.][^\n]*> (\w+)$", flowchart(text)) if a in ids and b in ids)
     if sorted(re.findall(r'data-way="(\d+-\d+)"', loop)) != ways:
         return "the picture of the loop does not draw the same arrows as the flowchart of the loop"
     if re.findall(r'data-way="(\d+-\d+)" data-kind="taken"', loop) != ["7-2"] or "new want \u00d71" not in loop:
@@ -589,9 +589,14 @@ def load_page():
 BACK_ONCE = "the want is new: back to 2 (once)"
 
 
+def plain_form(text):
+    """The form of a report without the skills of its steps, for a made-up run that is about something else. The skills have their own checks in tests/control.py."""
+    return re.sub(r"(?m)^- \*\*Skills:\*\* .*\n", "", text)
+
+
 def sample_report(now="Step 3. Yes", checker="", went=BACK_ONCE):
     """The report of a made-up run: the template with facts at every step, and the number of steps that took them."""
-    report = read("runs/TEMPLATE.md")
+    report = plain_form(read("runs/TEMPLATE.md"))
     report = re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** {now}", report)
     report = re.sub(r"(?m)^- \*\*Checker:\*\* .*$", f"- **Checker:** {checker}", report)
     report = re.sub(r"(?m)^- \*\*Ways back taken:\*\* .*$", f"- **Ways back taken:** {went}", report)
@@ -1215,7 +1220,7 @@ def w3(text):
     if len(sent) != 2 or sent[0][1]["labels"] != ["fault", "planned"] or sent[1][1]["labels"] != ["weak check"]:
         return "a finding does not become an issue with its label, or a fault is not marked planned"
     body = sent[0][1]["body"]
-    if [part for part in ("The page is wrong in one place.", "(Shipping, 3)", "> Claude runs /build-check", "**When this can be closed**", "Found by: Claude in a-run", "Charlie: ") if part not in body] or script.findings([raw_issue(1, ["fault"]) | {"body": body}], "owner")[0]["where"] != "Shipping, 3":
+    if [part for part in ("The page is wrong in one place.", "(Shipping, 3)", "> A run is at one of its nine steps", "**When this can be closed**", "Found by: Claude in a-run", "Charlie: ") if part not in body] or script.findings([raw_issue(1, ["fault"]) | {"body": body}], "owner")[0]["where"] != "Shipping, 3":
         return "an issue does not say what is wrong, the promise it belongs to, who found it, whether Charlie accepted it and when it can be closed"
     sent.clear()
     if not refused(script.main, ["close", "11", "x"]) or not refused(script.main, ["close", "7", " "]) or [path for path, data, _method in sent if data]:
@@ -2056,7 +2061,7 @@ def h3(text):
     for name, bodies in shipped():
         if "/build-check" not in bodies[4] or "/review" not in bodies[5] or "/gstack-ship" not in bodies[9]:
             return f"{name}: the run was shipped, and its report does not say what each of the three skills found"
-    return None
+    return control.skills_reason(text)
 
 
 def gate_reason(report, needed=True):
@@ -2200,7 +2205,7 @@ def made_up_repo(home, script):
     (home / "runs").mkdir(parents=True)
     (home / "human-doc").mkdir(exist_ok=True)
     (home / "human-doc" / "3-guardrails.md").write_text(made_up_limits(), encoding="utf-8")
-    (home / "runs" / "TEMPLATE.md").write_text(read("runs/TEMPLATE.md"), encoding="utf-8")
+    (home / "runs" / "TEMPLATE.md").write_text(plain_form(read("runs/TEMPLATE.md")), encoding="utf-8")
     (home / ".gitignore").write_text("pages/\n", encoding="utf-8")
     git_at(home, "init", "-q", "-b", "main")
     git_at(home, "add", "-A")
@@ -2964,12 +2969,12 @@ def his_control():
     spec = importlib.util.spec_from_file_location("control_checks", Path(__file__).with_name("tests") / "control.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    vars(module).update({name: globals()[name] for name in ("ROOT", "load_script", "read", "section", "tables", "parts", "field", "at_step", "reports", "new_rules", "sample_report", "refused", "load_page")}, adopted_list=a_list, first_failing=first_failing)
+    vars(module).update({name: globals()[name] for name in ("ROOT", "load_script", "read", "section", "tables", "parts", "field", "at_step", "reports", "new_rules", "sample_report", "refused", "load_page", "flowchart", "card", "step_bodies")}, in_a_repo=in_made_up_repo, a_repo=made_up_repo, git_at=git_at, adopted_list=a_list, first_failing=first_failing)
     return module
 
 
 control = his_control()
-c_folder, c_bug, c_gone, c_promises, c_one_question, c_sorting = (getattr(control, name) for name in ("c_folder", "c_bug", "c_gone", "c_promises", "c_one_question", "c_sorting"))
+c_folder, c_bug, c_gone, c_promises, c_one_question, c_sorting, k_chat, k_offer = (getattr(control, name) for name in ("c_folder", "c_bug", "c_gone", "c_promises", "c_one_question", "c_sorting", "k_chat", "k_offer"))
 
 
 # ---- Core status, the task of this repo for the core scheduler ------------------
@@ -3252,7 +3257,7 @@ GROUPS = [
     ]),
     ("The principles file", [
         ("The file on the loop holds that principle and nothing else.", p1),
-        ("The file shows the loop as a flowchart with both lanes, every step and both loop-backs.", p2),
+        ("Charlie opens the second principle: the file shows the loop as the picture that Charlie sent: the choice of the next run, the nine steps, every way back and self-improvement, and beside each step its skills, with \"every run\" or the words that say when. Steps 3 and 6 say that there is no skill and that Charlie decides. Colours show who acts, and whether a skill belongs to Product Management, Engineering or gstack. The flowchart with both lanes stays under it and says the same. Never: a skill in the picture that Claude does not use, one that Claude uses and the picture does not show, one beside the wrong step, or a picture that says something else than the words.", p2),
         ("For every step, the file says who acts, what they do and what must hold.", p3),
         ("The file says who owns the promises, the tests and the code, and who does the work.", p4),
         ("The file has no setting numbers; step labels are the only digits.", p5),
@@ -3305,8 +3310,12 @@ GROUPS = [
     ("Shipping", [
         ("The loop has a ninth step, Ship, after the clean-up: Claude runs /gstack-ship, which pushes the run's own branch to the public GitHub repo and opens a pull request. Nothing is deployed anywhere else.", h1),
         ("When Charlie says \"right\" at step 6, Claude cleans up, ships and merges the pull request into main without another word from him. Nothing is pushed or merged before that verdict or after \"not right\", and Claude merges only when the test command passes on the commit it merges.", h2),
-        ("Claude runs /build-check at step 4, /review at step 5 and /gstack-ship at step 9. Claude answers a skill's question itself with the choice that spends no money, connects no outside service, deletes nothing and sends nothing private, and the report records the question and the answer. A shipped run's report says what each skill found.", h3),
+        ("A run is at one of its nine steps: Claude uses the skills of that step by itself, without asking. Step 1, Goal: brainstorm and product-brainstorming when the idea is vague, competitive-brief when similar tools exist. Step 2, Promises: write-spec in every run, to find what the promises miss; synthesize-research when there are many notes. Step 3, Yes: none, Charlie decides. Step 4, Build: testing-strategy in every run, to choose the new test cases; system-design for a new part; architecture when there are two or more ways; debug when a cause is unclear; /build-check in every run. Step 5, Evidence: code-review and /review in every run, and what they find is fixed before step 6. Step 6, Real run: none, Charlie decides. Step 7, Correction: none, and debug then finds the cause at step 4. Step 8, Clean-up: tech-debt in every run, and what it finds beyond the approved cuts waits as an issue; documentation when the usage changed. Step 9, Ship: deploy-checklist in every run, before anything is pushed; stakeholder-update when others must know, and its text goes to nobody without Charlie's word; /gstack-ship in every run. Claude answers a skill's question itself with the choice that spends no money, connects no outside service, deletes nothing and sends nothing private, and the report records the question and the answer. For each step the report says which skills ran, what each found, and why one did not run. Never: a skill that decides for Charlie at step 3 or 6, a skill that is named but did not run, one that is missing without a word, or a document of its own that nobody asked for.", h3),
         ("Claude asks gstack's gate at step 4 whether it would let the run ship. What the gate refuses is solved at step 4, or it is a row in the decisions at step 6.", h4),
+    ]),
+    ("Skills and messages", [
+        ("A run begins or finishes a step: Claude says it in the chat, in at most three short lines. At the start: the name of the run, the number and name of the step, and which skills it will use. At the end: what was done, which skills ran and what each found, and the next step. At steps 3 and 6 it says what it needs from Charlie instead. The words are the same as on the page. Never: a step that passes without a word in the chat, a skill that is named but did not run, or a long text.", k_chat),
+        ("Charlie is outside the nine steps: Claude names the skills that fit, says in one line what each would give, and runs one only after Charlie's word. Before the next run: roadmap-update to sort the open issues, sprint-planning to pick the next runs, metrics-review to compare finished runs. When Charlie asks for the status: standup. In self-improvement, when a bug reached main: incident-response. Never: a skill that runs there by itself, or the same offer again after a no.", k_offer),
     ]),
     ("Runs side by side", [
         ("Every message about a run opens with the name of the run and its step, in the same words as the page. A stop asks about one run only, and Charlie's answer counts for that run only. Other runs that wait are named in one line.", n_named),
@@ -3344,7 +3353,7 @@ GROUPS = [
 
 PRINCIPLES = [  # the topics under each principle, in their order; a promise that stands apart from its topic is named with its number
     ("The first principle: your control", ["Your control", "The principles file, 7", "The principles file, 8", "The status printout", "Core status"]),
-    ("The second principle: the loop", ["The principles file", "The run report", "What is tested", "The tests", "Shipping", "Runs side by side", "Other repos"]),
+    ("The second principle: the loop", ["The principles file", "The run report", "What is tested", "The tests", "Shipping", "Skills and messages", "Runs side by side", "Other repos"]),
     ("The third principle: the guardrails", ["The guardrails", "This computer"]),
 ]
 
@@ -3495,10 +3504,13 @@ def merge():
 
 def after_merge():
     """The last words of a merge: how many faults are planned, and the command that opens one run for them."""
+    offered = lambda: print("For the next run, to offer to Charlie:\n" + load_script("run.py").offer("Next run"))
     if other_repo(ROOT):
+        offered()
         print(f"See whether a fault of this repo is planned: python run.py next {ROOT}")
         return 0
     try:
+        offered()
         faults = load_script("run.py").planned()
         print(f"{len(faults)} {'fault is' if len(faults) == 1 else 'faults are'} planned. Open a run for them, or see which one they join: python run.py next")
     except SystemExit as stop:  # the merge itself is done

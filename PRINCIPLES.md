@@ -79,13 +79,36 @@ Charlie talks to one Claude session. Builders of a run and helpers report to tha
 
 ## The tools inside the steps
 
-Some steps use a skill from gstack, a set of skills installed on Charlie's machine. A skill is a tool inside a step. Claude answers a skill's question itself with the choice that spends no money, connects no outside service, deletes nothing and sends nothing private, and the run report records the question and the answer. A question with no such choice is asked at his next turn, and nothing from a skill adds a stop.
+Each step has its skills. They come from two plugins by Anthropic, Product Management and Engineering, and from gstack, all installed on Charlie's machine. A skill is a tool inside a step. At the nine steps Claude uses them by itself, without asking: one marked "every run" in every run, and another one when the words beside it apply. A skill decides nothing for Charlie, so steps 3, 6 and 7 have none, and it makes no document of its own: what it finds goes into the promises, the test cases or the run report. Claude answers a skill's question itself with the choice that spends no money, connects no outside service, deletes nothing and sends nothing private, and the run report records the question and the answer. A question with no such choice is asked at his next turn, and nothing from a skill adds a stop. The plugins were installed without their connections to outside services, and stay that way.
 
-| Step | Skill | What it does there |
-| --- | --- | --- |
-| 4. Build | `/build-check` | Runs the checks until they pass, and never weakens or deletes a test to get there |
-| 5. Evidence | `/review` | Fresh readers go over the changes of the run; the checker still reads the result against the promises |
-| 9. Ship | `/gstack-ship` | Merges `main` in, runs the tests, bumps a version and a changelog, pushes the run's branch and opens a pull request |
+| Step | Skill | From | When | What it gives there |
+| --- | --- | --- | --- | --- |
+| Next run | `roadmap-update` | Product Management | sort the issues | The open issues in the order in which they matter |
+| Next run | `sprint-planning` | Product Management | pick the next runs | Which runs fit next, and what each needs first |
+| Next run | `metrics-review` | Product Management | compare runs | How long the finished runs took, what was found in them and what got better |
+| Next run | `standup` | Engineering | you ask for status | What is done, what is next and what waits, in a few lines |
+| 1. Goal | `brainstorm` | Product Management | idea is vague | Questions that make the idea clear |
+| 1. Goal | `product-brainstorming` | Product Management | idea is vague | Other ways to reach the same goal, and what speaks against each |
+| 1. Goal | `competitive-brief` | Product Management | similar tools exist | What other tools do, and what to take from them |
+| 2. Promises | `write-spec` | Product Management | every run | What the promises miss: a case that nobody named, or words that can't pass or fail |
+| 2. Promises | `synthesize-research` | Product Management | many notes | The few points that many notes agree on |
+| 4. Build | `testing-strategy` | Engineering | every run | Which new test cases are needed, and where there is a gap |
+| 4. Build | `system-design` | Engineering | a new part | How a new part fits to the ones that are there |
+| 4. Build | `architecture` | Engineering | two or more ways | Which way is taken, and why not the others |
+| 4. Build | `debug` | Engineering | cause is unclear | The cause of a fault, before anything is changed |
+| 4. Build | `/build-check` | gstack | every run | Runs the checks until they pass, and never weakens or deletes a test to get there |
+| 5. Evidence | `code-review` | Engineering | every run | Faults in safety, speed and correctness, which are fixed before step 6 |
+| 5. Evidence | `/review` | gstack | every run | Fresh readers go over the changes of the run; the checker still reads the result against the promises |
+| 8. Clean-up | `tech-debt` | Engineering | every run | What has grown untidy. Beyond the cuts that Charlie approved it waits as an issue |
+| 8. Clean-up | `documentation` | Engineering | usage changed | The words on how to use it, brought up to date |
+| 9. Ship | `deploy-checklist` | Engineering | every run | What has to hold before anything is pushed, and how to go back |
+| 9. Ship | `stakeholder-update` | Product Management | others must know | A text for the others. It goes to nobody without Charlie's word |
+| 9. Ship | `/gstack-ship` | gstack | every run | Merges `main` in, runs the tests, bumps a version and a changelog, pushes the run's branch and opens a pull request |
+| Self-improvement | `incident-response` | Engineering | a bug reached main | What happened, what it touched and what keeps it from coming back |
+
+- **In the report.** The field "Skills" of each step says for every skill of that step "found" and what, in a few words, or "not run" and why. `python run.py step` lets no run leave a step before that, or jump over one without Charlie's words in quotes, and the page shows it. After a way back each step gets words of its own again, as a second pass. When a skill cannot be called in this session, Claude reads its file and follows it, and the report says so. What is found at step 5 is fixed before step 6. What `tech-debt` finds beyond the cuts that Charlie approved waits as an issue. What `stakeholder-update` writes goes to nobody without Charlie's word.
+- **In the chat.** When a run comes to another step, `python run.py step` prints at most three short lines: the run with the step it is at now and its skills, what was done at the step before with what each skill found, and what comes next. Claude sends these lines in the chat each time, in the same words as the page, at each step, also one that goes back. At steps 3 and 6 the first line says what the run needs from Charlie.
+- **Outside the nine steps.** Before the next run, when Charlie asks for the status, and when a bug reached `main`, Claude names the skills that fit and what each would give: `python run.py skills "Next run"`, `"Status"` and `"Self-improvement"` print them. One runs only after Charlie's word and never by itself. After a no Claude does not offer them again until the next run is chosen, or until another bug reaches `main`.
 
 Claude asks gstack's gate at step 4 whether it would let the run ship, with the commands in `CLAUDE.md`. What the gate refuses is solved at step 4, or it is a row in the decisions at step 6, and the report keeps the answer.
 

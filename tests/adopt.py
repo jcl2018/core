@@ -47,7 +47,9 @@ def first_world(home):
     """Core with version 1.0.0 shipped, and two repos with a main of their own. Every check gets a copy of it."""
     shutil.copytree(ROOT, home / "core", ignore=shutil.ignore_patterns(".git", ".gstack", "pages", "__pycache__", "2026-*"))
     write(home / "core" / "CHANGELOG.md", "# Changelog\n\n## 1.0.0\n\nThe first version.\n")
-    write(home / "core" / "human-doc" / "3-guardrails.md", load(Path(__file__).resolve().parents[1] / "test.py").made_up_limits())  # a small limit keeps the check short
+    checks = load(Path(__file__).resolve().parents[1] / "test.py")
+    write(home / "core" / "human-doc" / "3-guardrails.md", checks.made_up_limits())  # a small limit keeps the check short
+    write(home / "core" / "runs" / "TEMPLATE.md", checks.plain_form((ROOT / "runs" / "TEMPLATE.md").read_text(encoding="utf-8")))
     machine = (home / "core" / "machine.py").read_text(encoding="utf-8")
     write(home / "core" / "machine.py", machine + "\n\ndef measure(_sleep=None):\n    return 50, 50\n")  # there is always room, and no look at this computer
     write(home / "newsletter" / "check.py", "import sys\nsys.exit('hello' not in open('letter.txt').read())\n")
@@ -456,6 +458,16 @@ def a_drive(_text):
         write(report, text)
         if move("4") or move("2") or "yes" not in move("4"):
             return "after Charlie's yes a run in another repo does not go on, or new promises are built on an old yes"
+        skilled = re.sub(r"(?ms)(^## Step 2\. .*?\n- \*\*In short:\*\* )[^\n]*", r"\1Pass 1: once | Pass 2: what-was-done\n- **Skills:** -", report.read_text(encoding="utf-8"))  # the same rules on the skills of a step as in core
+        skilled = re.sub(r"(?m)^- \*\*Needs Charlie:\*\* .*$", "- **Needs Charlie:** his yes", skilled)
+        write(report, skilled)
+        if "write-spec" not in move("3"):
+            return "a run in another repo leaves a step before its report says what the skills found"
+        write(report, skilled.replace("- **Skills:** -", "- **Skills:** Pass 1: old | Pass 2: write-spec: found-spec; synthesize-research: not run, there were no notes"))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            script.main(["step", "3", str(report)])
+        if "in newsletter" not in out.getvalue() or "write-spec: found-spec" not in out.getvalue():
+            return "the words for the chat do not say in which repo the run is, or what a skill found there"
         script.main(["open", "own", "Core's own"]) if refused(script.main, ["open", "own", "Core's own"]) else None
         for more in ([str(home / "trading")], []):
             if "limit" not in refused(script.main, ["open", "third", "A third", *more]):

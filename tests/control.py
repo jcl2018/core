@@ -3,8 +3,11 @@
 The rules about a report stand here too, because a run of another repo is held to them before it is merged.
 """
 import ast
+import contextlib
 import importlib.util
 import inspect
+import io
+import json
 import re
 import subprocess
 import sys
@@ -15,7 +18,7 @@ from types import SimpleNamespace
 from xml.etree import ElementTree
 
 # given by test.py: the folder under test, and what the other checks use
-ROOT = load_script = read = section = tables = parts = field = at_step = reports = new_rules = sample_report = refused = load_page = adopted_list = None
+ROOT = load_script = read = section = tables = parts = field = at_step = reports = new_rules = sample_report = refused = load_page = adopted_list = flowchart = card = step_bodies = in_a_repo = a_repo = git_at = None
 
 HUMAN = {"human-doc/1-your-control.md": "# The first principle: your control", "human-doc/2-the-loop.md": "# The second principle: the loop",
          "human-doc/3-guardrails.md": "# The third principle: the guardrails"}
@@ -29,15 +32,15 @@ BETTER = ["Every mistake and every idea has to make the work better, but not eve
 ASKS = ["money or keys", "a message to somebody else", "a deletion of something you may want back", "Claude asks first, every time."]
 HOME = {"human-doc/1-your-control.md": (None, RULES), "human-doc/2-the-loop.md": ("Self-improvement", BETTER), "human-doc/3-guardrails.md": ("Always ask first", ASKS)}  # each rule has one place: its file, and there its part
 PICTURE = "human-doc/loop.svg"  # what the loop looks like, with self-improvement in it
-BOXES = [("you", "1 Goal", "say what you want"), ("claude", "2 Promises", "and old tests that go"), ("you", "3 Yes", "or no: back to 2"), ("claude", "4 Build", "tests fail, then pass"),
-         ("claude", "5 Evidence", "a fresh reader checks"), ("you", "6 Real run", "right or not right"), ("claude", "8 Clean-up", "what you approved"), ("claude", "9 Ship", "GitHub, then merge"),
-         ("claude", "Claude finds", "a bug or a gap"), ("you", "Your idea", "at any time"), ("you", "7 Correction", "what is wrong"), ("claude", "Claude tells you what it is", "for a bug also why no test case caught it"),
-         ("claude", "Do we have a promise for it?", "Claude tells you in one line, or asks if not sure"), ("claude", "Yes, but a part is missing", "the promise stays, tests are added: back to 4"),
-         ("claude", "Yes, but its words don\u2019t fit", "you see the old and the new words: back to 2"), ("claude", "Two say nearly the same", "Claude shows you one for both: back to 2"), ("claude", "No", "Claude writes you a new promise: back to 2")]
-LABELS = {"next run": "1", "right": "8", "a fault": "Claude finds", "not right": "7"}  # the words at an arrow, and where that arrow ends
-TOLD, ASKED, SORTED = "Claude tells you what it is", "Do we have a promise for it?", [name for _who, name, _words in BOXES[-4:]]
-WAYS = [("1", "2"), ("2", "3"), ("3", "4"), ("4", "5"), ("5", "6"), ("6", "8"), ("8", "9"), ("9", "1"), ("5", "Claude finds"), ("6", "7"), ("Claude finds", TOLD), ("Your idea", TOLD), ("7", TOLD), (TOLD, ASKED),
-        *((ASKED, name) for name in SORTED), *zip(SORTED, ("4", "2", "2", "2"))]
+LINES = ["For a bug, Claude also says why no test case caught it.", "Only a part is missing: tests are added, back to 4", "Its words don\u2019t fit, or there is none: you see the words, back to 2", "Two say nearly the same: you see one for both, back to 2",
+         "Not sure: Claude names the closest one and asks you.", "Not part of this run? It waits for a run of its own.", "No test case goes or gets weaker without your yes."]  # what the picture says about self-improvement
+IMPROVE = "Self-improvement, at any time"
+BOXES = [("claude", "Next run", "choose what to build"), ("you", "1 Goal", "say what you want"), ("claude", "2 Promises", "and old tests that go"), ("you", "3 Yes", "or no: back to 2"), ("claude", "4 Build", "tests fail, then pass"),
+         ("claude", "5 Evidence", "a fresh reader checks"), ("you", "6 Real run", "right or not right"), ("you", "7 Correction", "what is wrong"), ("claude", "8 Clean-up", "what you approved"), ("claude", "9 Ship", "GitHub, then merge"),
+         ("part", IMPROVE, " ".join(["a bug, a gap or your idea is compared with the promises", *LINES]))]
+LABELS = {"the next run starts": "Next run", "a fault": IMPROVE, "right": "8", "not right": "7"}  # the words at an arrow, and where that arrow ends
+WAYS = [("Next run", "1"), ("1", "2"), ("2", "3"), ("3", "4"), ("4", "5"), ("5", "6"), ("6", "7"), ("6", "8"), ("8", "9"), ("9", "Next run"), ("3", "2"), ("7", "4"), ("7", "2"), ("5", IMPROVE), ("7", IMPROVE), (IMPROVE, "4"), (IMPROVE, "2"), (IMPROVE, "Next run")]
+LEAVES = {"4": LINES[1], "2": LINES[2], "Next run": LINES[5]}  # the line of self-improvement at which the arrow to that step leaves
 ELSEWHERE = ["Charlie controls what is promised", "Claude decides what is promised", "Claude controls what is promised", "Charlie decides what is promised", "Charlie marks which promises", "Charlie is not asked about them", "Charlie is not asked;", "never ask Charlie about test cases", "He is not asked about test cases",
              "takes out a check that catches no break", "Only Charlie adds, changes or drops", "only Charlie can skip a step", "is skipped only on Charlie's word", "Nothing is pushed or merged before the verdict",
              "changes only after Charlie's yes", "Nothing is built before Charlie's yes"]  # his control in other words, or the rule from before
@@ -650,8 +653,10 @@ def picture_reason():
         return f"the picture of the loop cannot be shown: {broken}"
     svg = "{http://www.w3.org/2000/svg}"
     boxes = []  # whose it is, its place, its name and the words under it
-    for box in drawn.iter(f"{svg}g"):
+    for box in (one for one in drawn.iter(f"{svg}g") if one.get("class") not in COLOURS):  # the skills have a check of their own
         words = [words.text for words in box.iter(f"{svg}text")]
+        if words and box.find(f"{svg}rect") is None:
+            return f"words in the picture of the loop belong to nobody: {words}"
         if words:
             boxes.append((box.get("class"), *(float(box.find(f"{svg}rect").get(side)) for side in ("x", "y", "width", "height")), words[0], " ".join(words[1:])))
     if wrong := sorted({(who, name, words) for who, *_place, name, words in boxes} ^ set(BOXES)):
@@ -659,7 +664,7 @@ def picture_reason():
     lanes = {n: who for lane, who in (("CHARLIE", "you"), ("CLAUDE", "claude")) for n in re.findall(r'"Step (\d+): ', re.search(rf"subgraph {lane}\n(.*?)\n    end", loop, re.S)[1])}
     if lanes != {name.split(" ")[0]: who for who, name, _words in BOXES if name[0].isdigit()}:
         return f"the picture of the loop does not show the same steps in the same hands as the flowchart: {lanes}"
-    marks = [(mark.get("class"), after.text) for mark, after in zip(drawn, list(drawn)[1:]) if mark.tag == f"{svg}g" and not mark.findall(f"{svg}text")]
+    marks = [(mark.get("class"), after.text) for mark, after in zip(drawn, list(drawn)[1:]) if mark.tag == f"{svg}g" and mark.get("class") not in COLOURS and not mark.findall(f"{svg}text")]
     if marks != [("you", "You"), ("claude", "Claude")]:
         return f"the picture of the loop does not say which colour is whose: {marks}"
     def at(x, y):
@@ -683,14 +688,14 @@ def picture_reason():
     for points in drawings:
         start, end = joined(points, 0), joined(points, -1)
         ways.add((at(*start), at(*end)))
+        if at(*start) == IMPROVE and abs(next(float(one.get("y")) for one in drawn.iter(f"{svg}text") if one.text == LEAVES.get(at(*end), LINES[0])) - start[1]) > 4:
+            return f"in the picture of the loop the arrow from self-improvement to {at(*end)} leaves at other words"
         ends.setdefault(at(*end), []).append(points)
     if missing := sorted(set(WAYS) - ways):
         return f"the picture of the loop misses an arrow: {missing}"
     if more := [way for way in ways if way not in WAYS]:
         return f"the picture of the loop has an arrow that leads somewhere else: {more}"
     loose = {words.text: (float(words.get("x")), float(words.get("y"))) for words in drawn.findall(f"{svg}text")}
-    if missing := [words for words in ("Self-improvement", "Not part of this run? It waits for a run of its own.", "No test case goes or gets weaker without your yes.") if words not in loose]:
-        return f"the picture of the loop does not say: {missing[0]}"
     def far(spot, points):
         """How far a word stands from the line of an arrow."""
         return min(max(min(a[0], b[0]) - spot[0], spot[0] - max(a[0], b[0]), 0) + max(min(a[1], b[1]) - spot[1], spot[1] - max(a[1], b[1]), 0) for a, b in zip(points, points[1:]))
@@ -772,7 +777,7 @@ ONE_PROMISE = f"# The promises\n\n{TOP}| made-up | 1 | when-one | must-one | nev
 
 
 # which topic Charlie wants under which principle, in the order of the three files, and the two promises that stand apart from their topic
-PLACES = [("Your control", "The status printout", "Core status"), ("The principles file", "The run report", "What is tested", "The tests", "Shipping", "Runs side by side", "Other repos"), ("The guardrails", "This computer")]
+PLACES = [("Your control", "The status printout", "Core status"), ("The principles file", "The run report", "What is tested", "The tests", "Shipping", "Skills and messages", "Runs side by side", "Other repos"), ("The guardrails", "This computer")]
 APART = {"Charlie controls what is promised": 0, "When a promise can't be fully kept": 0}
 
 
@@ -1215,3 +1220,339 @@ def numbered(promises):
     for topic, _promise in promises:
         counted[topic] = counted.get(topic, 0) + 1
         yield topic, counted[topic]
+
+
+# ---- The skills inside the steps, and what Claude says in the chat at each step ----------
+
+SKILLS_RUN = "2026-12-31-loop-with-plugin-skills"  # the rules on the skills hold for the report of this run and for every later one
+PM, ENG, GSTACK = "Product Management", "Engineering", "gstack"
+SKILLS = [  # what Charlie said yes to: where, the skill, whose it is, and when it runs
+    ("Next run", "roadmap-update", PM, "sort the issues"), ("Next run", "sprint-planning", PM, "pick the next runs"), ("Next run", "metrics-review", PM, "compare runs"), ("Next run", "standup", ENG, "you ask for status"),
+    ("1", "brainstorm", PM, "idea is vague"), ("1", "product-brainstorming", PM, "idea is vague"), ("1", "competitive-brief", PM, "similar tools exist"),
+    ("2", "write-spec", PM, "every run"), ("2", "synthesize-research", PM, "many notes"),
+    ("4", "testing-strategy", ENG, "every run"), ("4", "system-design", ENG, "a new part"), ("4", "architecture", ENG, "two or more ways"), ("4", "debug", ENG, "cause is unclear"), ("4", "/build-check", GSTACK, "every run"),
+    ("5", "code-review", ENG, "every run"), ("5", "/review", GSTACK, "every run"),
+    ("8", "tech-debt", ENG, "every run"), ("8", "documentation", ENG, "usage changed"),
+    ("9", "deploy-checklist", ENG, "every run"), ("9", "stakeholder-update", PM, "others must know"), ("9", "/gstack-ship", GSTACK, "every run"),
+    ("Self-improvement", "incident-response", ENG, "a bug reached main")]
+COLOURS = {"pm": PM, "eng": ENG, "gs": GSTACK}  # the dot of a skill in the picture
+NONE_HERE = {"3": "No skill here. This is your decision.", "6": "No skill here. This is your decision.", "7": "Then debug finds the cause at step 4."}
+SVG = "{http://www.w3.org/2000/svg}"
+
+
+def skills_at(step):
+    return [name for where, name, _whose, _when in SKILLS if where == str(step)]
+
+
+def found_line(step, **other):
+    """The line of a made-up report on the skills of a step. A name with another word than usual stands in `other`, with _ for - and without /."""
+    return "; ".join(f"{name}: {other.get(name.strip('/').replace('-', '_'), f'found-{name.strip("/")}')}" for name in skills_at(step))
+
+
+def made_up(step, done=None):
+    """A report at a step, with facts and skills at every step before it."""
+    text = read("runs/TEMPLATE.md")
+    text = re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** {step}", text).replace("<name of the run>", "a-made-up-run")
+    text = re.sub(r"(?m)^- \*\*Needs Charlie:\*\* .*$", "- **Needs Charlie:** needs-one", text)
+    for n in range(1, 10):
+        body = re.search(rf"(?ms)^## Step {n}\. .*?(?=^## |\Z)", text)[0]
+        new = re.sub(r"(?m)^- \*\*In short:\*\* .*$", f"- **In short:** fact-{n}-a; fact-{n}-b", body)
+        new = re.sub(r"(?m)^- \*\*Skills:\*\* .*$", lambda _old: f"- **Skills:** {(done or {}).get(n, found_line(n))}", new)
+        text = text.replace(body, new)
+    return text
+
+
+def skills_reason(text):
+    """Shipping, 3: the rules name the skills that Charlie said yes to, no run leaves a step before its report says what each one found, and the page shows it."""
+    about, script = section(text, "The tools inside the steps"), load_script("run.py")
+    if not hasattr(script, "skills"):
+        return "the script does not know the skills of the steps"
+    listed = [(where if not where[0].isdigit() else where[0], name, whose, when) for where, name, whose, when, _gives in script.skills()]
+    if wrong := sorted(set(listed) ^ set(SKILLS)):
+        return f"the rules do not name the skills that Charlie said yes to, each at its step: {wrong[0]}"
+    if len(listed) != len(SKILLS) or [row for row in script.skills() if not row[4]]:
+        return "a skill is listed twice, or the rules do not say what it gives"
+    for words in ("by itself, without asking", "decides nothing for Charlie", "no document of its own", "reads its file and follows it", "What `stakeholder-update` writes goes to nobody without Charlie's word", "waits as an issue"):
+        if words not in about:
+            return f"PRINCIPLES.md does not say about the skills: {words}"
+    if "`Skills`" not in read("CLAUDE.md") or "python run.py skills" not in read("CLAUDE.md"):
+        return "a new session is not told where the report names the skills, or how to see which ones a step has"
+    form = {n: re.search(rf"(?ms)^## Step {n}\. .*?(?=^## |\Z)", read("runs/TEMPLATE.md"))[0] for n in range(1, 10)}
+    for n, body in form.items():
+        if ("- **Skills:**" in body) != bool(skills_at(n)) or [name for name in skills_at(n) if f"{name}: " not in field(body, "Skills")]:
+            return f"the template has no place at step {n} for its skills, or has one where there is none"
+    for n in (1, 2, 4, 5, 8, 9):
+        whole, first = made_up("Step 9. Ship"), skills_at(n)[0]
+        always = next((name for where, name, _whose, when in SKILLS if where == str(n) and when == "every run"), None)
+        skipped = made_up("Step 9. Ship", {n: "; ".join(f"{name}: {'Not run, a fault came first' if name == always else 'found-it'}" for name in skills_at(n))})
+        if always and (not script.unsaid(skipped, str(n)) or script.unsaid(skipped, str(n), True)):
+            return f"a run may go on from step {n} without the skill of every run, or may not go back before it ran"
+        key = first.strip("/").replace("-", "_")
+        for good in (found_line(n), f"Pass 1: nothing | Pass 2: {found_line(n)}", *([] if always == first else [found_line(n, **{key: "not run, there was no need"})])):
+            if why := script.unsaid(made_up("Step 9. Ship", {n: good}), str(n)):
+                return f"a report that says what each skill of step {n} found is refused: {why}"
+        for bad, what in (("; ".join(found_line(n).split("; ")[1:]) or "-", "leaves one out"), ("-", "says nothing"), ("None", "says none"), (found_line(n, **{key: "not run"}), "does not say why one did not run"), (found_line(n, **{key: "Not run."}), "does not say why one did not run"), (found_line(n, **{key: "found ..., or not run, and why"}), "still has the words of the form"), *((found_line(n, **{key: other}), f"says in other words that one did not run: {other}") for other in ("skipped, no time", "did not run, no time", "was not run, no time", "could not be called", "none", "n/a", "not yet", "two gaps", "found", "Found.")), (found_line(n, **{key: "<two gaps>"}), "still has a place to fill in"), (found_line(n, **{key: " "}), "names one without a word"),
+                          (f"{found_line(n)}; made-up-skill: found-more", "names one that is not of this step"), (f"Pass 1: {found_line(n)} | Pass 2: -", "says nothing about the last pass"), (f"{found_line(n)}; {found_line(n)}", "names one twice")):
+            if not script.unsaid(made_up("Step 9. Ship", {n: bad}), str(n)):
+                return f"a run may leave step {n} although its report {what}"
+        own = re.search(rf"(?ms)^## Step {n}\. .*?(?=^## |\Z)", whole)[0]
+        left = lambda words: whole.replace(own, re.sub(r"(?m)^- \*\*Skills:\*\* .*", "- **Skills:** -", own).replace(f"fact-{n}-a; fact-{n}-b", words))
+        if script.unsaid(left('Skipped, Charlie said "go on without it"'), str(n)) or not script.unsaid(left("Skipped, no time"), str(n)):
+            return f"at step {n}, which Charlie skipped, the report has to say what the skills found, or a step is skipped without his words"
+        if not script.unsaid(whole.replace(own, re.sub(r"(?m)^- \*\*Skills:\*\* .*\n", "", own)), str(n)):
+            return f"a run may leave step {n} although its report has no place for the skills there"
+        if script.unsaid(re.sub(r"(?m)^- \*\*Skills:\*\* .*\n", "", whole), str(n)):
+            return "a run from before the skills is held to them"
+    if not script.unsaid(made_up("Step 9. Ship").replace("fact-3-a", "Skipped, no time"), "3"):
+        return "the yes is skipped without Charlie's words"
+    if script.unsaid(made_up("Step 9. Ship"), "3") or not script.unsaid(made_up("Step 9. Ship").replace("- **In short:** fact-3-a", "- **Skills:** write-spec: found a yes\n- **In short:** fact-3-a"), "3"):
+        return "a skill may take part in Charlie's decision at step 3"
+    html = load_page().build(made_up("Step 5. Evidence"))
+    for n in (1, 2, 4, 5):  # at the step where the run is now, too
+        if [name for name in skills_at(n) if f"found-{name.strip('/')}" not in card(html, n)]:
+            return f"the page does not show at step {n} what its skills found"
+    page, twice = load_page(), made_up("Step 5. Evidence", {4: f"Pass 1: {found_line(4, debug='found-once')} | Pass 2: {found_line(4)}"})
+    newer = page.build(twice.replace("found-testing-strategy", "found-more"), before=page.snapshot(twice))
+    if "found-once" not in card(newer, 4) or '<li class="new">testing-strategy: found-more</li>' not in card(newer, 4) or '<li class="new">debug' in card(newer, 4) or "Nothing in the steps" in newer:
+        return "the page does not mark what a skill found since the last time, or shows only the last pass"
+    for path in reports():
+        report = path.read_text(encoding="utf-8")
+        if path.name == "TEMPLATE.md" or not new_rules(path.name, SKILLS_RUN):
+            continue
+        for n in range(1, min(at_step(report), 10)):
+            body = (step_bodies(report)[0] or {}).get(n, "")
+            if skills_at(n) and "- **Skills:**" not in body:
+                return f"{path.name}: step {n} does not name its skills"
+            if why := script.unsaid(report, str(n)):
+                return f"{path.name}: {why}"
+    return None
+
+
+def chat_of(script, report, step):
+    """What the script prints when a run moves to a step."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        script.main(["step", step, str(report)])
+    return out.getvalue()
+
+
+def k_chat(text):
+    """Skills and messages, 1: the script prints the words for the chat each time a run comes to another step."""
+    about, script, page = section(text, "The tools inside the steps"), load_script("run.py"), load_page()
+    for words in ("at most three short lines", "sends these lines in the chat", "at each step, also one that goes back"):
+        if words not in about:
+            return f"PRINCIPLES.md does not say about the chat: {words}"
+    if "Send the lines that it prints for the chat" not in read("CLAUDE.md"):
+        return "a new session is not told to send the lines for the chat at every step"
+    if not hasattr(script, "message"):
+        return "the script has no words for the chat"
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        report = Path(folder) / "runs" / "2026-01-02-a.md"
+        report.parent.mkdir()
+        subprocess.run(["git", "init", "-q", folder], check=True)  # as in a real repo, so that the rules on leaving a step hold
+        for name, words in (("user.name", "a"), ("user.email", "1+a@users.noreply.github.com")):
+            subprocess.run(["git", "-C", folder, "config", name, words], check=True)
+        script.adoption().first_of = lambda _folder: folder  # the made-up repo counts as the one of the script
+        fill = lambda step, **more: report.write_text(re.sub(r'(?ms)(^## Step 3\..*?What happened:\*\* )[^\n]*', r'\1"yes, build"', made_up(step, **more)).replace("| <the idea or the bug, in a few plain words> |", "| idea |").replace(
+            '| <A part is missing: promise 1; The words don\'t fit: promise 1; Two say the same: promise 1; No promise: promise 1; or Not sure> |', "| A part is missing: promise 1 |").replace("## Test cases that go or change\n", f"## Test cases that go or change\n\n{script.STAYS}\n"), encoding="utf-8")
+        fill("Step 1. Goal")
+        first = [line for line in chat_of(script, report, "1").splitlines() if not line.startswith("{")]
+        if not first or "made-up-run" not in first[0] or len(first) > 3:
+            return f"the first step of a run has no words for the chat: {first}"
+        seen = {}
+        for n, name in list(script.STEPS.items())[1:6] + [("7", "Correction"), ("4", "Build"), ("5", "Evidence"), ("6", "Real run"), ("8", "Clean-up"), ("9", "Ship"), ("finished", "")]:
+            before = script.last_step(script.read_log(script.log_of(report)))
+            if n == "6":  # another question than at step 3
+                report.write_text(report.read_text(encoding="utf-8").replace("needs-one", "needs-two"), encoding="utf-8")
+            lines = [line for line in chat_of(script, report, n).splitlines() if line and not line.startswith("{")]
+            now = report.read_text(encoding="utf-8")
+            if len(lines) != 3 or max(map(len, lines)) > script.LONGEST:
+                return f"at step {n} the words for the chat are not three short lines: {lines}"
+            if not lines[0].startswith(page.opening(now)):
+                return f"the words for the chat do not open with the line of the page: {lines[0]}"
+            if [skill for skill in skills_at(n) if skill not in lines[0]]:
+                return f"the words for the chat do not say which skills step {n} will use: {lines[0]}"
+            if n in ("3", "6") and ("needs-one" if n == "3" else "needs-two") not in lines[0]:
+                return f"at step {n} the words for the chat do not say what it needs from Charlie"
+            if [word for word in (f"{before}, {script.STEPS[before]}", f"fact-{before}-a", f"fact-{before}-b", *(f"{skill}: found-{skill.strip('/')}" for skill in skills_at(before))) if word not in lines[1]]:
+                return f"the words for the chat do not say what was done at step {before} and what each skill found: {lines[1]}"
+            if not re.match(r"Next: .*step \d" if n != "finished" else "Next: .*next run", lines[2]) or "roadmap-update" in lines[2]:
+                return f"the words for the chat do not say what comes after step {n}: {lines[-1]}"
+            seen[n] = lines
+            if n == "7":  # a second pass says what was done then, and not the old words again
+                text = report.read_text(encoding="utf-8")
+                chat_of(script, report, "4")
+                if not refused(script.main, ["step", "5", str(report)]):
+                    return "after a way back the script takes the words of the first pass for those of the second"
+                script.log_of(report).write_text("".join(f"{line}\n" for line in script.log_of(report).read_text(encoding="utf-8").splitlines()[:-1]), encoding="utf-8")
+                for step in (4, 5, 6):
+                    part = re.search(rf"(?ms)^## Step {step}\. .*?(?=^## )", text)[0]
+                    text = text.replace(part, re.sub(r"(?m)^- \*\*(In short|Skills):\*\* (.*)$", r"- **\1:** Pass 1: old-words | Pass 2: \2", part))
+                report.write_text(text, encoding="utf-8")
+        if "step 8" not in seen["6"][2] or "step 7" not in seen["6"][2] or "step 2" not in seen["7"][2]:
+            return "the words for the chat do not say where the run goes after Charlie's verdict"
+        told = script.message(made_up("Step 6. Real run").replace("needs-one", "needs-one " * 90), "6", "5", "another-repo").splitlines()
+        if "in another-repo" not in told[0] or len(told) != 3 or len(told[0]) > script.LONGEST or "the rest is on the page" not in told[0]:
+            return f"the words for the chat leave out the repo, or cut a long question without saying so: {told[0]}"
+        def again(**more):
+            """The run stands at step 4, and its log has only that."""
+            fill("Step 4. Build", **more)
+            script.log_of(report).write_text('{"at": "2026-01-02T10:00:00+00:00", "step": "4", "turn": "Claude", "steps": 9}\n', encoding="utf-8")
+        again()  # 1: no step is jumped over
+        if "step 5" not in refused(script.main, ["step", "6", str(report)]):
+            return "the script lets a run jump over a step"
+        report.write_text(report.read_text(encoding="utf-8").replace("fact-5-a; fact-5-b", "Skipped, no time"), encoding="utf-8")
+        if "his words" not in refused(script.main, ["step", "6", str(report)]):
+            return "the script lets a run skip a step without Charlie's words"
+        report.write_text(report.read_text(encoding="utf-8").replace("Skipped, no time", 'Skipped, Charlie said "go on without it"'), encoding="utf-8")
+        if said := refused(script.main, ["step", "6", str(report)]):
+            return f"a step that Charlie skipped stops the run: {said}"
+        line = lambda step, **more: json.dumps({"at": "2026-01-02T10:00:00+00:00", "step": step, "turn": "Charlie" if step in "1367" else "Claude", "steps": 9, **more}) + "\n"
+        script.log_of(report).write_text("".join(map(line, "46")) + line("7"), encoding="utf-8")
+        if "step 4 or step 2" not in refused(script.main, ["step", "8", str(report)]):
+            return "the script lets a run go on to the clean-up after Charlie said that it is not right"
+        script.log_of(report).write_text("".join(map(line, "4674")), encoding="utf-8")
+        text = report.read_text(encoding="utf-8").replace("fact-4-a; fact-4-b", "Pass 1: old | Pass 2: new").replace("**Skills:** testing", "**Skills:** Pass 2: testing")
+        report.write_text(text, encoding="utf-8")
+        if "step 5" not in refused(script.main, ["step", "6", str(report)]):
+            return "a step that Charlie skipped once is skipped again after a way back"
+        script.log_of(report).write_text("".join(map(line, "46745")), encoding="utf-8")
+        report.write_text(text.replace('Skipped, Charlie said "go on without it"', 'Pass 1: Skipped, Charlie said "go on without it" | Pass 2: done').replace("**Skills:** code-review", "**Skills:** Pass 2: code-review"), encoding="utf-8")
+        if said := refused(script.main, ["step", "6", str(report)]):
+            return f"a run cannot go on from a step that was skipped in the first pass: {said}"
+        for empty in ("Nothing", "Nothing now. The decisions are answered.", "nothing yet", "None.", "waiting for step 5", "-", "<what Charlie has to answer>"):  # 6: a stop says what it needs
+            again()
+            script.log_of(report).write_text(script.log_of(report).read_text(encoding="utf-8").replace('"4"', '"5"'), encoding="utf-8")
+            report.write_text(report.read_text(encoding="utf-8").replace("needs-one", empty), encoding="utf-8")
+            if "Needs Charlie" not in refused(script.main, ["step", "6", str(report)]):
+                return f"a run may stop for Charlie without saying what it needs: {empty}"
+        again()
+        script.log_of(report).write_text(line("3", asks="needs-one") + line("5"), encoding="utf-8")
+        if "the same words" not in refused(script.main, ["step", "6", str(report)]):
+            return "at step 6 a run asks Charlie again what it asked at step 3"
+        again()
+        chat_of(script, report, "5"), chat_of(script, report, "6")
+        if script.read_log(script.log_of(report))[-1].get("asks") != "needs-one":
+            return "the log does not keep what a run asked Charlie"
+        quoted = made_up("Step 5. Evidence", {4: found_line(4, debug='found "x; y | z" there')}).replace("fact-4-a; fact-4-b", 'fact-4-a; they said "a | b; c"')  # 8: the same words as on the page
+        if script.unsaid(quoted, "4") or 'they said "a | b; c"' not in script.what_was_done(quoted, "4") or 'debug: found "x; y | z" there' not in script.what_was_done(quoted, "4"):
+            return "the words for the chat cut a quote that the page shows whole"
+        again()  # 5: a limit ends the work at the next step
+        subprocess.run(["git", "-C", folder, "switch", "-q", "-c", f"run/{report.stem}"], check=True)
+        rules = script.rules
+        script.rules = lambda: rules() | {script.TRIES: (0, "times", script.HARD)}
+        lines = [line for line in chat_of(script, report, "5").splitlines() if line.startswith(("Run: ", "Done: ", "Next: "))]
+        script.rules = rules
+        if len(lines) != 3 or "Aborted at step 5" not in lines[0] or script.TRIES not in lines[0] or "Skills:" in lines[0] or "your answer" not in lines[2] or "step 6" in lines[2]:
+            return f"the words for the chat do not say that a run was aborted, why, and that it needs Charlie's answer: {lines}"
+        fill("Step 4. Build", done={4: found_line(4, debug="not run, every cause was clear")})
+        script.append(report, [{"at": "2026-01-02T10:00:00+00:00", "step": "4", "turn": "Claude", "steps": 9}]) if script.log_of(report).unlink() is None else None
+        lines = chat_of(script, report, "5").splitlines()
+        if "debug" in " ".join(lines[1:]):
+            return "the words for the chat name a skill that did not run"
+        for bad, what in (({4: "-"}, "a step without a word on its skills"), ({4: found_line(4, debug="found " + "long " * 120)}, "a long text")):
+            fill("Step 4. Build", **{"done": bad})
+            script.log_of(report).unlink()
+            script.append(report, [{"at": "2026-01-02T10:00:00+00:00", "step": "4", "turn": "Claude", "steps": 9}])
+            kept = script.log_of(report).read_text(encoding="utf-8")
+            if not refused(script.main, ["step", "5", str(report)]) or script.log_of(report).read_text(encoding="utf-8") != kept:
+                return f"the script lets a run go on with {what}"
+        fill("Step 4. Build")
+        report.write_text(report.read_text(encoding="utf-8").replace("fact-4-a; fact-4-b", "-"), encoding="utf-8")
+        if not refused(script.main, ["step", "5", str(report)]):
+            return "the script lets a run go on without a word on what was done"
+    return in_a_repo(opened, load_script("run.py"))
+
+
+def opened(home, script):
+    """4: a run that is opened says at once that it stands at step 1, and which skills it will use."""
+    home = a_repo(home, script)
+    (home / "runs" / "TEMPLATE.md").write_text(read("runs/TEMPLATE.md"), encoding="utf-8")
+    git_at(home, "add", "-A")
+    git_at(home, "commit", "-q", "-m", "the form with the skills")
+    git_at(home, "update-ref", "refs/remotes/origin/main", "HEAD")
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        script.open_run("one", "One")
+    if "Run: One. Now at step 1 of 9, Goal. Skills: " not in out.getvalue() or "Next: step 2" not in out.getvalue():
+        return "a run that is opened has no words for the chat"
+    return None
+
+
+def k_offer(text):
+    """Skills and messages, 2: outside the nine steps the script only names the skills, and the rules say that one runs on Charlie's word."""
+    about, script = section(text, "The tools inside the steps"), load_script("run.py")
+    for words in ("only after Charlie's word", "does not offer them again until the next run is chosen", "never by itself"):
+        if words not in about:
+            return f"PRINCIPLES.md does not say about the skills outside the nine steps: {words}"
+    if 'python run.py skills "Next run"' not in read("CLAUDE.md") or 'python run.py skills "Self-improvement"' not in read("CLAUDE.md"):
+        return "a new session is not told how to offer the skills"
+    for where in ("Next run", "Status", "Self-improvement", "4"):
+        fits = ["standup"] if where == "Status" else [name for name in skills_at(where) if name != "standup"]  # that one is for when Charlie asks how it stands
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            script.main(["skills", where])
+        lines = [line for line in out.getvalue().splitlines() if line.startswith("- ")]
+        gives = {row[1]: row[4] for row in script.skills()}
+        if [re.match(r"- (\S+) ", line)[1] for line in lines] != fits or [name for name, line in zip(fits, lines) if gives[name] not in line]:
+            return f"the script does not say which skills fit here and what each gives: {where}"
+        if ("only after Charlie's word" in out.getvalue()) != (where != "4"):
+            return f"the script does not say whether a skill waits for Charlie's word: {where}"
+    if not refused(script.main, ["skills", "Nowhere"]):
+        return "the script offers skills at a place that is not there"
+    merger = load_script("test.py")
+    for other in (None, "another-repo"):  # in core and in the repo of another run
+        out, merger.other_repo = io.StringIO(), lambda _root, other=other: other
+        merger.load_script = lambda name: SimpleNamespace(planned=lambda: [], offer=load_script(name).offer)
+        with contextlib.redirect_stdout(out):
+            merger.after_merge()
+        if out.getvalue().count("- roadmap-update ") != 1 or "only after Charlie's word" not in out.getvalue():
+            return "after a merge nobody offers the skills for the next run, or not once"
+    return None
+
+
+def drawn_reason():
+    """The principles file, 2: the picture shows each skill beside its step, with when it runs and whose it is, and the flowchart under it says the same."""
+    loop, drawn = read("human-doc/2-the-loop.md"), ElementTree.fromstring(read("human-doc/loop.svg"))
+    boxes = []  # the name of a step or a part, and from where to where it goes down the picture
+    for box in drawn.iter(f"{SVG}g"):
+        if box.get("class") in ("you", "claude", "part") and box.findall(f"{SVG}text"):
+            name, rect = box.find(f"{SVG}text").text, box.find(f"{SVG}rect")
+            boxes.append((name.split(" ")[0] if name[0].isdigit() else name.split(",")[0], float(rect.get("y")), float(rect.get("y")) + float(rect.get("height"))))
+    beside = lambda y: next((name for name, top, end in boxes if top <= y <= end), None)
+    shown = []
+    for skill in drawn.iter(f"{SVG}g"):
+        if skill.get("class") in COLOURS and skill.findall(f"{SVG}text"):
+            words, dot = [(one.text, float(one.get("y"))) for one in skill.findall(f"{SVG}text")], float(skill.find(f"{SVG}circle").get("cy"))
+            if len(words) != 2 or {y for _text, y in words} != {dot}:
+                return f"a skill in the picture does not stand in one line with its dot and its words: {words}"
+            shown.append((beside(dot), words[0][0], COLOURS[skill.get("class")], words[1][0]))
+    if wrong := sorted(set(shown) ^ set(SKILLS), key=str):
+        return f"the picture of the loop does not show the skills that Claude uses, each beside its step: {wrong[0]}"
+    if len(shown) != len(SKILLS):
+        return "the picture of the loop shows a skill twice"
+    legend = [(mark.get("class"), after.text) for mark, after in zip(drawn, list(drawn)[1:]) if mark.tag == f"{SVG}g" and mark.get("class") in COLOURS and not mark.findall(f"{SVG}text")]
+    if legend != list(COLOURS.items()):
+        return f"the picture of the loop does not say whose skills a colour means: {legend}"
+    for step, words in NONE_HERE.items():
+        if [beside(float(one.get("y"))) for one in drawn.iter(f"{SVG}text") if one.text == words].count(step) != 1:
+            return f"the picture of the loop does not say at step {step}: {words}"
+    ends = [float(part) for part in drawn.get("viewBox").split()][2:]
+    if [one.text for one in drawn.iter(f"{SVG}text") if not (0 < float(one.get("x")) < ends[0] and 0 < float(one.get("y")) < ends[1])]:
+        return "a word stands outside the picture of the loop"
+    loose = [one.text for one in drawn.findall(f"{SVG}text")]
+    if sorted(loose) != sorted(["You", "Claude", *COLOURS.values(), *NONE_HERE.values(), *LABELS]):
+        return f"the picture of the loop says something that belongs to no step: {loose}"
+    chart = flowchart("")
+    if strange := [line for line in chart.splitlines() if line.strip() and not re.fullmatch(r'flowchart TD|\s*(subgraph [A-Z]+|end|\w+\["[^"]+"\]|\w+ (-->|-- "[^"]+" -->|-\.->|-\. "[^"]+" \.->) \w+)', line)]:
+        return f"a line of the flowchart is neither a box nor an arrow that the checks read: {strange[0].strip()}"
+    nodes = {re.match(r"Step (\d)|[^:,]+", words)[1] or re.match(r"[^:,]+", words)[0]: re.split(", |<br/>", words.partition("<br/>")[2]) for _name, words in re.findall(r'(?m)^\s*(\w+)\["([^"]+)"\]$', chart)}
+    if {where: [name for name in names if name] for where, names in nodes.items()} != {where: skills_at(where) for where in [*map(str, range(1, 10)), "Next run", "Self-improvement"]}:
+        return f"the flowchart does not show the same skills at each step as the picture: {nodes}"
+    ids = dict(re.findall(r'(?m)^\s*(\w+)\["(?:Step )?(\d|Next run|Self-improvement)', chart))
+    ways = sorted((ids.get(start), ids.get(end)) for start, end in re.findall(r"(?m)^\s*(\w+) -[-.][^\n]*> (\w+)$", chart))
+    if wrong := sorted({*ways} ^ {tuple(name.split(",")[0] for name in way) for way in WAYS}, key=str):
+        return f"the flowchart does not have the same arrows as the picture: {wrong}"
+    for words in ("without asking", "only offers them", "in at most three short lines", "At steps 3, 6 and 7 there is none"):
+        if words not in section(loop, "The skills"):
+            return f"the file on the loop does not say about the skills: {words}"
+    return None

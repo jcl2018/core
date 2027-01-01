@@ -176,11 +176,17 @@ def run_of(report):
     return name, summary, now_text, now, marks, steps
 
 
+def with_skills(report, n, facts):
+    """The facts of a step as the page shows them, and under them what its skills found in each pass."""
+    used = passes(field(section(report, f"Step {n}."), "Skills")) if facts else []
+    return facts + [(f"{label}, skills" if label else "Skills", items) for label, items in used]
+
+
 def snapshot(report):
     """What a page showed, kept to mark what is new at the next update: the run, each step's state and lines, and the decisions."""
     name, summary, _now_text, now, _marks, steps = run_of(report)
     return {"run": name,
-            "steps": {str(n): {"state": kind, "lines": [f"{label}: {item}" if label else item for label, items in facts for item in items]}
+            "steps": {str(n): {"state": kind, "lines": [f"{label}: {item}" if label else item for label, items in with_skills(report, n, facts) for item in items]}
                       for n, (kind, facts) in steps.items()},
             "promises": [" | ".join(row[1:3]) for row in promise_rows(section(report, "Step 2."))],
             "delivered": delivered_lines(report, now),
@@ -759,7 +765,7 @@ def view(report, tested="", before=None, status="", alarm="", rails=""):
 
     cards = []
     for n, step, lane, *_rest in steps_of(report):
-        kind, facts = steps[n]
+        kind, facts = steps[n][0], with_skills(report, n, steps[n][1])
         body = ""
         for label, items in facts:
             if label:
@@ -769,7 +775,7 @@ def view(report, tested="", before=None, status="", alarm="", rails=""):
         new = [] if fresh else [f"{label}: {item}" if label else item for label, items in facts for item in items
                                 if (f"{label}: {item}" if label else item) not in old["lines"]]
         for line in new:
-            item = line.split(": ", 1)[1] if re.match(r"Pass \d+: ", line) else line
+            item = line.split(": ", 1)[1] if re.match(r"(Pass \d+|(Pass \d+, s|S)kills): ", line) else line
             body = body.replace(f"<li>{esc(item)}</li>", f'<li class="new">{esc(item)}</li>')
         lines = [f"{label}: {item}" if label else item for label, items in facts for item in items]
         gone = [] if fresh else [line for line in old["lines"] if line not in lines]
