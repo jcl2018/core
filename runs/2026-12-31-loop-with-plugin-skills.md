@@ -6,7 +6,7 @@
 - **Result:** All four promises are kept, and every check passes
 - **Files and lines:** 18 files; about 1,020 lines new and 215 gone, close to half of them test cases
 - **Needs Charlie:** Is the new picture of the loop right, and are the messages in the chat what you wanted?
-- **Now at:** Step 5. Evidence
+- **Now at:** Step 6. Real run
 - **Made with:** core 1.2.0, gstack 1.114.1.0; from step 4: core 1.3.0, gstack 1.114.1.0
 - **Ways back taken:** None
 - **Changed in human-doc:** `2-the-loop.md`: the skills of each step and the choice of the next run. Yes: "yes to both"; `loop.svg`: the picture that Charlie sent. Yes: "yes to both"; `promises.md`: `Shipping, 3` and `The principles file, 2` have other words, `Skills and messages, 1` and `Skills and messages, 2` are new. Yes: "yes to both"
@@ -126,10 +126,10 @@ No old test case goes or changes.
 - **Totals:** 73 of 73 promises pass; 955 of 956 planted faults caught; 171 open gaps, all listed
 - **For accepting:** Each of the 92 new or changed planted faults is caught. Open runs and the ones in other repos keep their form
 - **Against accepting:** Claude has more to write at each step. This session cannot call the plugin skills by name and follows their files instead; a new session can call them
-- **Faults not fixed:** Not yet
-- **Weak checks:** Not yet
-- **Rests on Claude:** Not yet
-- **Warnings passed:** Not yet
+- **Faults not fixed:** [45 planned](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3Afault%20-label%3Aaccepted), [11 accepted](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3Afault%20label%3Aaccepted)
+- **Weak checks:** [90 open](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3A%22weak%20check%22)
+- **Rests on Claude:** [25 things no script can see](https://github.com/jcl2018/core/issues?q=is%3Aissue%20is%3Aopen%20author%3Ajcl2018%20label%3A%22rests%20on%20Claude%22)
+- **Warnings passed:** Work time in one run: 7 of 3 hours, 4 more; Promises: 73 of 60 promises, 13 more; Planted faults: 956 of 400 faults, 556 more; Time for all checks: 402 of 30 seconds, 372 more; Time for all planted faults: 96.2 of 30 minutes, 66.2 more
 - **Short list:** The principles file, 4: merge with The principles file, 7, because both say who decides what. You said yes to that already, and it comes in a later run
 
 ## Step 1. Goal
