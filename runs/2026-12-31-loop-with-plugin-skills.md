@@ -5,8 +5,8 @@
 - **Goal:** "in step 1 to 9, automatcially aply these skills"
 - **Result:** All four promises are kept, and every check passes
 - **Files and lines:** 18 files; about 1,020 lines new and 215 gone, close to half of them test cases
-- **Needs Charlie:** Is the new picture of the loop right, and are the messages in the chat what you wanted?
-- **Now at:** Step 6. Real run
+- **Needs Charlie:** Nothing
+- **Now at:** Step 8. Clean-up
 - **Made with:** core 1.2.0, gstack 1.114.1.0; from step 4: core 1.3.0, gstack 1.114.1.0
 - **Ways back taken:** None
 - **Changed in human-doc:** `2-the-loop.md`: the skills of each step and the choice of the next run. Yes: "yes to both"; `loop.svg`: the picture that Charlie sent. Yes: "yes to both"; `promises.md`: `Shipping, 3` and `The principles file, 2` have other words, `Skills and messages, 1` and `Skills and messages, 2` are new. Yes: "yes to both"
@@ -16,7 +16,7 @@
 
 | # | Decision | Claude recommends | Why | Reply |
 | --- | --- | --- | --- | --- |
-| 1 | Is it right? | Yes | All four promises are kept, and this run already sent you its messages in the new way | - |
+| 1 | Is it right? | Yes | All four promises are kept, and this run already sent you its messages in the new way | "Yes" |
 
 ## The promises of this run
 
@@ -229,9 +229,9 @@ No old test case goes or changes.
 ## Step 6. Real run
 
 - **Who:** Charlie reads the status printout and the real output, and gives the verdict
-- **In short:** -
-- **What happened:** Waiting for Charlie's verdict.
-- **Evidence:** None yet.
+- **In short:** "Yes"
+- **What happened:** Claude sent the new picture of the loop as a file, and the three lines on this step in the chat. It asked whether the picture is right and whether the messages are what was wanted. On 2027-01-01 Charlie answered: "Yes".
+- **Evidence:** `human-doc/loop.svg`, sent as a file, and Charlie's message in the chat of 2027-01-01.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
@@ -239,8 +239,8 @@ No old test case goes or changes.
 ## Step 7. Correction
 
 - **Who:** Charlie says what is wrong; Claude goes back to step 4 or step 2
-- **In short:** -
-- **What happened:** Waiting for Charlie's verdict. There is no correction yet.
+- **In short:** no correction
+- **What happened:** Nothing came back.
 - **Evidence:** None yet.
 - **What changed:** Nothing.
 - **Problems and fixes:** None.
@@ -249,15 +249,15 @@ No old test case goes or changes.
 ## Step 8. Clean-up
 
 - **Who:** Charlie approves the cuts at step 6; Claude deletes what he approved, brings this report up to date and commits the run on its branch
-- **In short:** -
-- **Skills:** -
-- **What happened:** Waiting for Charlie's answer on the cuts.
-- **Evidence:** None yet.
-- **What changed:** Nothing.
+- **In short:** nothing is cut; the run is committed on its branch
+- **Skills:** tech-debt: found one check that is too long, and the same lines in four places (#201); documentation: found nothing to add, `CLAUDE.md`, the help of `run.py` and `CHANGELOG.md` already say how to use it
+- **What happened:** No cut was proposed, so nothing of core is deleted. tech-debt compared the size of every function with `main`. The check of the words for the chat holds every case in 126 lines and stops at the first one that fails, and `run.py` loads other scripts with the same lines in four places. Both work and no cut was approved for them, so they wait as an issue.
+- **Evidence:** `TESTED.md`, the issue #201, and `git log` on the branch `run/2026-12-31-loop-with-plugin-skills`.
+- **What changed:** This report.
 - **Problems and fixes:** None.
-- **Still open:** Nothing.
+- **Still open:** #201.
 - **Proposed deletions:** None
-- **Breaks caught:** No cuts
+- **Breaks caught:** 870 of 871 before, 955 of 956 now
 
 ## Step 9. Ship
 
