@@ -48,31 +48,62 @@
 
 ## The pictures of this run
 
-### How the skills join the loop
+### The skills of each step
 
-Promises: 1, 2, 3, 4
+Promises: 1, 4
 
 | Place | Icon | Name | Note | Look |
 | --- | --- | --- | --- | --- |
-| a1 | doc | The picture | names the skills | you |
+| a1 | doc | The picture | you said yes | you |
+| a2 | list | The rules | the same skills | claude |
 | b1 | play | Steps 1 to 9 | skills by itself | claude |
-| b2 | person | Outside them | only on your word | you |
-| c1 | list | Chat | three short lines | claude |
-| c2 | doc | Run report | what each found | claude |
+| b2 | person | Steps 3 and 6 | you decide | you |
+| c1 | doc | Run report | what each found | claude |
+
+| From | To | Word | Look |
+| --- | --- | --- | --- |
+| a1 | a2 | - | good |
+| a2 | b1 | - | good |
+| a2 | b2 | none | good |
+| b1 | c1 | - | good |
+
+| Mark | Where | What it says | Result |
+| --- | --- | --- | --- |
+| 1 | a2 | A skill at another step than you said yes to fails. | pass |
+| 2 | b1>c1 | A step that ends with a skill left out, and no reason, fails. | pass |
+| 3 | b1 | A run that jumps over a step, or over a skill of every run, fails. | pass |
+| 4 | a2>b2 | A skill that takes part where you decide fails. | pass |
+| 5 | c1 | Old findings that are told again after a way back fail. | pass |
+| 6 | a1>a2 | A skill that stands only in the picture or only in the rules fails. | pass |
+| 7 | a1 | A box, a word or an arrow that belongs to nobody fails. | pass |
+
+### What you hear in the chat
+
+Promises: 2, 3
+
+| Place | Icon | Name | Note | Look |
+| --- | --- | --- | --- | --- |
+| a1 | play | Steps 1 to 9 | start and end | claude |
+| a2 | list | Other moments | next run, a bug | claude |
+| b1 | doc | Three lines | as on the page | claude |
+| b2 | list | The offer | what each gives | claude |
+| c1 | person | Steps 3 and 6 | what you decide | you |
+| c2 | person | Your word | then it runs | you |
 
 | From | To | Word | Look |
 | --- | --- | --- | --- |
 | a1 | b1 | - | good |
-| a1 | b2 | - | good |
+| a2 | b2 | - | good |
 | b1 | c1 | - | good |
-| b1 | c2 | - | good |
+| b2 | c2 | - | good |
 
 | Mark | Where | What it says | Result |
 | --- | --- | --- | --- |
-| 1 | b1>c2 | A skill of every run that is missing in the report fails. | pass |
-| 2 | b1>c1 | A step without its message fails. | pass |
-| 3 | a1>b2 | A skill that runs there without a word of Charlie fails. | pass |
-| 4 | a1>b1 | A skill in the picture and not in the rules fails, and the other way round. | pass |
+| 1 | a1>b1 | A step without its message, or a fourth line, fails. | pass |
+| 2 | b1 | A new or aborted run with no word, or the wrong next step, fails. | pass |
+| 3 | b1>c1 | A stop that does not say what it needs from you fails. | pass |
+| 4 | b2>c2 | A skill that runs there without your word fails. | pass |
+| 5 | a2>b2 | An offer that is missing after a merge, or comes twice, fails. | pass |
 
 ## What went wrong
 
