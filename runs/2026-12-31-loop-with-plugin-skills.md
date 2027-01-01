@@ -262,11 +262,11 @@ No old test case goes or changes.
 ## Step 9. Ship
 
 - **Who:** Claude, after Charlie's "right" at step 6
-- **In short:** -
-- **Skills:** -
-- **What happened:** Waiting for Charlie's verdict at step 6.
-- **Evidence:** None yet.
-- **What changed:** Nothing.
-- **Problems and fixes:** None.
-- **Still open:** Nothing.
-- **Pull request:** None yet.
+- **In short:** `/gstack-ship`: nothing private and no check made weaker; version 1.3.0 goes to main
+- **Skills:** deploy-checklist: found nothing that stops it, and how to undo it stands in the pull request; stakeholder-update: not run, nobody else has to know; /gstack-ship: found five texts that are not exact (#202, #203)
+- **What happened:** deploy-checklist went through what has to be true before the merge: the checks, the reading, the faults that are open, the way back and the note in `CHANGELOG.md`. `/gstack-ship` compared the branch with `main`, listed every check that changed, searched the branch for private things and ran the test command. A reader with a clean context compared every text with the scripts. `python test.py merge` runs every check once more and merges only when all pass; it sets the tag 1.3.0.
+- **Evidence:** `python test.py merge` merges only when all 73 promises pass. `python loop/scripts/adopt.py check .` finds nothing private. The pull request below.
+- **What changed:** Only this report.
+- **Problems and fixes:** The reader found five texts that are not exact after the verdict, so they are planned for another run: #202 and #203.
+- **Still open:** #201, #202 and #203.
+- **Pull request:** https://github.com/jcl2018/core/pull/204
