@@ -6,7 +6,7 @@
 - **Result:** Both promises are kept, and every check passes
 - **Files and lines:** 24 files; about 1,230 lines new and 700 taken out, most of them step numbers
 - **Needs Charlie:** Nothing
-- **Now at:** Step 9. Clean-up
+- **Now at:** Step 10. Ship
 - **Made with:** core 1.1.1, gstack 1.114.1.0; from step 5: core 1.2.0, gstack 1.114.1.0
 - **Ways back taken:** None
 - **Changed in human-doc:** `1-your-control.md`: two step numbers, and that you see old test cases at step 3. Yes: "yes, merge them and replace the draft". `2-the-loop.md`: nine steps, and the table that says where an idea goes. Yes: "also in the principle write down". `3-guardrails.md`: the message at step 7 is at step 6 now, twice. Yes: "yes, merge them and replace the draft". `loop.svg`: the new picture of the loop. Yes: "update that artifact chart to reflect these changes". `promises.md`: two new promises, The principles file, 9 and The principles file, 10. In these only the step number or the count of steps changed: The principles file, 8; The status printout, 2; The status printout, 5; The status printout, 13; What is tested, 4; What is tested, 5; What is tested, 6; The tests, 1; The tests, 4; The tests, 5; Shipping, 1; Shipping, 2; Shipping, 3; Shipping, 4; Runs side by side, 3; Other repos, 2; The guardrails, 1. Yes: "right yes to both"
@@ -243,7 +243,7 @@ Promises: 2
 - **Who:** Charlie approves the cuts at step 7; Claude deletes what he approved, brings this report up to date and commits the run on its branch
 - **In short:** nothing is cut; the run is committed on its branch
 - **What happened:** No cut was proposed, so nothing is deleted. The six planted faults have their new names, with Charlie's yes. Merging "The principles file, 4" with "The principles file, 7" belongs to a later run.
-- **Evidence:** `TESTED.md`. `git log` on the branch `run/2026-12-31-one-question-then-build`.
+- **Evidence:** `TESTED.md`. It shows one check as failed, the one on old test cases that go, because the pass over the planted faults ran before Charlie's yes; with the yes that check passes. `git log` on the branch `run/2026-12-31-one-question-then-build`.
 - **What changed:** This report.
 - **Problems and fixes:** None.
 - **Still open:** Nothing.
@@ -253,10 +253,10 @@ Promises: 2
 ## Step 10. Ship
 
 - **Who:** Claude, after Charlie's "right" at step 7
-- **In short:** Not yet.
-- **What happened:** Waiting for Charlie's verdict at step 7.
-- **Evidence:** Not yet.
-- **What changed:** Not yet.
-- **Problems and fixes:** Not yet.
-- **Still open:** Not yet.
-- **Pull request:** Not yet.
+- **In short:** `/gstack-ship`: nothing private and no check made weaker without the yes; version 1.2.0 goes to main
+- **What happened:** `/gstack-ship` compared the branch with `main`, listed every check that changed, searched the branch for private things and ran the test command. A reader with a clean context compared every text with the scripts: no old step number is left. `python test.py merge` runs every check once more and merges only when all pass; it sets the tag 1.2.0.
+- **Evidence:** `python test.py merge` merges only when all 71 promises pass. `python loop/scripts/adopt.py check .` finds nothing private. The pull request below.
+- **What changed:** Only this report.
+- **Problems and fixes:** The reader found three small mismatches after the verdict, so they are planned for another run: #194, #195 and #196.
+- **Still open:** #194, #195 and #196.
+- **Pull request:** https://github.com/jcl2018/core/pull/197
