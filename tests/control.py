@@ -7,6 +7,7 @@ import contextlib
 import importlib.util
 import inspect
 import io
+import json
 import re
 import subprocess
 import sys
@@ -1290,21 +1291,30 @@ def skills_reason(text):
         for good in (found_line(n), f"Pass 1: nothing | Pass 2: {found_line(n)}", *([] if always == first else [found_line(n, **{key: "not run, there was no need"})])):
             if why := script.unsaid(made_up("Step 9. Ship", {n: good}), str(n)):
                 return f"a report that says what each skill of step {n} found is refused: {why}"
-        for bad, what in (("; ".join(found_line(n).split("; ")[1:]) or "-", "leaves one out"), ("-", "says nothing"), ("None", "says none"), (found_line(n, **{key: "not run"}), "does not say why one did not run"), (found_line(n, **{key: "Not run."}), "does not say why one did not run"), (found_line(n, **{key: "what it found, or not run and why"}), "still has the words of the form"), *((found_line(n, **{key: other}), f"says in other words that one did not run: {other}") for other in ("skipped, no time", "did not run, no time", "didn't run, no time", "none", "n/a", "not needed", "later")), (found_line(n, **{key: "<two gaps>"}), "still has a place to fill in"), (found_line(n, **{key: " "}), "names one without a word"),
+        for bad, what in (("; ".join(found_line(n).split("; ")[1:]) or "-", "leaves one out"), ("-", "says nothing"), ("None", "says none"), (found_line(n, **{key: "not run"}), "does not say why one did not run"), (found_line(n, **{key: "Not run."}), "does not say why one did not run"), (found_line(n, **{key: "found ..., or not run, and why"}), "still has the words of the form"), *((found_line(n, **{key: other}), f"says in other words that one did not run: {other}") for other in ("skipped, no time", "did not run, no time", "was not run, no time", "could not be called", "none", "n/a", "not yet", "two gaps", "found", "Found.")), (found_line(n, **{key: "<two gaps>"}), "still has a place to fill in"), (found_line(n, **{key: " "}), "names one without a word"),
                           (f"{found_line(n)}; made-up-skill: found-more", "names one that is not of this step"), (f"Pass 1: {found_line(n)} | Pass 2: -", "says nothing about the last pass"), (f"{found_line(n)}; {found_line(n)}", "names one twice")):
             if not script.unsaid(made_up("Step 9. Ship", {n: bad}), str(n)):
                 return f"a run may leave step {n} although its report {what}"
         own = re.search(rf"(?ms)^## Step {n}\. .*?(?=^## |\Z)", whole)[0]
+        left = lambda words: whole.replace(own, re.sub(r"(?m)^- \*\*Skills:\*\* .*", "- **Skills:** -", own).replace(f"fact-{n}-a; fact-{n}-b", words))
+        if script.unsaid(left('Skipped, Charlie said "go on without it"'), str(n)) or not script.unsaid(left("Skipped, no time"), str(n)):
+            return f"at step {n}, which Charlie skipped, the report has to say what the skills found, or a step is skipped without his words"
         if not script.unsaid(whole.replace(own, re.sub(r"(?m)^- \*\*Skills:\*\* .*\n", "", own)), str(n)):
             return f"a run may leave step {n} although its report has no place for the skills there"
         if script.unsaid(re.sub(r"(?m)^- \*\*Skills:\*\* .*\n", "", whole), str(n)):
             return "a run from before the skills is held to them"
-    if script.unsaid(made_up("Step 9. Ship"), "3") or not script.unsaid(made_up("Step 9. Ship").replace("- **In short:** fact-3-a", "- **Skills:** write-spec: it said yes\n- **In short:** fact-3-a"), "3"):
+    if not script.unsaid(made_up("Step 9. Ship").replace("fact-3-a", "Skipped, no time"), "3"):
+        return "the yes is skipped without Charlie's words"
+    if script.unsaid(made_up("Step 9. Ship"), "3") or not script.unsaid(made_up("Step 9. Ship").replace("- **In short:** fact-3-a", "- **Skills:** write-spec: found a yes\n- **In short:** fact-3-a"), "3"):
         return "a skill may take part in Charlie's decision at step 3"
     html = load_page().build(made_up("Step 5. Evidence"))
     for n in (1, 2, 4, 5):  # at the step where the run is now, too
         if [name for name in skills_at(n) if f"found-{name.strip('/')}" not in card(html, n)]:
             return f"the page does not show at step {n} what its skills found"
+    page, twice = load_page(), made_up("Step 5. Evidence", {4: f"Pass 1: {found_line(4, debug='found-once')} | Pass 2: {found_line(4)}"})
+    newer = page.build(twice.replace("found-testing-strategy", "found-more"), before=page.snapshot(twice))
+    if "found-once" not in card(newer, 4) or '<li class="new">testing-strategy: found-more</li>' not in card(newer, 4) or '<li class="new">debug' in card(newer, 4) or "Nothing in the steps" in newer:
+        return "the page does not mark what a skill found since the last time, or shows only the last pass"
     for path in reports():
         report = path.read_text(encoding="utf-8")
         if path.name == "TEMPLATE.md" or not new_rules(path.name, SKILLS_RUN):
@@ -1352,6 +1362,8 @@ def k_chat(text):
         seen = {}
         for n, name in list(script.STEPS.items())[1:6] + [("7", "Correction"), ("4", "Build"), ("5", "Evidence"), ("6", "Real run"), ("8", "Clean-up"), ("9", "Ship"), ("finished", "")]:
             before = script.last_step(script.read_log(script.log_of(report)))
+            if n == "6":  # another question than at step 3
+                report.write_text(report.read_text(encoding="utf-8").replace("needs-one", "needs-two"), encoding="utf-8")
             lines = [line for line in chat_of(script, report, n).splitlines() if line and not line.startswith("{")]
             now = report.read_text(encoding="utf-8")
             if len(lines) != 3 or max(map(len, lines)) > script.LONGEST:
@@ -1360,7 +1372,7 @@ def k_chat(text):
                 return f"the words for the chat do not open with the line of the page: {lines[0]}"
             if [skill for skill in skills_at(n) if skill not in lines[0]]:
                 return f"the words for the chat do not say which skills step {n} will use: {lines[0]}"
-            if n in ("3", "6") and "needs-one" not in lines[0]:
+            if n in ("3", "6") and ("needs-one" if n == "3" else "needs-two") not in lines[0]:
                 return f"at step {n} the words for the chat do not say what it needs from Charlie"
             if [word for word in (f"{before}, {script.STEPS[before]}", f"fact-{before}-a", f"fact-{before}-b", *(f"{skill}: found-{skill.strip('/')}" for skill in skills_at(before))) if word not in lines[1]]:
                 return f"the words for the chat do not say what was done at step {before} and what each skill found: {lines[1]}"
@@ -1389,17 +1401,41 @@ def k_chat(text):
         again()  # 1: no step is jumped over
         if "step 5" not in refused(script.main, ["step", "6", str(report)]):
             return "the script lets a run jump over a step"
-        report.write_text(report.read_text(encoding="utf-8").replace("fact-5-a; fact-5-b", "Skipped, Charlie said so"), encoding="utf-8")
+        report.write_text(report.read_text(encoding="utf-8").replace("fact-5-a; fact-5-b", "Skipped, no time"), encoding="utf-8")
+        if "his words" not in refused(script.main, ["step", "6", str(report)]):
+            return "the script lets a run skip a step without Charlie's words"
+        report.write_text(report.read_text(encoding="utf-8").replace("Skipped, no time", 'Skipped, Charlie said "go on without it"'), encoding="utf-8")
         if said := refused(script.main, ["step", "6", str(report)]):
             return f"a step that Charlie skipped stops the run: {said}"
-        for empty in ("Nothing", "None.", "-", "<what Charlie has to answer>"):  # 6: a stop says what it needs
+        line = lambda step, **more: json.dumps({"at": "2026-01-02T10:00:00+00:00", "step": step, "turn": "Charlie" if step in "1367" else "Claude", "steps": 9, **more}) + "\n"
+        script.log_of(report).write_text("".join(map(line, "46")) + line("7"), encoding="utf-8")
+        if "step 4 or step 2" not in refused(script.main, ["step", "8", str(report)]):
+            return "the script lets a run go on to the clean-up after Charlie said that it is not right"
+        script.log_of(report).write_text("".join(map(line, "4674")), encoding="utf-8")
+        text = report.read_text(encoding="utf-8").replace("fact-4-a; fact-4-b", "Pass 1: old | Pass 2: new").replace("**Skills:** testing", "**Skills:** Pass 2: testing")
+        report.write_text(text, encoding="utf-8")
+        if "step 5" not in refused(script.main, ["step", "6", str(report)]):
+            return "a step that Charlie skipped once is skipped again after a way back"
+        script.log_of(report).write_text("".join(map(line, "46745")), encoding="utf-8")
+        report.write_text(text.replace('Skipped, Charlie said "go on without it"', 'Pass 1: Skipped, Charlie said "go on without it" | Pass 2: done').replace("**Skills:** code-review", "**Skills:** Pass 2: code-review"), encoding="utf-8")
+        if said := refused(script.main, ["step", "6", str(report)]):
+            return f"a run cannot go on from a step that was skipped in the first pass: {said}"
+        for empty in ("Nothing", "Nothing now. The decisions are answered.", "nothing yet", "None.", "waiting for step 5", "-", "<what Charlie has to answer>"):  # 6: a stop says what it needs
             again()
             script.log_of(report).write_text(script.log_of(report).read_text(encoding="utf-8").replace('"4"', '"5"'), encoding="utf-8")
             report.write_text(report.read_text(encoding="utf-8").replace("needs-one", empty), encoding="utf-8")
             if "Needs Charlie" not in refused(script.main, ["step", "6", str(report)]):
                 return f"a run may stop for Charlie without saying what it needs: {empty}"
-        quoted = made_up("Step 5. Evidence", {4: found_line(4, debug='they wrote "x; y | z" there')}).replace("fact-4-a; fact-4-b", 'fact-4-a; they said "a | b; c"')  # 8: the same words as on the page
-        if script.unsaid(quoted, "4") or 'they said "a | b; c"' not in script.what_was_done(quoted, "4") or 'debug: they wrote "x; y | z" there' not in script.what_was_done(quoted, "4"):
+        again()
+        script.log_of(report).write_text(line("3", asks="needs-one") + line("5"), encoding="utf-8")
+        if "the same words" not in refused(script.main, ["step", "6", str(report)]):
+            return "at step 6 a run asks Charlie again what it asked at step 3"
+        again()
+        chat_of(script, report, "5"), chat_of(script, report, "6")
+        if script.read_log(script.log_of(report))[-1].get("asks") != "needs-one":
+            return "the log does not keep what a run asked Charlie"
+        quoted = made_up("Step 5. Evidence", {4: found_line(4, debug='found "x; y | z" there')}).replace("fact-4-a; fact-4-b", 'fact-4-a; they said "a | b; c"')  # 8: the same words as on the page
+        if script.unsaid(quoted, "4") or 'they said "a | b; c"' not in script.what_was_done(quoted, "4") or 'debug: found "x; y | z" there' not in script.what_was_done(quoted, "4"):
             return "the words for the chat cut a quote that the page shows whole"
         again()  # 5: a limit ends the work at the next step
         subprocess.run(["git", "-C", folder, "switch", "-q", "-c", f"run/{report.stem}"], check=True)
@@ -1414,7 +1450,7 @@ def k_chat(text):
         lines = chat_of(script, report, "5").splitlines()
         if "debug" in " ".join(lines[1:]):
             return "the words for the chat name a skill that did not run"
-        for bad, what in (({4: "-"}, "a step without a word on its skills"), ({4: found_line(4, debug="long " * 120)}, "a long text")):
+        for bad, what in (({4: "-"}, "a step without a word on its skills"), ({4: found_line(4, debug="found " + "long " * 120)}, "a long text")):
             fill("Step 4. Build", **{"done": bad})
             script.log_of(report).unlink()
             script.append(report, [{"at": "2026-01-02T10:00:00+00:00", "step": "4", "turn": "Claude", "steps": 9}])
@@ -1503,7 +1539,12 @@ def drawn_reason():
     ends = [float(part) for part in drawn.get("viewBox").split()][2:]
     if [one.text for one in drawn.iter(f"{SVG}text") if not (0 < float(one.get("x")) < ends[0] and 0 < float(one.get("y")) < ends[1])]:
         return "a word stands outside the picture of the loop"
+    loose = [one.text for one in drawn.findall(f"{SVG}text")]
+    if sorted(loose) != sorted(["You", "Claude", *COLOURS.values(), *NONE_HERE.values(), *LABELS]):
+        return f"the picture of the loop says something that belongs to no step: {loose}"
     chart = flowchart("")
+    if strange := [line for line in chart.splitlines() if line.strip() and not re.fullmatch(r'flowchart TD|\s*(subgraph [A-Z]+|end|\w+\["[^"]+"\]|\w+ (-->|-- "[^"]+" -->|-\.->|-\. "[^"]+" \.->) \w+)', line)]:
+        return f"a line of the flowchart is neither a box nor an arrow that the checks read: {strange[0].strip()}"
     nodes = {re.match(r"Step (\d)|[^:,]+", words)[1] or re.match(r"[^:,]+", words)[0]: re.split(", |<br/>", words.partition("<br/>")[2]) for _name, words in re.findall(r'(?m)^\s*(\w+)\["([^"]+)"\]$', chart)}
     if {where: [name for name in names if name] for where, names in nodes.items()} != {where: skills_at(where) for where in [*map(str, range(1, 10)), "Next run", "Self-improvement"]}:
         return f"the flowchart does not show the same skills at each step as the picture: {nodes}"

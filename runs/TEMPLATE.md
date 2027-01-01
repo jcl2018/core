@@ -8,7 +8,7 @@ How to fill this in:
 - Keep every heading and every field name as written, because `python test.py` checks them.
 - `python run.py open` makes this copy and starts the log of the run's times. Move the run with `python run.py step`, which also writes "Now at", and bring the report up to date every time: the page is built from it with `python page.py`. A step that has not happened yet says: Waiting for <what>.
 - "In short" holds two to four short facts for the step's box on the page, split by "; ". After a way back, write: Pass 1: fact; fact | Pass 2: fact. Write - while there is nothing to show, and start with the word Skipped for a step that was skipped.
-- "Skills" says for each skill of the step what it found, in a few words, split by "; ", or: not run, and why. After a way back: Pass 1: ... | Pass 2: ... . The run does not leave the step before that, and the chat and the page show it.
+- "Skills" says for each skill of the step "found" and what, in a few words, or "not run" and why, split by "; ". After a way back: Pass 1: ... | Pass 2: ... . The run does not leave the step before that, and the chat and the page show it.
 - Every hole the checker finds in the checks becomes an issue with `python run.py find`, and its number stands here.
 - At step 3 describe the pictures of the run in the part "The pictures of this run": one ### part for each picture. A place is a row a to e and a column 1 to 3. An icon is one of the names in `page.py`. A number is a test case, or an issue such as #7, and stands at a box (a1) or on an arrow (a1>a2). A promise without a picture gets a line: Not drawn: 9, because ...
 - At step 2 write one row in "Where each idea goes" for each idea and each bug, with the closest promise as `Topic, number`, or None: and why. Where it goes is one of: A part is missing: promise 1; The words don't fit: promise 1; Two say the same: promise 1; No promise: promise 1; Not sure. The number is the one the promise has in this run. The last four wait for Charlie's words before the build.
@@ -103,7 +103,7 @@ Promises: <the numbers of the promises that share it>
 
 - **Who:** Charlie
 - **In short:** <two to four short facts for the page>
-- **Skills:** <brainstorm: what it found, or not run and why; product-brainstorming: what it found, or not run and why; competitive-brief: what it found, or not run and why>
+- **Skills:** <brainstorm: found ..., or not run, and why; product-brainstorming: found ..., or not run, and why; competitive-brief: found ..., or not run, and why>
 - **What happened:** <what Charlie asked for, with his words in quotes>
 - **Evidence:** <where the words came from>
 - **What changed:** <files or decisions, or Nothing>
@@ -114,7 +114,7 @@ Promises: <the numbers of the promises that share it>
 
 - **Who:** Claude
 - **In short:** <two to four short facts for the page>
-- **Skills:** <write-spec: what it found, or not run and why; synthesize-research: what it found, or not run and why>
+- **Skills:** <write-spec: found ..., or not run, and why; synthesize-research: found ..., or not run, and why>
 - **What happened:** <how many promises were drafted, and any that Charlie questioned>
 - **Evidence:** <the table below, and when each column was filled in>
 - **What changed:** <files or decisions, or Nothing>
@@ -139,7 +139,7 @@ Promises: <the numbers of the promises that share it>
 
 - **Who:** Claude
 - **In short:** <two to four short facts for the page>
-- **Skills:** <testing-strategy: what it found, or not run and why; system-design: what it found, or not run and why; architecture: what it found, or not run and why; debug: what it found, or not run and why; /build-check: what it found, or not run and why>
+- **Skills:** <testing-strategy: found ..., or not run, and why; system-design: found ..., or not run, and why; architecture: found ..., or not run, and why; debug: found ..., or not run, and why; /build-check: found ..., or not run, and why>
 - **What happened:** <which tests were written and what was built>
 - **Failed first:** <what the new test case of each promise that is new, changed or misses a part said before the build, as 1: "its words"; 2: "its words">
 - **Evidence:** <the test output after the build, and what /build-check found>
@@ -152,7 +152,7 @@ Promises: <the numbers of the promises that share it>
 
 - **Who:** Claude, with a checker that has a clean context
 - **In short:** <two to four short facts for the page>
-- **Skills:** <code-review: what it found, or not run and why; /review: what it found, or not run and why>
+- **Skills:** <code-review: found ..., or not run, and why; /review: found ..., or not run, and why>
 - **What happened:** <what the checker read and found, the real run, and that this report was then written>
 - **Evidence:** <the test output, what /review found, the checker's verdicts, and where the real output is>
 - **What changed:** <fixes made after the checker's report>
@@ -183,7 +183,7 @@ Promises: <the numbers of the promises that share it>
 
 - **Who:** Charlie approves the cuts at step 6; Claude deletes what he approved, brings this report up to date and commits the run on its branch
 - **In short:** <two to four short facts for the page>
-- **Skills:** <tech-debt: what it found, or not run and why; documentation: what it found, or not run and why>
+- **Skills:** <tech-debt: found ..., or not run, and why; documentation: found ..., or not run, and why>
 - **What happened:** <Waiting for Charlie's answer on the cuts; later, his answer in his words and what was deleted>
 - **Evidence:** <None yet; later, the test output after the deletions>
 - **What changed:** <Nothing until Charlie approves; later, each thing deleted>
@@ -196,7 +196,7 @@ Promises: <the numbers of the promises that share it>
 
 - **Who:** Claude, after Charlie's "right" at step 6
 - **In short:** <two to four short facts for the page>
-- **Skills:** <deploy-checklist: what it found, or not run and why; stakeholder-update: what it found, or not run and why; /gstack-ship: what it found, or not run and why>
+- **Skills:** <deploy-checklist: found ..., or not run, and why; stakeholder-update: found ..., or not run, and why; /gstack-ship: found ..., or not run, and why>
 - **What happened:** <Waiting for Charlie's verdict at step 6; later, what /gstack-ship and the merge did, or Skipped because ...>
 - **Evidence:** <None yet; later, the output of /gstack-ship>
 - **What changed:** <Nothing until Charlie says "right"; later, the branch that was pushed and the merge into main>

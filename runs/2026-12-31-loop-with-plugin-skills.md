@@ -104,7 +104,7 @@ No old test case goes or changes.
 
 - **Who:** Claude
 - **In short:** two changed; two new
-- **Skills:** write-spec: three cases that nobody named, a step taken twice, a skill that cannot be called and a run of another repo; synthesize-research: not run, there was one message
+- **Skills:** write-spec: found three cases that nobody named, a step taken twice, a skill that cannot be called and a run of another repo; synthesize-research: not run, there was one message
 - **What happened:** Claude compared the wish with the promises there are. The picture that Charlie sent is the plan: "every run" always runs, and the others run when the words beside them apply.
 - **Evidence:** The table below.
 - **What changed:** Nothing.
@@ -132,11 +132,11 @@ No old test case goes or changes.
 
 - **Who:** Claude
 - **In short:** each step has its skills in the rules, the report, the chat and the picture
-- **Skills:** testing-strategy: two gaps; system-design: one list for all; architecture: the script reads that list; debug: not run, each cause was clear; /build-check: all checks green
+- **Skills:** testing-strategy: found two gaps; system-design: found that one list serves all; architecture: found that the script can read that list; debug: not run, each cause was clear; /build-check: found nothing, all checks are green
 - **What happened:** Claude wrote the four checks first and saw them fail. Then it put the 22 skills of the picture into one table in the rules, which the script reads. The report has a field for them, and the script lets no run leave a step before the field is filled. It prints the lines for the chat, and the page shows the same words. The picture is drawn again after the one that Charlie sent. testing-strategy found that a run of another repo and a question too long for the chat had no test case. This session began before the plugins were installed and cannot call their skills by name, so Claude read the file of each one and followed it.
 - **Evidence:** All 73 checks pass, and each of the 79 new or changed planted faults is caught.
-- **Failed first:** `h3`: "the script does not know the skills of the steps"; `p2`: "the picture of the loop does not show the skills that Claude uses, each beside its step"; `k_chat`: "PRINCIPLES.md does not say about the chat: at most three short lines"; `k_offer`: "PRINCIPLES.md does not say about the skills outside the nine steps: only after Charlie's word"
-- **Gate:** `gstack-ship-preflight` ran the checks: pass, with a note and no stop.
+- **Failed first:** 1: "the script does not know the skills of the steps"; 2: "PRINCIPLES.md does not say about the chat: at most three short lines"; 3: "PRINCIPLES.md does not say about the skills outside the nine steps: only after Charlie's word"; 4: "the picture of the loop does not show the skills that Claude uses, each beside its step"
+- **Gate:** Would ship. It took no new file of checks from the branch of a run, so the new checks moved into `tests/control.py`
 - **What changed:** `PRINCIPLES.md`, `CLAUDE.md`, `run.py`, `page.py`, `runs/TEMPLATE.md`, `test.py`, `breaks.py`, `tests/control.py`, `tests/adopt.py`, `CHANGELOG.md` (1.3.0), and `2-the-loop.md`, `loop.svg` and `promises.md` in `human-doc`. The finished report of the run before came along.
 - **Problems and fixes:** The gate takes no new file of checks from the branch of a run, so the new checks stand in `tests/control.py`. Older checks that use a made-up run now give it a form without skills, and they still look at the same things. Older planted faults on the picture kept their names and were aimed at the new one.
 - **Still open:** Nothing.

@@ -50,7 +50,6 @@ YES = re.compile(r'Yes: ["\u201c](?!\W*(?:no|nope|not yet|not now|never|don.t|hi
 NO = re.compile(r'No: ["\u201c](?!\W*his words|\W*their words)[^"\u201c\u201d<>]*\w[^"\u201c\u201d<>]*["\u201d]', re.I)  # an answer too: that test case stays as it is
 OVER = ("finished", "stopped")
 LONGEST = 400  # letters in one line for the chat
-NOT_RUN = re.compile(r"(?i)((did not|didn.t) run|skipped|not (needed|used|applicable)|no (time|need)|n/?a)\b|(none|later|unused)\W*$")  # a skill did not run, in other words than "not run, and why"
 WHY_MISSED = "Why no test case caught it:"  # the line that every fault has to answer
 HARD, WARNS = "Hard limit", "Warning"  # the two kinds of lines in 3-guardrails.md
 OF_TESTS = PROMISES, FAULTS, CHECKS, PLANTED = ("Promises", "Planted faults", "Time for all checks", "Time for all planted faults")
@@ -112,25 +111,33 @@ def what_was_done(text, step):
     return f"Done: step {step}, {STEPS[step]}: {'; '.join(told_at(text, step, 'In short')[1])}." + (f" Skills: {ran}." if ran else " No skill ran." if skills_of(step) else "")
 
 
+def skipped(text, step):
+    """Whether the last pass through a step says that Charlie skipped it, with his words in quotes, and whether it says that it was skipped at all."""
+    short = "; ".join(told_at(text, step, "In short")[1])
+    return bool(re.match(r'(?i)skipped\b.*"[^"]*\w[^"]*"', short)), short.lower().startswith("skipped")
+
+
 def unsaid(text, step, back=False, visit=1):
     """Why a run may not leave a step yet: its report says what was done there, and of every skill of the step what it found or why it did not run.
 
     One of every run has to run before the run goes on. Only a run that goes back may leave it out, with the reason. A later visit has words of its own."""
     if "- **Skills:**" not in text or step not in STEPS:
         return None  # a run that began before the steps had their skills
-    told, rows = found_by(text, step), skills_of(step)
+    told, rows, (his, left_out) = found_by(text, step), skills_of(step), skipped(text, step)
+    if left_out and not his:
+        return f"step {step} of its report says that it was skipped, and does not quote his words. Only Charlie can skip a step"
     names = [row[1] for row in rows]
     if strange := next((name for name, _words in told if name not in names), None):
         return f'"{strange}" is no skill of step {step}. Only the skills are split by "; "'
-    for _where, name, _whose, when, _gives in rows:
+    for _where, name, _whose, when, _gives in rows if not his else []:
         words = [words for one, words in told if one == name]
-        if len(words) != 1 or not re.search(r"\w", re.sub(r"(?i)^not run\b", "", words[0])) or "<" in words[0] or words[0].startswith("what it found") or NOT_RUN.match(words[0]):
-            return f"step {step} of its report does not say once what {name} found, or: {name}: not run, and why"
+        if len(words) != 1 or not re.match(r"(?i)(found|not run)\b(?! \.\.\.).*\w", words[0]) or "<" in words[0]:
+            return f'step {step} of its report does not say once "{name}: found ...", or "{name}: not run, and why"'
         if when == "every run" and not back and words[0].lower().startswith("not run"):
             return f"{name} runs at step {step} in every run, and its report says that it did not"
     if not told_at(text, step, "In short")[1]:
         return f"step {step} of its report does not say in short what was done"
-    for name in ("In short", *(["Skills"] if rows else [])):
+    for name in ("In short", *(["Skills"] if rows and not his else [])):
         if visit > 1 and told_at(text, step, name)[0] != f"Pass {visit}":
             return f'the run is at step {step} for the {visit}. time, and "{name}" there does not say it: Pass 1: ... | Pass {visit}: ...'
     return f"the words on step {step} are too long for the chat: {len(what_was_done(text, step))} letters, and {LONGEST} are allowed" if len(what_was_done(text, step)) > LONGEST else None
@@ -141,14 +148,21 @@ def stays_at(text, log, step):
     last = last_step(log)
     if "- **Skills:**" not in text or last not in STEPS:
         return None
-    path = [row["step"] for row in log if row["step"] != "aborted"]
-    if left_out := unsaid(text, last, step in STEPS and int(step) < int(last), sum(one == last and (n == 0 or path[n - 1] != last) for n, one in enumerate(path))):
+    path = [0, *(int(row["step"]) for row in log if row["step"] in STEPS)]
+    came = lambda n: sum(a < n <= b or b == n < a for a, b in zip(path, path[1:]))  # how many times the run came to a step, or went past it
+    if left_out := unsaid(text, last, step in STEPS and int(step) < int(last), came(int(last))):
         return left_out
+    if STEPS[last] == "Correction" and step not in ("4", "2"):
+        return "a correction leads back: to step 4 or step 2"
     for between in range(int(last) + 1, int(step) if step in STEPS else len(STEPS) + 1):
-        if STEPS[str(between)] != "Correction" and not (told_at(text, between, "In short")[1] or [""])[0].lower().startswith("skipped"):
-            return f"step {between}, {STEPS[str(between)]}, comes first. Only Charlie can skip a step"
-    if step in STEPS and STEPS[step] in CHARLIES and re.match(r"(?i)(nothing|none|waiting|-|<.*|)\W*$", page_script().field(text, "Needs Charlie")):
-        return f'the line "Needs Charlie" in the summary does not say what step {step} needs from Charlie'
+        if STEPS[str(between)] != "Correction" and not (skipped(text, between)[0] and told_at(text, between, "In short")[0] in (f"Pass {came(between) + 1}", *([""] if not came(between) else []))):
+            return f"step {between}, {STEPS[str(between)]}, comes first. Only Charlie can skip a step, and its report quotes his words"
+    if step in STEPS and STEPS[step] in CHARLIES:
+        asks = page_script().field(text, "Needs Charlie")
+        if re.match(r"(?i)(nothing|none|waiting|not yet)\b|\W*$|<", asks):
+            return f'the line "Needs Charlie" in the summary does not say what step {step} needs from Charlie'
+        if (stop := next((row for row in reversed(log) if row.get("asks")), None)) and stop["step"] != step and stop["asks"] == asks:
+            return f'the line "Needs Charlie" in the summary has the same words as at step {stop["step"]}'
     return None
 
 
@@ -381,6 +395,8 @@ def move(report, step, done=None, of=None, what=None, **more):
         row["turn"] = "Charlie" if step == "aborted" or steps[step] in CHARLIES else "Claude"
     if not log and steps is STEPS:
         row["steps"] = len(STEPS)
+    if step in steps and steps[step] in CHARLIES and "- **Skills:**" in text:
+        row["asks"] = page_script().field(text, "Needs Charlie")
     row.update(more)
     if row.get("turn") == "Claude":  # it works while a job waits: the line is Claude's own, and says what waits
         row.update(waiting(report))
