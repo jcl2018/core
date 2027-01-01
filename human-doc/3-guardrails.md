@@ -14,7 +14,7 @@ Two words you will meet: a check is a test case that a script runs. A planted fa
 
 ## The list
 
-A hard limit stops the run or refuses the next one; the one for private things only keeps them from going out, and the two for this computer only let the next heavy work wait. A warning only warns: the run goes on, and the page and the message at step 7 say which number was passed and by how much.
+A hard limit stops the run or refuses the next one; the one for private things only keeps them from going out, and the two for this computer only let the next heavy work wait. A warning only warns: the run goes on, and the page and the message at step 6 say which number was passed and by how much.
 
 | Line | Number | Kind | What a script counts | At the limit |
 | --- | --- | --- | --- | --- |
@@ -23,7 +23,7 @@ A hard limit stops the run or refuses the next one; the one for private things o
 | Decisions at one stop | 4 decisions | Hard limit | Rows in the table of decisions | The rest waits for the next stop |
 | Work time in one run | 3 hours | Warning | Claude's work in the log of the run, without waiting and without standing still | The page and the message say so |
 | Standing still | 30 minutes | Warning | The longest time at Claude's turn in which neither the log nor a file in the folder of the run changed | The page and the message say so |
-| Promises | 60 promises | Warning | Promises in `test.py`, counted when the faults are planted | A short list at step 7: promises to merge, to drop or to fix |
+| Promises | 60 promises | Warning | Promises in `test.py`, counted when the faults are planted | A short list at step 6: promises to merge, to drop or to fix |
 | Planted faults | 400 faults | Warning | Faults in the list of `breaks.py` | The same short list |
 | Time for all checks | 30 seconds | Warning | One pass of `python test.py`, also on a full computer; the page says so | The same short list |
 | Time for all planted faults | 30 minutes | Warning | One pass of `python breaks.py`, also on a full computer; the page says so | The same short list |

@@ -10,12 +10,14 @@ How to fill this in:
 - "In short" holds two to four short facts for the step's box on the page, split by "; ". After a way back, write: Pass 1: fact; fact | Pass 2: fact. Write - while there is nothing to show, and start with the word Skipped for a step that was skipped.
 - Every hole the checker finds in the checks becomes an issue with `python run.py find`, and its number stands here.
 - At step 3 describe the pictures of the run in the part "The pictures of this run": one ### part for each picture. A place is a row a to e and a column 1 to 3. An icon is one of the names in `page.py`. A number is a test case, or an issue such as #7, and stands at a box (a1) or on an arrow (a1>a2). A promise without a picture gets a line: Not drawn: 9, because ...
-- In "What went wrong" and "Test cases that go or change", leave the tables without rows while there is nothing to tell. From step 7 on, a run in which nobody found a bug says in the first one: No bug was found.
+- At step 2 write one row in "Where each idea goes" for each idea and each bug, with the closest promise as `Topic, number`, or None: and why. Where it goes is one of: A part is missing: promise 1; The words don't fit: promise 1; Two say the same: promise 1; No promise: promise 1; Not sure. The number is the one the promise has in this run. The last four wait for Charlie's words before the build.
+- At step 2 also list every old test case that would go, be merged or get weaker, or write: No old test case goes or changes. One that only moves begins with "Moved:". `python run.py step 4` refuses until each idea has its line and each of the others has Charlie's answer, yes or no.
+- In "What went wrong" and "Test cases that go or change", leave the tables without rows while there is nothing to tell. From step 6 on, a run in which nobody found a bug says in the first one: No bug was found.
 - Name every question put to Charlie and quote his answer, so that a one-word answer can be traced to its question.
 - At step 2 draw each promise in the part "The promises of this run": one row for each promise, numbered like the table in step 2.
-- At step 6 fill in the part "What was delivered": the new test cases of each promise first, then one row for each promise of the run. Until then, leave its tables without rows and write "Not yet" in its three fields.
-- At step 7 run `python page.py message` on the report: it writes the four lines from "Faults not fixed" to "Warnings passed". Write the short list yourself. Until then these five say "Not yet".
-- After the verdict, complete steps 7, 8, 9 and 10: his verdict in his words, any correction, what was deleted, the pull request and the merge.
+- At step 5 fill in the part "What was delivered": the new test cases of each promise first, then one row for each promise of the run. Until then, leave its tables without rows and write "Not yet" in its three fields.
+- At step 6 run `python page.py message` on the report: it writes the four lines from "Faults not fixed" to "Warnings passed". Write the short list yourself. Until then these five say "Not yet".
+- After the verdict, complete steps 6, 7, 8 and 9: his verdict in his words, any correction, what was deleted, the pull request and the merge.
 - A step that did not happen says: Skipped because ..., with Charlie's words.
 - When the loop went back, a repeated step's section tells every pass in order: "Pass 1: ..." then "Pass 2: ...".
 -->
@@ -23,7 +25,7 @@ How to fill this in:
 ## Summary
 
 - **Goal:** "<the goal in Charlie's own words>"
-- **Result:** <waiting for Charlie's verdict at step 7; later, finished, or the step where the run stopped and why>
+- **Result:** <waiting for Charlie's verdict at step 6; later, finished, or the step where the run stopped and why>
 - **Files and lines:** <each file with its line count>
 - **Needs Charlie:** <what Charlie must still decide, and what is unchecked, or Nothing>
 - **Now at:** <Step N. Name of the step, written by `python run.py`, with ", stopped" or ", aborted" behind it; or Finished>
@@ -34,6 +36,12 @@ How to fill this in:
 - **Skill questions:** <each question a skill asked, with the answer Claude gave, or None>
 
 <the table of decisions that wait for Charlie, with the columns #, Decision, Claude recommends, Why, Reply; leave it out when nothing waits>
+
+## Where each idea goes
+
+| Idea or bug | Closest promise | Where it goes | Charlie |
+| --- | --- | --- | --- |
+| <the idea or the bug, in a few plain words> | <the closest promise as Topic, number; or None: why> | <A part is missing: promise 1; The words don't fit: promise 1; Two say the same: promise 1; No promise: promise 1; or Not sure> | <Yes: "their words"; or - when only a part is missing> |
 
 ## The promises of this run
 
@@ -84,10 +92,10 @@ Promises: <the numbers of the promises that share it>
 - **Totals:** <how many promises pass, the breaks caught, the open gaps, and how much the tests grew>
 - **For accepting:** <Claude's reasons to call the build right>
 - **Against accepting:** <Claude's reasons not to, or None>
-- **Faults not fixed:** <written at step 7 by `python page.py message`>
-- **Weak checks:** <written at step 7 by `python page.py message`>
-- **Rests on Claude:** <written at step 7 by `python page.py message`>
-- **Warnings passed:** <written at step 7 by `python page.py message`>
+- **Faults not fixed:** <written at step 6 by `python page.py message`>
+- **Weak checks:** <written at step 6 by `python page.py message`>
+- **Rests on Claude:** <written at step 6 by `python page.py message`>
+- **Warnings passed:** <written at step 6 by `python page.py message`>
 - **Short list:** <None when no warning about the tests is passed; else a few promises, split by "; ", such as: The tests, 7: merge with What is tested, 5, because ...; Shipping, 4: drop, because ...; or fix, because ...>
 
 ## Step 1. Goal
@@ -124,28 +132,19 @@ Promises: <the numbers of the promises that share it>
 - **Problems and fixes:** <each problem and what was done, or None>
 - **Still open:** <what Charlie did not answer, and what Claude did about it, or Nothing>
 
-## Step 4. Tests fail first
+## Step 4. Build
 
 - **Who:** Claude
 - **In short:** <two to four short facts for the page>
-- **What happened:** <which tests were written, or Skipped because ...>
-- **Evidence:** <the test output that shows them failing>
-- **What changed:** <files, or Nothing>
-- **Problems and fixes:** <each problem and what was done, or None>
-- **Still open:** <what is unanswered, or Nothing>
-
-## Step 5. Build
-
-- **Who:** Claude
-- **In short:** <two to four short facts for the page>
-- **What happened:** <what was built>
+- **What happened:** <which tests were written and what was built>
+- **Failed first:** <what the new test case of each promise that is new, changed or misses a part said before the build, as 1: "its words"; 2: "its words">
 - **Evidence:** <the test output after the build, and what /build-check found>
-- **Gate:** <Not asked yet; later: Would ship; or: Refused: X (solved: how); Y (asked at step 7)>
+- **Gate:** <Not asked yet; later: Would ship; or: Refused: X (solved: how); Y (asked at step 6)>
 - **What changed:** <each file, new or changed, with its line count>
 - **Problems and fixes:** <each problem and what was done, or None>
 - **Still open:** <what is unanswered, or Nothing>
 
-## Step 6. Evidence
+## Step 5. Evidence
 
 - **Who:** Claude, with a checker that has a clean context
 - **In short:** <two to four short facts for the page>
@@ -155,17 +154,17 @@ Promises: <the numbers of the promises that share it>
 - **Problems and fixes:** <each finding and whether it was fixed, sent to Charlie or left; the counts must add up>
 - **Still open:** <each question for Charlie, with Claude's recommendation; later, his answers>
 
-## Step 7. Real run
+## Step 6. Real run
 
 - **Who:** Charlie reads the status printout and the real output, and gives the verdict
 - **In short:** <two to four short facts for the page>
 - **What happened:** <Waiting for Charlie's verdict; later, what he read or ran, and his verdict in his words>
-- **Evidence:** <what Charlie read: the status printout and the real output named under step 6>
+- **Evidence:** <what Charlie read: the status printout and the real output named under step 5>
 - **What changed:** <files or decisions, or Nothing>
 - **Problems and fixes:** <each problem and what was done, or None>
 - **Still open:** <what is unanswered, or Nothing>
 
-## Step 8. Correction
+## Step 7. Correction
 
 - **Who:** Charlie says what is wrong; Claude goes back to step 4 or step 2
 - **In short:** <two to four short facts for the page>
@@ -175,9 +174,9 @@ Promises: <the numbers of the promises that share it>
 - **Problems and fixes:** <each problem and what was done, or None>
 - **Still open:** <what is unanswered, or Nothing>
 
-## Step 9. Clean-up
+## Step 8. Clean-up
 
-- **Who:** Charlie approves the cuts at step 7; Claude deletes what he approved, brings this report up to date and commits the run on its branch
+- **Who:** Charlie approves the cuts at step 6; Claude deletes what he approved, brings this report up to date and commits the run on its branch
 - **In short:** <two to four short facts for the page>
 - **What happened:** <Waiting for Charlie's answer on the cuts; later, his answer in his words and what was deleted>
 - **Evidence:** <None yet; later, the test output after the deletions>
@@ -187,11 +186,11 @@ Promises: <the numbers of the promises that share it>
 - **Proposed deletions:** <each cut with a recommendation, or None: code or a file that no promise needs; a rule no step used; a question Charlie answered with a bare yes every time>
 - **Breaks caught:** <the count from `python breaks.py` before and after, when a promise or a check was merged or taken out, or: No cuts>
 
-## Step 10. Ship
+## Step 9. Ship
 
-- **Who:** Claude, after Charlie's "right" at step 7
+- **Who:** Claude, after Charlie's "right" at step 6
 - **In short:** <two to four short facts for the page>
-- **What happened:** <Waiting for Charlie's verdict at step 7; later, what /gstack-ship and the merge did, or Skipped because ...>
+- **What happened:** <Waiting for Charlie's verdict at step 6; later, what /gstack-ship and the merge did, or Skipped because ...>
 - **Evidence:** <None yet; later, the output of /gstack-ship>
 - **What changed:** <Nothing until Charlie says "right"; later, the branch that was pushed and the merge into main>
 - **Problems and fixes:** <each problem and what was done, or None>

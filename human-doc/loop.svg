@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 812" role="img" aria-label="The loop with self-improvement in it">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 916" role="img" aria-label="The loop of nine steps with self-improvement in it">
 <title>The loop, with self-improvement in it</title>
 <defs><marker id="to" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="head" d="M1 1L9 5L1 9"/></marker></defs>
 <style>
@@ -14,48 +14,53 @@ text { fill: #ddd } .paper { fill: #161616 } .part { fill: #222; stroke: #888 } 
 .claude rect { fill: #085041; stroke: #5dcaa5 } .claude text { fill: #e1f5ee }
 }
 </style>
-<rect class="paper" width="380" height="812"/>
+<rect class="paper" width="380" height="916"/>
 <g class="you"><rect x="36" y="18" width="14" height="14" rx="3"/></g><text class="note left" x="56" y="25">You</text>
 <g class="claude"><rect x="96" y="18" width="14" height="14" rx="3"/></g><text class="note left" x="116" y="25">Claude</text>
-<rect class="part" x="22" y="426" width="336" height="362" rx="12"/><text class="name" x="203" y="446">Self-improvement</text>
+<rect class="part" x="22" y="356" width="336" height="536" rx="12"/><text class="name" x="190" y="376">Self-improvement</text>
 <g class="you"><rect x="36" y="60" width="140" height="50" rx="8"/><text class="name" x="106" y="78">1 Goal</text><text class="note" x="106" y="95">say what you want</text></g>
-<g class="claude"><rect x="36" y="130" width="140" height="50" rx="8"/><text class="name" x="106" y="148">2 Promises</text><text class="note" x="106" y="165">one plain line each</text></g>
+<g class="claude"><rect x="36" y="130" width="140" height="50" rx="8"/><text class="name" x="106" y="148">2 Promises</text><text class="note" x="106" y="165">and old tests that go</text></g>
 <g class="you"><rect x="36" y="200" width="140" height="50" rx="8"/><text class="name" x="106" y="218">3 Yes</text><text class="note" x="106" y="235">or no: back to 2</text></g>
-<g class="claude"><rect x="36" y="270" width="140" height="50" rx="8"/><text class="name" x="106" y="288">4 Tests</text><text class="note" x="106" y="305">shown failing first</text></g>
-<g class="claude"><rect x="36" y="340" width="140" height="50" rx="8"/><text class="name" x="106" y="358">5 Build</text><text class="note" x="106" y="375">until the tests pass</text></g>
-<g class="claude"><rect x="204" y="340" width="140" height="50" rx="8"/><text class="name" x="274" y="358">6 Evidence</text><text class="note" x="274" y="375">a fresh reader checks</text></g>
-<g class="you"><rect x="204" y="270" width="140" height="50" rx="8"/><text class="name" x="274" y="288">7 Real run</text><text class="note" x="274" y="305">right or not right</text></g>
-<g class="claude"><rect x="204" y="200" width="140" height="50" rx="8"/><text class="name" x="274" y="218">9 Clean-up</text><text class="note" x="274" y="235">what you approved</text></g>
-<g class="claude"><rect x="204" y="130" width="140" height="50" rx="8"/><text class="name" x="274" y="148">10 Ship</text><text class="note" x="274" y="165">GitHub, then merge</text></g>
+<g class="claude"><rect x="36" y="270" width="140" height="50" rx="8"/><text class="name" x="106" y="288">4 Build</text><text class="note" x="106" y="305">tests fail, then pass</text></g>
+<g class="claude"><rect x="204" y="270" width="140" height="50" rx="8"/><text class="name" x="274" y="288">5 Evidence</text><text class="note" x="274" y="305">a fresh reader checks</text></g>
+<g class="you"><rect x="204" y="200" width="140" height="50" rx="8"/><text class="name" x="274" y="218">6 Real run</text><text class="note" x="274" y="235">right or not right</text></g>
+<g class="claude"><rect x="204" y="130" width="140" height="50" rx="8"/><text class="name" x="274" y="148">8 Clean-up</text><text class="note" x="274" y="165">what you approved</text></g>
+<g class="claude"><rect x="204" y="60" width="140" height="50" rx="8"/><text class="name" x="274" y="78">9 Ship</text><text class="note" x="274" y="95">GitHub, then merge</text></g>
 <path class="way" d="M106 110V128" marker-end="url(#to)"/>
 <path class="way" d="M106 180V198" marker-end="url(#to)"/>
 <path class="way" d="M106 250V268" marker-end="url(#to)"/>
-<path class="way" d="M106 320V338" marker-end="url(#to)"/>
-<path class="way" d="M176 365H202" marker-end="url(#to)"/>
-<path class="way" d="M274 340V322" marker-end="url(#to)"/>
+<path class="way" d="M176 295H202" marker-end="url(#to)"/>
 <path class="way" d="M274 270V252" marker-end="url(#to)"/>
 <path class="way" d="M274 200V182" marker-end="url(#to)"/>
-<path class="way" d="M274 130V85H178" marker-end="url(#to)"/>
-<text class="note" x="226" y="73">next run</text>
-<path class="way" d="M224 390V410H106V474" marker-end="url(#to)"/>
-<path class="way" d="M344 295H352V410H288V474" marker-end="url(#to)"/>
-<g class="claude"><rect x="36" y="476" width="140" height="50" rx="8"/><text class="name" x="106" y="494">Claude finds it</text><text class="note" x="106" y="511">a bug, or a gap</text></g>
-<g class="you"><rect x="204" y="476" width="140" height="50" rx="8"/><text class="name" x="274" y="494">8 Correction</text><text class="note" x="274" y="511">say what is wrong</text></g>
-<path class="way" d="M106 526V550" marker-end="url(#to)"/>
-<path class="way" d="M274 526V550" marker-end="url(#to)"/>
-<g class="claude"><rect x="36" y="552" width="308" height="50" rx="8"/><text class="name" x="190" y="570">Claude tells you why</text><text class="note" x="190" y="587">what went wrong, why no test caught it</text></g>
-<path class="way" d="M190 602V626" marker-end="url(#to)"/>
-<g class="claude"><rect x="36" y="628" width="308" height="68" rx="8"/><text class="name" x="190" y="646">The test cases get better</text><text class="note" x="190" y="663">add, change, merge or take out</text><text class="note" x="190" y="681">none goes without your yes</text></g>
-<path class="way" d="M84 696V722" marker-end="url(#to)"/>
-<path class="way" d="M190 696V722" marker-end="url(#to)"/>
-<path class="way" d="M296 696V722" marker-end="url(#to)"/>
-<g class="claude"><rect x="36" y="724" width="96" height="50" rx="8"/><text class="name" x="84" y="742">A bug</text><text class="note" x="84" y="759">back to 4 or 5</text></g>
-<g class="claude"><rect x="142" y="724" width="96" height="50" rx="8"/><text class="name" x="190" y="742">A new want</text><text class="note" x="190" y="759">back to 2</text></g>
-<g class="claude"><rect x="248" y="724" width="96" height="50" rx="8"/><text class="name" x="296" y="742">For later</text><text class="note" x="296" y="759">its own run</text></g>
-<path class="way back" d="M36 749H14V295H34" marker-end="url(#to)"/>
-<path class="way back" d="M36 749H14V365H34" marker-end="url(#to)"/>
-<path class="way back" d="M190 774V800H6V155H34" marker-end="url(#to)"/>
-<text class="note left" x="282" y="260">right</text>
-<text class="note" x="78" y="462">a fault</text>
-<text class="note left" x="296" y="462">not right</text>
+<path class="way" d="M274 130V112" marker-end="url(#to)"/>
+<path class="way" d="M204 85H178" marker-end="url(#to)"/>
+<text class="note" x="190" y="48">next run</text>
+<path class="way" d="M226 320V346H84V398" marker-end="url(#to)"/>
+<path class="way" d="M344 225H352V346H296V398" marker-end="url(#to)"/>
+<g class="claude"><rect x="36" y="400" width="96" height="50" rx="8"/><text class="name" x="84" y="418">Claude finds</text><text class="note" x="84" y="435">a bug or a gap</text></g>
+<g class="you"><rect x="142" y="400" width="96" height="50" rx="8"/><text class="name" x="190" y="418">Your idea</text><text class="note" x="190" y="435">at any time</text></g>
+<g class="you"><rect x="248" y="400" width="96" height="50" rx="8"/><text class="name" x="296" y="418">7 Correction</text><text class="note" x="296" y="435">what is wrong</text></g>
+<path class="way" d="M84 450V474" marker-end="url(#to)"/>
+<path class="way" d="M190 450V474" marker-end="url(#to)"/>
+<path class="way" d="M296 450V474" marker-end="url(#to)"/>
+<g class="claude"><rect x="36" y="476" width="308" height="50" rx="8"/><text class="name" x="190" y="494">Claude tells you what it is</text><text class="note" x="190" y="511">for a bug also why no test case caught it</text></g>
+<path class="way" d="M190 526V550" marker-end="url(#to)"/>
+<g class="claude"><rect x="36" y="552" width="308" height="50" rx="8"/><text class="name" x="190" y="570">Do we have a promise for it?</text><text class="note" x="190" y="587">Claude tells you in one line, or asks if not sure</text></g>
+<g class="claude"><rect x="36" y="622" width="280" height="50" rx="8"/><text class="name" x="176" y="640">Yes, but a part is missing</text><text class="note" x="176" y="657">the promise stays, tests are added: back to 4</text></g>
+<path class="way" d="M344 577H350V647H318" marker-end="url(#to)"/>
+<path class="way back" d="M36 647H14V295H34" marker-end="url(#to)"/>
+<g class="claude"><rect x="36" y="680" width="280" height="50" rx="8"/><text class="name" x="176" y="698">Yes, but its words don’t fit</text><text class="note" x="176" y="715">you see the old and the new words: back to 2</text></g>
+<path class="way" d="M350 647V705H318" marker-end="url(#to)"/>
+<path class="way back" d="M36 705H6"/>
+<g class="claude"><rect x="36" y="738" width="280" height="50" rx="8"/><text class="name" x="176" y="756">Two say nearly the same</text><text class="note" x="176" y="773">Claude shows you one for both: back to 2</text></g>
+<path class="way" d="M350 705V763H318" marker-end="url(#to)"/>
+<path class="way back" d="M36 763H6"/>
+<g class="claude"><rect x="36" y="796" width="280" height="50" rx="8"/><text class="name" x="176" y="814">No</text><text class="note" x="176" y="831">Claude writes you a new promise: back to 2</text></g>
+<path class="way" d="M350 763V821H318" marker-end="url(#to)"/>
+<path class="way back" d="M36 821H6V155H34" marker-end="url(#to)"/>
+<text class="note" x="190" y="866">Not part of this run? It waits for a run of its own.</text>
+<text class="note" x="190" y="882">No test case goes or gets weaker without your yes.</text>
+<text class="note left" x="282" y="190">right</text>
+<text class="note" x="150" y="332">a fault</text>
+<text class="note" x="322" y="333">not right</text>
 </svg>

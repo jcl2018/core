@@ -1,74 +1,76 @@
 # The second principle: the loop
 
-All work goes through one loop of ten steps. Whatever is not right goes through self-improvement and comes back into the loop.
+All work goes through one loop of nine steps. Whatever is not right goes through self-improvement and comes back into the loop.
 
-![The loop: ten steps, and self-improvement on the way back](loop.svg)
+![The loop: nine steps, and self-improvement on the way back](loop.svg)
 
-The same ten steps, sorted by who acts:
+The same nine steps, sorted by who acts:
 
 ```mermaid
 flowchart TD
     subgraph CHARLIE
         goal["Step 1: Say the goal"]
-        yes["Step 3: Read the promises and say yes"]
-        real["Step 7: Look at the real output"]
-        wrong["Step 8: Say what is wrong"]
+        yes["Step 3: Read the promises and the old test cases that go, and say yes"]
+        real["Step 6: Look at the real output"]
+        wrong["Step 7: Say what is wrong"]
     end
     subgraph CLAUDE
         promises["Step 2: Write the promises"]
-        tests["Step 4: Show the tests failing"]
-        build["Step 5: Build until the tests pass"]
-        evidence["Step 6: Save the run report and stop"]
-        cleanup["Step 9: Delete the approved cuts and commit the run"]
-        ship["Step 10: Ship the run and merge it"]
+        build["Step 4: Show the tests failing, then build until they pass"]
+        evidence["Step 5: Save the run report and stop"]
+        cleanup["Step 8: Delete the approved cuts and commit the run"]
+        ship["Step 9: Ship the run and merge it"]
     end
     goal --> promises
     promises --> yes
-    yes --> tests
+    yes --> build
     yes -. "no: back to 2" .-> promises
-    tests --> build
     build --> evidence
     evidence --> real
     real -- "right, with an answer on each cut" --> cleanup
     real -- "not right" --> wrong
     cleanup --> ship
-    wrong -. "a promise was broken: back to 4" .-> tests
+    wrong -. "a promise was broken: back to 4" .-> build
     wrong -. "the want is new: back to 2" .-> promises
 ```
 
 ## Where you act
 
 - **Step 1, Goal.** You say what you want, in a sentence or two.
-- **Step 3, Yes.** You read the promises, change what you like and say yes. Nothing is built before.
-- **Step 7, Real run.** You look at the page and the real output and say "right" or "not right". You also answer each thing that Claude proposes to delete.
-- **Step 8, Correction.** You say what is wrong, as a result and not as a fix.
+- **Step 3, Yes.** You see the promises, and every old test case that would go, be merged or get weaker, with what it catches today and what catches that afterwards. Test cases that only move are listed for your information. You change what you like and say yes. One answer covers both, and nothing is built before.
+- **Step 6, Real run.** You look at the page and the real output and say "right" or "not right". You also answer each thing that Claude proposes to delete.
+- **Step 7, Correction.** You say what is wrong, as a result and not as a fix.
 
-A run goes on by itself and stops for you only at steps 3 and 7. A question comes in between only when something is yours to decide: an old test case that has to go or get weaker, a promise that can't be fully kept, a change to this folder, or something that can't be undone. Claude asks you, leaves that part alone until you answer, and goes on with the rest. After your "right" Claude cleans up, ships and merges without another word from you.
+A run goes on by itself and stops for you only at steps 3 and 6. A question comes in between only when something is yours to decide: a promise that can't be fully kept, a change to this folder, or something that can't be undone. Claude asks you, leaves that part alone until you answer, and goes on with the rest. When it finds another old test case while it builds, it asks you then and leaves it alone until you answer. After your "right" Claude cleans up, ships and merges without another word from you.
 
 ## What Claude does in between
 
 - **Step 2, Promises.** One plain line for each thing you will get. Each can pass or fail.
-- **Step 4, Tests fail first.** A test case for each promise, shown failing, so that a later pass means something.
-- **Step 5, Build.** Until one command shows that every promise passes.
-- **Step 6, Evidence.** Somebody who did not build it reads the result against the promises. Then Claude runs it for real.
-- **Step 9, Clean-up.** Only what you approved is deleted.
-- **Step 10, Ship.** Claude puts it on GitHub and merges it.
+- **Step 4, Build.** First a test case for each promise, shown failing, so that a later pass means something. Then Claude builds until one command shows that every promise passes.
+- **Step 5, Evidence.** Somebody who did not build it reads the result against the promises. Then Claude runs it for real.
+- **Step 8, Clean-up.** Only what you approved is deleted.
+- **Step 9, Ship.** Claude puts it on GitHub and merges it.
+
+A run that began when the loop had ten steps keeps them on the page.
 
 ## Self-improvement
 
-Every mistake has to make the work better, so that it does not come back. You or Claude find a bug, or something is missing. Then:
+Every mistake and every idea has to make the work better, but not every one needs a new promise. It can come at any time: Claude finds a bug or a gap, you have an idea, or you say "not right". Then:
 
-1. Claude tells you in plain words what went wrong, and why no test case caught it.
-2. Claude proposes what to do with the test cases: add, change, merge or take out.
-3. A bug gets a test case that fails before the fix. Only then is it fixed.
-4. A missing feature first becomes a promise that you approve.
+1. Claude tells you in plain words what it is. For a bug it also says what went wrong, and why no test case caught it.
+2. Claude compares it with the promises we have and tells you in one line where it goes:
 
-After that the work goes back into the loop:
+| Do we have a promise for it? | What happens | Your yes |
+| --- | --- | --- |
+| Yes, but a part is missing | The promise stays as it is. Claude adds the missing test cases, shows them failing, and builds: back to step 4. | Not needed, you see it at step 6 |
+| Yes, but its words don't fit any more | You see the old and the new words: back to step 2. | Needed |
+| Two promises say nearly the same | Claude shows you one promise for both: back to step 2. | Needed |
+| No | Claude writes a new promise: back to step 2. | Needed |
 
-- A promise was broken: back to step 4.
-- Claude or its checker finds a fault in what the run promises: back to step 5. The test case that fails comes first here too, and you read about it at step 7.
-- You want something new: back to step 2.
-- A bug that Claude finds in something the run did not promise waits as an open issue (a note on GitHub) for a run of its own, and you see it at step 7.
+3. When Claude is not sure where it goes, it names the closest promise and asks you.
+4. Whatever is not part of the open run waits as an open issue (a note on GitHub) for a run of its own, and you see it at step 6.
+
+A bug always gets a test case that fails before the fix. No test case goes or gets weaker without your yes, wherever the idea goes.
 
 ## Several runs
 

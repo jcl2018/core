@@ -6,7 +6,7 @@
 - **Result:** `promises.md` has three parts now: your control with 22 promises, the loop with 39, the guardrails with 8. Two promises on bugs are one, so there are 69
 - **Files and lines:** 10 files, about 170 lines added and 110 taken out
 - **Needs Charlie:** Nothing
-- **Now at:** Step 10. Ship
+- **Now at:** Finished
 - **Made with:** core 1.1.0, gstack 1.114.1.0; from step 7: core 1.1.1, gstack 1.114.1.0
 - **Ways back taken:** a fault in its own promises: back to 5 (once)
 - **Changed in human-doc:** `promises.md`: the promises stand under the three principles, one has other words and one is merged away: Your control, 4. Yes: "Just on promises by principle is needed". `1-your-control.md`: two lines on this folder, because the promises now stand under the principles. Yes: "right yes to both"

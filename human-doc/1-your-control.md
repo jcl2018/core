@@ -10,14 +10,14 @@ You decide three things: what is promised, whether the result is right, and anyt
 - **Whether the result is right.** You look at the real output and say "right" or "not right". Nothing is pushed or merged before you say "right". You never have to read code, tests or run reports.
 - **What can't be undone.** What that is stands at the top of the guardrails.
 
-When a promise can't be fully kept, Claude asks you before step 7 and doesn't just note it.
+When a promise can't be fully kept, Claude asks you before step 6 and doesn't just note it.
 
 ## Your test cases
 
 The test cases are what holds a promise in place after you have stopped looking. So none of them goes quietly.
 
-- Before a test case is taken out, merged or made weaker, Claude shows you what it catches today, why it should go, and what catches that afterwards. It happens only after your yes.
-- New and stricter test cases need no yes. You see them at step 7.
+- Before a test case is taken out, merged or made weaker, Claude shows you what it catches today, why it should go, and what catches that afterwards. You see it at step 3 together with the promises. It happens only after your yes.
+- New and stricter test cases need no yes. You see them at step 6.
 - When new work makes an old test case fail, Claude fixes the new work and not the test case.
 - A script compares the test cases with the last finished run, and no run finishes with one gone that you did not say yes to. A test case can also get weaker in a way that no script sees. For that, somebody who did not build it reads every test case that changed.
 
@@ -26,7 +26,7 @@ The test cases are what holds a promise in place after you have stopped looking.
 This folder is yours, with one file for each principle and one for the promises:
 
 1. your control (this file)
-2. the loop: the ten steps that all work goes through, and self-improvement. `loop.svg` is its picture
+2. the loop: the nine steps that all work goes through, and self-improvement. `loop.svg` is its picture
 3. the guardrails: what Claude always asks first, and your limits, each with a number
 4. `human-doc/promises.md`: every promise, under the three principles and sorted by topic. Every other repo has a table of its own.
 

@@ -143,10 +143,10 @@ def waiting_run(home, script):
     (home / "human-doc").mkdir(exist_ok=True)
     (home / "human-doc" / "3-guardrails.md").write_text(made_up_limits({"Work time in one run": "3 hours | Hard limit"}), encoding="utf-8")  # a hard limit on the time shows what counts as work, and what a line about waiting does
     mine, now = home / "runs" / "one.md", datetime.now().astimezone()
-    mine.write_text(named_report("one", "Step 5. Build"), encoding="utf-8")
+    mine.write_text(named_report("one", "Step 4. Build"), encoding="utf-8")
     script.ROOT, script.git = home, lambda *_words, **_more: "run/one"
     rows, last = lambda: script.read_log(script.log_of(mine)), lambda: rows()[-1]
-    ago = lambda minutes, **row: {"at": (now - timedelta(minutes=minutes)).isoformat(), "step": "5", "turn": "Claude", **row}
+    ago = lambda minutes, **row: {"at": (now - timedelta(minutes=minutes)).isoformat(), "step": "4", "turn": "Claude", "steps": 9, **row}
     logged = lambda *some: script.log_of(mine).write_text("".join(json.dumps(row) + "\n" for row in some), encoding="utf-8")
 
     def room(*full, what="all checks", during=lambda: None, fails=None):
@@ -169,7 +169,7 @@ def waiting_run(home, script):
         return f"the log grows although nothing waits, or the limits are not the ones of the guardrails: {asked}"
     stopped, kept = [], script.abort
     script.abort = lambda _report, line, _count: stopped.append((line, len(rows())))
-    room(processor, during=lambda: [script.move(mine, "5", check="x", passed=False) for _try in range(int(script.limits()[script.TRIES]))])
+    room(processor, during=lambda: [script.move(mine, "4", check="x", passed=False) for _try in range(int(script.limits()[script.TRIES]))])
     logged(ago(300))
     room(processor, during=lambda: script.main(["part", "1", "2", "x", str(mine)]))
     script.abort = kept
@@ -188,7 +188,7 @@ def waiting_run(home, script):
         look()
         seen.append(len(script.waits()) if script.settled(mine, rows()) == rows() else "over")
     room(processor, during=meanwhile)
-    if seen[0] != (script.COMPUTER, "all checks", [processor]) or script.COMPUTER in ("Claude", "Charlie") or last()["turn"] != "Claude" or {row["step"] for row in rows()} != {"5"}:
+    if seen[0] != (script.COMPUTER, "all checks", [processor]) or script.COMPUTER in ("Claude", "Charlie") or last()["turn"] != "Claude" or {row["step"] for row in rows()} != {"4"}:
         return f"the log does not say what waits for the computer and why, and then that the work goes on: {seen}, {last()}"
     if seen[3][0] != "Claude":
         return f"what Claude does while a job waits in the background does not count as work from the line it logs: {seen[3]}"
@@ -267,7 +267,7 @@ def waiting_run(home, script):
     script.main(["part", "1", "2", "x", str(mine)])
     if not 0.3 < script.worked(rows(), clock()) < 0.45 or script.counts(mine, rows(), clock())[script.IDLE] < 99:
         return f"when a job that waited was killed, the quiet minutes before its end become work: {script.worked(rows(), clock()):.2f} hours"
-    logged(ago(10), ago(5, step="7", turn="Charlie"))
+    logged(ago(10), ago(5, step="6", turn="Charlie"))
     room(memory)
     return None if len(rows()) == 2 else "while a run waits for Charlie, waiting for the computer is written as somebody else's turn"
 

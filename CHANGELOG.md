@@ -2,6 +2,10 @@
 
 Each shipped change to the loop gets a number, a tag with that number and a short note here. The newest version stands first.
 
+## 1.2.0
+
+One question, then build. At step 3 Charlie sees the promises and every old test case that would go, be merged or get weaker, and one answer covers both; the script does not let a run go on to the build before. The tests and the build are one step now, so the loop has nine steps, and Charlie's verdict is at step 6. Each idea and each bug is first compared with the promises there are: a missing part only gets test cases, and a promise that is new, reworded or merged waits for the yes. The report has two new places, "Where each idea goes" and "Failed first". Runs that began with ten steps, also in other repos, keep them to the end.
+
 ## 1.1.1
 
 `promises.md` of core stands under the three principles: Charlie's control, the loop, the guardrails, each sorted by topic. A new topic gets its principle in the list `PRINCIPLES` of `test.py`, or the script refuses to write the file. Two promises on bugs that said nearly the same are one now. Nothing changes for other repos.
