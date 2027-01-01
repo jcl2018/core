@@ -38,10 +38,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent
 HOME = None  # the repo of the run, when it is another one than core
-STEPS = {"1": "Goal", "2": "Promises", "3": "Yes", "4": "Tests fail first", "5": "Build", "6": "Evidence",
-         "7": "Real run", "8": "Correction", "9": "Clean-up", "10": "Ship"}
-CHARLIES = ("3", "7")  # the steps at which a run waits for his answer
-STRAIGHT = [step for step in STEPS if step != "8"]  # the way of a run that he calls right the first time
+STEPS = {"1": "Goal", "2": "Promises", "3": "Yes", "4": "Build", "5": "Evidence", "6": "Real run", "7": "Correction", "8": "Clean-up", "9": "Ship"}
+TEN = {"1": "Goal", "2": "Promises", "3": "Yes", "4": "Tests fail first", "5": "Build", "6": "Evidence", "7": "Real run", "8": "Correction", "9": "Clean-up", "10": "Ship"}  # a run that began with ten steps keeps them
+TODAY = {n: next(now for now, name in STEPS.items() if name == step.replace("Tests fail first", "Build")) for n, step in TEN.items()}  # which step of today each of the ten is
+CHARLIES = ("Yes", "Real run")  # the steps at which a run waits for his answer
+STAYS = "No old test case goes or changes."
+YES = re.compile(r'Yes: ["\u201c](?!\W*(?:no|nope|not yet|not now|never|don.t|his words|their words)\W*["\u201d])[^"\u201c\u201d<>]*\w[^"\u201c\u201d<>]*["\u201d]', re.I)  # Claude writes down that it is a yes, and Charlie's words. What they mean is no question for a script; only a bare no is refused
+NO = re.compile(r'No: ["\u201c](?!\W*his words|\W*their words)[^"\u201c\u201d<>]*\w[^"\u201c\u201d<>]*["\u201d]', re.I)  # an answer too: that test case stays as it is
 OVER = ("finished", "stopped")
 WHY_MISSED = "Why no test case caught it:"  # the line that every fault has to answer
 HARD, WARNS = "Hard limit", "Warning"  # the two kinds of lines in 3-guardrails.md
@@ -74,7 +77,7 @@ def read_log(path):
     """The rows of a log. It refuses a log with a row that nothing can be read from."""
     try:
         rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()] if path.exists() else []
-        if all(row["step"] in (*STEPS, *OVER, "aborted") and when(row).tzinfo and ("turn" in row or row["step"] in OVER) and (not row.get("done") or row["of"] and row["what"]) for row in rows):
+        if all(row["step"] in (*TEN, *OVER, "aborted") and when(row).tzinfo and ("turn" in row or row["step"] in OVER) and (not row.get("done") or row["of"] and row["what"]) for row in rows):
             return rows
     except (LookupError, TypeError, ValueError, OSError):
         pass
@@ -93,6 +96,18 @@ def finished_logs(folder):
         with contextlib.suppress(SystemExit):  # the broken log of another run is left out
             logs.append(read_log(path))
     return [log for log in logs if log and log[-1]["step"] == "finished"]
+
+
+def steps_of(log):
+    """The steps of the loop that a run goes through: a log that began with today's nine says so in its first line."""
+    return STEPS if log and log[0].get("steps") == len(STEPS) else TEN
+
+
+def by_today(log):
+    """A log by the numbers of today's steps, so that runs of both loops can be compared. The parts of the old step 4 say nothing about the build."""
+    if steps_of(log) is STEPS:
+        return log
+    return [{**{key: value for key, value in row.items() if row["step"] != "4" or key not in ("done", "of", "what")}, "step": TODAY.get(row["step"], row["step"])} for row in log]
 
 
 def when(row):
@@ -175,14 +190,22 @@ def this_visit(log):
     return log[start:]
 
 
+def measured_by(log, history):
+    """The finished runs that the estimate of a run is based on: for a run of ten steps its own kind, as long as there is one."""
+    return [past for past in history if steps_of(past) is TEN] or history if steps_of(log) is TEN else history
+
+
 def left(log, history, now):
     """Minutes of Claude's work that are left, from the finished runs, or None when there is no finished run."""
     if not history or not log:
         return None
-    step = last_step(log)
+    history = measured_by(log, history)
+    steps, history = (TEN, history) if steps_of(log) is TEN and steps_of(history[0]) is TEN else (STEPS, [by_today(past) for past in history])
+    log = log if steps is TEN else by_today(log)
+    step, fix = last_step(log), next(n for n, name in steps.items() if name == "Correction")
     if step in OVER:
         return 0
-    usual = {name: statistics.median(one_pass(past, name) for past in history) for name in STEPS}
+    usual = {name: statistics.median(one_pass(past, name) for past in history) for name in steps}
     visit = this_visit(log)
     spent = minutes(visit, "Claude", now).get(step, 0)
     counted = [row for row in visit if row.get("done")]
@@ -192,8 +215,8 @@ def left(log, history, now):
         here = max(pace, usual[step] / last["of"]) * (last["of"] - last["done"])
     else:
         here = max(0, usual[step] - spent)
-    behind = 3 if step == "8" else int(step)  # from a correction the run goes back to step 4 at least
-    return here + sum(usual[name] for name in STRAIGHT if int(name) > behind)
+    behind = 3 if step == fix else int(step)  # from a correction the run goes back to step 4 at least
+    return here + sum(usual[name] for name in steps if name != fix and int(name) > behind)  # Charlie calls it right the first time
 
 
 # ---- moving a run ------------------------------------------------------------
@@ -202,15 +225,15 @@ def place(log):
     """The words of the report's summary for where a run is: its step, and whether it was stopped or aborted there."""
     if log[-1]["step"] == "finished":
         return "Finished"
-    last = [row for row in log if row["step"] in STEPS][-1]
+    last = [row for row in log if row["step"] in TEN][-1]
     note = f", {log[-1]['step']}" if log[-1]["step"] in ("stopped", "aborted") else ""
-    return f"Step {last['step']}. {STEPS[last['step']]}{note}"
+    return f"Step {last['step']}. {steps_of(log)[last['step']]}{note}"
 
 
 def move(report, step, done=None, of=None, what=None, **more):
     """Write one line in the log of a run, with the time from the clock, and bring the report to the same step."""
     report, now = Path(report), datetime.now().astimezone()
-    if step not in (*OVER, "aborted") and step not in STEPS:
+    if step not in (*OVER, "aborted", *TEN):
         sys.exit(f"refused: there is no step {step}")
     if step == "aborted" and "limit" not in more:  # only abort() saves the work and asks for a reason and a solution
         sys.exit("refused: nobody marks a run as aborted by hand. When nothing can go on without Charlie: python run.py ask")
@@ -229,10 +252,15 @@ def move(report, step, done=None, of=None, what=None, **more):
     text = report.read_text(encoding="utf-8")
     if not re.search(r"(?m)^- \*\*Now at:\*\* .*$", text):  # before anything is written: the log and the report move together or not at all
         sys.exit(f"refused: {report.name} has no line '- **Now at:** ...' in its summary, so the report would stay behind")
-    if log and (report.resolve().parent.parent / ".git").exists() and step in STEPS and int(step) >= 4 and last_step(log) in ("1", "2", "3"):
+    steps = steps_of(log) if log else TEN if re.search(r"(?m)^## Step 10\. ", text) else STEPS
+    if step not in (*OVER, "aborted", *steps):
+        sys.exit(f"refused: there is no step {step}")
+    if log and (report.resolve().parent.parent / ".git").exists() and step in steps and int(step) >= 4 and last_step(log) in ("1", "2", "3"):
         yes = re.sub(r"<[^>\n]*>", "", (re.search(r"(?ms)^## Step 3\..*?(?=^## |\Z)", text) or [""])[0])
         if last_step(log) == "2" or not re.search(r'"[^"\n]{2,}"', yes):
             sys.exit("refused: nothing is built before Charlie's yes. The run comes from step 3, and step 3 of its report quotes his words.")
+        if steps is STEPS and (left_open := unanswered(text)):
+            sys.exit(f"refused: nothing is built before Charlie's yes, and it covers the old test cases and the ideas too: {left_open}")
     old, before = len(log), log[-1].get("turn") if log else None
     try:
         log = looked(report, log, now)  # the time without a sign of work is nobody's
@@ -240,7 +268,9 @@ def move(report, step, done=None, of=None, what=None, **more):
         sys.exit(f"refused: the limits of 3-guardrails.md cannot be read: {fault}")
     row = {"at": now.isoformat(timespec="seconds"), "step": step}
     if step not in OVER:
-        row["turn"] = "Charlie" if step in (*CHARLIES, "aborted") else "Claude"
+        row["turn"] = "Charlie" if step == "aborted" or steps[step] in CHARLIES else "Claude"
+    if not log and steps is STEPS:
+        row["steps"] = len(STEPS)
     row.update(more)
     if row.get("turn") == "Claude":  # it works while a job waits: the line is Claude's own, and says what waits
         row.update(waiting(report))
@@ -249,9 +279,9 @@ def move(report, step, done=None, of=None, what=None, **more):
     history = finished_logs(report.parent)
     estimate = left(log + [row], history, now)
     if estimate is not None and step not in OVER:
-        row.update(left=round(estimate), runs=len(history))
+        row.update(left=round(estimate), runs=len(measured_by(log or [row], history)))
     reached = None  # the hard limits hold for Claude's work, also at the moment it goes to Charlie, and never while a run waits for him. They are read before the log is written.
-    if step in STEPS and row["turn"] != COMPUTER and (row["turn"] == "Claude" or before in ("Claude", NOBODY, COMPUTER)):
+    if step in steps and row["turn"] != COMPUTER and (row["turn"] == "Claude" or before in ("Claude", NOBODY, COMPUTER)):
         try:
             lines = rules()
             for line, count in counts(report, log + [row], now).items():
@@ -262,13 +292,35 @@ def move(report, step, done=None, of=None, what=None, **more):
             sys.exit(f"refused: the limits of 3-guardrails.md cannot be read: {fault}")
     append(report, log[old:] + [row])
     made, made_now = re.search(r"(?m)^- \*\*Made with:\*\* (.*)\n", text), adoption().made_with()
-    if made and any(old["step"] in STEPS and int(old["step"]) >= 4 for old in log):  # the version a run was built with stays, and a later one is added
+    if made and any(old["step"] in steps and int(old["step"]) >= 4 for old in log):  # the version a run was built with stays, and a later one is added
         made_now = made[1] if re.sub(r"^from step \d+: ", "", made[1].split("; ")[-1]) == made_now else f"{made[1]}; from step {last_step(log + [row])}: {made_now}"
     text = re.sub(r"(?m)^- \*\*Made with:\*\* .*\n", "", text)
     report.write_text(re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** {place(log + [row])}\n- **Made with:** {made_now}", text, count=1), encoding="utf-8", newline="\n")
     if reached:
         abort(report, *reached)
     return row
+
+
+def filled_in(text, title):
+    """A part of a report, and the rows of its table that somebody filled in."""
+    part = (re.search(rf"(?ms)^## {title}\n(.*?)(?=^## |\Z)", text) or ["", ""])[1]
+    rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in part.splitlines() if line.strip().startswith("|")][2:]
+    return part, [row for row in rows if not row[0].startswith("<")]
+
+
+def unanswered(text):
+    """Why nothing may be built yet: Charlie's one answer at step 3 covers the old test cases too. Each that goes, is merged or gets weaker stands in the report with Charlie's answer, or the report says that there is none. And each idea says where it goes, with a yes when that is a new, a reworded or a merged promise."""
+    _part, ideas = filled_in(text, "Where each idea goes")
+    if not ideas:
+        return "the report does not say where each idea goes"
+    for idea in ideas:
+        if len(idea) < 4 or idea[2].startswith("Not sure") or not idea[2].startswith("A part is missing") and not YES.fullmatch(idea[3]):
+            return f"an idea needs Charlie's word on where it goes: {idea[0][:80]}"
+    part, rows = filled_in(text, "Test cases that go or change")
+    if not rows and STAYS not in part:
+        return f"the report does not say which old test cases go or change, or: {STAYS}"
+    left = next((row for row in rows if not row[0].startswith("Moved: ") and not YES.fullmatch(row[-1]) and not NO.fullmatch(row[-1])), None)
+    return f"an old test case goes or changes, and Charlie has not answered: {left[0][:80]}" if left else None
 
 
 # ---- the limits ----------------------------------------------------------------
@@ -515,11 +567,11 @@ def may_never_come(name, home):
 
 
 def code_settled(name, home):
-    """Whether other runs can build on the code of a run: it is merged, or its run is at step 6 or later with all code committed."""
+    """Whether other runs can build on the code of a run: it is merged, or its run is at step 5 or later with all code committed."""
     if git(home, "cat-file", "-e", f"origin/main:runs/{name}.md", check=False) == 0:
         return True
     for folder, log in open_log(name, home):
-        return bool(log) and last_step(log) in ("6", "7", "9", "10", "finished") and not git(folder, "status", "--porcelain", "--", ".", ":(exclude)runs", ":(exclude)TESTED.md")
+        return bool(log) and last_step(by_today(log)) in ("5", "6", "8", "9", "finished") and not git(folder, "status", "--porcelain", "--", ".", ":(exclude)runs", ":(exclude)TESTED.md")
     return False
 
 
@@ -792,7 +844,7 @@ def main(words):
         open_run(words[1], words[2])
     elif len(words) == 3 and words[0] == "step":
         home = Path(words[2]).resolve().parent.parent
-        found = adoption().problems(home) if words[1] in ("10", "finished") and (home / ".git").exists() else []  # the last moments before a push that a script sees
+        found = adoption().problems(home) if words[1] in ("9", "10", "finished") and (home / ".git").exists() else []  # the last moments before a push that a script sees
         if found:
             sys.exit("refused: this may not go to GitHub. Take it out first; the run goes on.\n" + "\n".join(found))
         print(move(words[2], words[1]))

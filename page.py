@@ -4,7 +4,7 @@
     python page.py message runs/2026-12-24-some-goal.md
 
 The second one prints the lines about the open issues and the warnings for the
-message at step 7, and writes them into the report and TESTED.md. The first one
+message at step 6, and writes them into the report and TESTED.md. The first one
 writes pages/live.html, the one page of the repo, whichever run it is given.
 The page holds a view of every run, with a switch between them, and opens on
 the run that waits for Charlie. A view shows the status of the run, the loop as
@@ -31,20 +31,23 @@ STEPS = [
     (1, "Goal", "Charlie", "Goal", "flag", 72, 92),
     (2, "Promises", "Claude", "Promises", "list", 72, 222),
     (3, "Yes", "Charlie", "Yes", "check", 195, 92),
-    (4, "Tests fail first", "Claude", "Tests", "flask", 195, 222),
-    (5, "Build", "Claude", "Build", "blocks", 195, 336),
-    (6, "Evidence", "Claude", "Evidence", "glass", 312, 336),
-    (7, "Real run", "Charlie", "Real run", "eye", 312, 92),
-    (8, "Correction", "Charlie", "Correction", "pen", 293, 222),
-    (9, "Clean-up", "Claude", "Clean-up", "broom", 312, 450),
-    (10, "Ship", "Claude", "Ship", "up", 195, 450),
+    (4, "Build", "Claude", "Build", "blocks", 195, 222),
+    (5, "Evidence", "Claude", "Evidence", "glass", 312, 336),
+    (6, "Real run", "Charlie", "Real run", "eye", 312, 92),
+    (7, "Correction", "Charlie", "Correction", "pen", 293, 222),
+    (8, "Clean-up", "Claude", "Clean-up", "broom", 312, 450),
+    (9, "Ship", "Claude", "Ship", "up", 195, 450),
 ]
 WAYS = [  # from step to step, the line, the word next to it, and where that stands
     ("1-2", "M72 121V191", "", 0, 0, ""), ("2-3", "M116 214H129V86H149", "", 0, 0, ""), ("3-2", "M151 102H140V230H118", "no", 147, 156, "start"),
-    ("3-4", "M195 121V191", "yes", 202, 156, "start"), ("4-5", "M195 251V300", "", 0, 0, ""), ("5-6", "M244 336H266", "", 0, 0, ""), ("6-7", "M346 307V123", "", 0, 0, ""),
-    ("7-8", "M290 121V191", "not right", 284, 156, "end"), ("8-4", "M258 222H241", "", 251, 215, "middle"), ("8-2", "M290 251V279H201a6 6 0 0 0 -12 0H72V253", "new want", 150, 274, "middle"),
-    ("7-9", "M356 92H372V450H358", "right", 366, 156, "end"), ("9-10", "M268 450H241", "", 0, 0, ""),
+    ("3-4", "M195 121V191", "yes", 202, 156, "start"), ("4-5", "M195 251V336H266", "", 0, 0, ""), ("5-6", "M346 307V123", "", 0, 0, ""),
+    ("6-7", "M290 121V191", "not right", 284, 156, "end"), ("7-4", "M258 222H241", "", 251, 215, "middle"), ("7-2", "M290 251V279H201a6 6 0 0 0 -12 0H72V253", "new want", 150, 274, "middle"),
+    ("6-8", "M356 92H372V450H358", "right", 366, 156, "end"), ("8-9", "M268 450H241", "", 0, 0, ""),
 ]
+# the loop from before the tests and the build were one step: a run that began with ten steps keeps them
+TEN = [*STEPS[:3], (4, "Tests fail first", "Claude", "Tests", "flask", 195, 222), (5, "Build", "Claude", "Build", "blocks", 195, 336), *((n + 1, *rest) for n, *rest in STEPS[4:])]
+TEN_WAYS = [*WAYS[:4], ("4-5", "M195 251V300", "", 0, 0, ""), ("5-6", "M244 336H266", "", 0, 0, ""),
+            *((re.sub(r"[5-9]", lambda n: str(int(n[0]) + 1), way), *rest) for way, *rest in WAYS[5:])]
 ICONS = {
     "flag": "M-7 9V-9M-7-9H7L3-4 7 1H-7", "list": "M-3-6H9M-3 0H9M-3 6H9M-9-6h1M-9 0h1M-9 6h1", "check": "M-8 0L-2 6 9-7", "flask": "M-4-9H4M-3-9V-2L-9 8H9L3-2V-9M-6 3H6",
     "blocks": "M-9 1H-1V9H-9ZM1 1H9V9H1ZM-4-9H4V-1H-4Z", "glass": "M4.5-2a6.5 6.5 0 1 1-13 0a6.5 6.5 0 1 1 13 0M3 3L9 9", "eye": "M-10 0Q0-10 10 0Q0 10-10 0ZM3 0a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
@@ -54,9 +57,10 @@ ICONS = {
 }
 BACKS = [
     ("3-2", "no", "Charlie says no: Claude rewrites, back to 2"),
-    ("8-4", "promise", "a promise was broken: back to 4"),
-    ("8-2", "want", "the want is new: back to 2"),
+    ("7-4", "promise", "a promise was broken: back to 4"),
+    ("7-2", "want", "the want is new: back to 2"),
 ]
+TEN_BACKS = [(back.replace("7", "8"), *rest) for back, *rest in BACKS]
 OUTSIDE_QUOTES = r'(?=(?:[^"]*"[^"]*")*[^"]*$)'  # split only where no quote of Charlie's is open
 FINISHED = 11
 STATES = {"done": "Done", "current": "You are here", "again": "Open again", "skipped": "Skipped", "todo": "Not started"}
@@ -85,7 +89,21 @@ def passes(short):
     return found
 
 
-def taken(summary):
+def steps_of(report):
+    """The steps of the loop that a run goes through: today's nine, or the ten of a run that began with them."""
+    return TEN if re.search(r"(?m)^## Step 10\. ", report) else STEPS
+
+
+def step_no(report, name):
+    """The number that a step has in the loop of a run."""
+    return next(n for n, step, *_rest in steps_of(report) if step == name)
+
+
+def backs_of(report):
+    return TEN_BACKS if steps_of(report) is TEN else BACKS
+
+
+def taken(summary, correction=7):
     """Which ways back the run took, and how often, from the summary line."""
     marks = {}
     line = field(summary, "Ways back taken")
@@ -94,9 +112,9 @@ def taken(summary):
     for part in line.split("; "):
         times = re.search(r"\(([^)]*)\)", part)
         if "back to 4" in part:
-            back = "8-4"
+            back = f"{correction}-4"
         elif "back to 2" in part:
-            back = "3-2" if re.match(r"\s*(Charlie says )?no\b", part, re.I) else "8-2"
+            back = "3-2" if re.match(r"\s*(Charlie says )?no\b", part, re.I) else f"{correction}-2"
         else:
             continue
         marks[back] = times.group(1) if times else "once"
@@ -141,9 +159,9 @@ def run_of(report):
         now = int(now_match.group(1))
     else:
         raise ValueError('the report\'s summary needs a line "- **Now at:** Step N. Name" or "- **Now at:** Finished"')
-    marks = taken(summary)
+    marks = taken(summary, step_no(report, "Correction"))
     steps = {}
-    for n, *_rest in STEPS:
+    for n, *_rest in steps_of(report):
         part = section(report, f"Step {n}.")
         facts = passes(field(part, "In short"))
         if "- **In short:**" not in part:  # an older report, from before the steps had a short line
@@ -170,8 +188,8 @@ def snapshot(report):
 
 
 def delivered_lines(report, now):
-    """What the page shows of what was delivered: nothing before step 7, then each row, the totals and the reasons."""
-    if now < 7:
+    """What the page shows of what was delivered: nothing before the real run, then each row, the totals and the reasons."""
+    if now < step_no(report, "Real run"):
         return []
     part = section(report, "What was delivered")
     return [delivered_line(row) for row in delivered_rows(report)] + [field(part, name) for name in ("Totals", "For accepting", "Against accepting")] + [short_list(part)] * bool(short_list(part))
@@ -193,10 +211,10 @@ def rich(text):
 
 
 def delivered_part(report, now, known=None):
-    """The part "What was delivered", from step 7 on: a short list for each promise of the run, the totals, and the reasons for and against."""
+    """The part "What was delivered", from step 6 on: a short list for each promise of the run, the totals, and the reasons for and against."""
     part = section(report, "What was delivered")
     rows = delivered_rows(report)
-    if now < 7:
+    if now < step_no(report, "Real run"):
         return ""
     if not rows:
         return '<section>\n  <h2>What was delivered</h2>\n  <p class="warn">The run report does not say what was delivered.</p>\n</section>'
@@ -219,7 +237,8 @@ def delivered_part(report, now, known=None):
 
 
 HIS_FILES = "Changed in human-doc"
-TOLD = (("What went wrong", ["What went wrong", "Why no test case caught it", "What happens to the test cases", "Failed before the fix"]),
+TOLD = (("Where each idea goes", ["Idea or bug", "Closest promise", "Where it goes", "Charlie"]),
+        ("What went wrong", ["What went wrong", "Why no test case caught it", "What happens to the test cases", "Failed before the fix"]),
         ("Test cases that go or change", ["Test case", "What it catches today", "Why it goes or changes", "What catches it afterwards", "Charlie"]))
 
 
@@ -304,7 +323,7 @@ def linked(text, base):
 
 
 def open_kinds(tested):
-    """The three kinds of open issues as the page and the message at step 7 give them: each count with a link to exactly those issues."""
+    """The three kinds of open issues as the page and the message at step 6 give them: each count with a link to exactly those issues."""
     base = field(tested, "Issues")
     link = lambda label: f"{base}?q={quote(f'is:issue is:open author:{base.split('/')[3]} {label}')}" if base else ""
     planned, accepted = (re.findall(r"\d+", field(tested, "Faults not fixed")) + ["0", "0"])[:2]
@@ -364,7 +383,7 @@ def tested_part(tested):
     exceptions += bullets(tested, "Older checks changed in this run")
     if None not in sizes and sizes[0] > sizes[1]:
         exceptions.append(f"The tests grew more than what they test: {sizes[0]} lines against {sizes[1]}. "
-                          "Claude proposes merges at step 7, of promises and never of test cases, or says why none is possible.")
+                          "Claude proposes merges at step 6, of promises and never of test cases, or says why none is possible.")
     exceptions += bullets(tested, "Checks that catch no break")
     kinds, more = kinds_part(tested)
     exceptions += more
@@ -440,14 +459,14 @@ def over(report):
 def opening(report, repo=""):
     """The line that opens every message about a run, with the name of the repo when that is not core. The page shows the same line."""
     now = run_of(report)[3]
-    place = "It is finished." if now == FINISHED else f"{'Stopped' if stopped(report) else 'Aborted' if aborted(report) else 'Now'} at step {now} of {len(STEPS)}, {STEPS[now - 1][1]}."
+    place = "It is finished." if now == FINISHED else f"{'Stopped' if stopped(report) else 'Aborted' if aborted(report) else 'Now'} at step {now} of {len(steps_of(report))}, {steps_of(report)[now - 1][1]}."
     return f"Run: {title_of(report)}{f' in {repo}' if repo else ''}. {place}"
 
 
 def waits(report):
-    """True when the run waits for Charlie: at step 3 or step 7, aborted at any step, or with a decision on the table."""
+    """True when the run waits for Charlie: at step 3 or step 6, aborted at any step, or with a decision on the table."""
     _name, summary, now_text, now, _marks, _steps = run_of(report)
-    return not over(report) and (now in (3, 7) or aborted(report) or len(decisions(summary)) > 1)
+    return not over(report) and (now in (3, step_no(report, "Real run")) or aborted(report) or len(decisions(summary)) > 1)
 
 
 def also_waiting(reports, name=None):
@@ -481,12 +500,13 @@ def status_part(log, now, home=None):
     start, last = run.when(log[0]), log[-1]
     ended, halted, hit = last["step"] in run.OVER, last["step"] == "stopped", last["step"] == "aborted"
     reached = [row for row in log if row["step"] not in ("stopped", "aborted")] if halted or hit else log
-    step = len(STEPS) + 1 if ended and not halted else int(reached[-1]["step"])
+    steps = TEN if run.steps_of(log) is run.TEN else STEPS
+    step = len(steps) + 1 if ended and not halted else int(reached[-1]["step"])
     parts = [row for row in run.this_visit(reached) if row.get("done")]
     inside = parts[-1]["done"] / parts[-1]["of"] if parts else 0
-    filled = [1 if n < step else inside if n == step else 0 for n, *_rest in STEPS]
+    filled = [1 if n < step else inside if n == step else 0 for n, *_rest in steps]
     bar = "".join(f'<i data-filled="{share:g}" style="--filled:{share:.0%}"></i>' for share in filled)
-    said = "All ten steps are done" if ended and not halted else f"{step - 1} of {len(STEPS)} steps done" + (
+    said = f"All {'ten' if steps is TEN else 'nine'} steps are done" if ended and not halted else f"{step - 1} of {len(steps)} steps done" + (
         f"; in step {step}, {parts[-1]['done']} of {parts[-1]['of']} parts done, the last one: {html.escape(parts[-1]['what'])}" if parts else "")
     facts = [("Started", f'<time data-start="{start.isoformat()}"{" data-ended" if ended else ""}>{clock_time(start)}</time>')]
     known = next((row for row in log if row.get("left") is not None), None)
@@ -548,18 +568,19 @@ def line(d, kind, word="", x=0, y=0, anchor="middle", more=""):
 def loop_part(steps, marks, now, hit, gaps):
     """The loop as one picture of a system. A tap on a step opens its card under the picture."""
     states = {n: kind for n, (kind, _facts) in steps.items()}
-    ways = ""
-    for way, d, word, x, y, anchor in WAYS:
+    old = len(steps) == len(TEN)
+    ways, fix, build = "", 8 if old else 7, 5 if old else 4  # the numbers of the correction and of the build
+    for way, d, word, x, y, anchor in TEN_WAYS if old else WAYS:
         start, end = (int(step) for step in way.split("-"))
         if end < start:
             kind, word = ("taken", f"{word} ×{times(marks[way])}".strip()) if way in marks else ("back", word)
         else:
-            came = states[end] == "done" and (way != "7-8" or "8-4" in marks or "8-2" in marks)
+            came = states[end] == "done" and (way != f"{fix - 1}-{fix}" or f"{fix}-4" in marks or f"{fix}-2" in marks)
             kind = "here" if states[end] == "current" else "good" if came else "next"
         ways += line(d, kind, word, x, y, anchor, f'data-way="{way}" data-kind="{kind}" ')
-    ways += line("M151 450H112", "good" if now == FINISHED else "next") + line("M146 342H112", "here" if now == 5 else "good" if now > 5 else "next")
+    ways += line("M151 450H112", "good" if now == FINISHED else "next") + line("M146 342H112" if old else "M195 336H112", "here" if now == build else "good" if now > build else "next")
     nodes = "".join(f'<g class="node {states[n]}" role="button" tabindex="0" aria-label="Step {n}, {step}: {STATES[states[n]]}" data-go="{n}" data-state="{states[n]}" transform="translate({x} {y})">'
-                    f'{shape("step", x, y, 70 if n == 8 else 88, 58, icon, short, number=n)}</g>' for n, step, _lane, short, icon, x, y in STEPS)
+                    f'{shape("step", x, y, 70 if n == fix else 88, 58, icon, short, number=n)}</g>' for n, step, _lane, short, icon, x, y in (TEN if old else STEPS))
     return ('<svg class="loop" viewBox="0 26 390 488" role="group" aria-label="The loop as a system: you, Claude inside the guardrails, and GitHub">'
             '<rect class="you" x="8" y="34" width="374" height="104" rx="16"/><text class="zone" x="20" y="54">YOU</text>'
             f'<rect class="fence{" bad" if hit else ""}" x="8" y="164" width="374" height="334" rx="16"/><text class="zone" x="20" y="184">CLAUDE</text>'
@@ -710,7 +731,7 @@ def page(views, first, lost=(), core="", notes=None):
     esc = html.escape
     def button(key, report):
         now = run_of(report)[3]
-        state_now = "aborted, waits for you" if aborted(report) else "waits for you" if waits(report) else "finished" if now == FINISHED else f"{'stopped at ' if stopped(report) else ''}step {now} of {len(STEPS)}" + (f", {notes[key]}" if notes and notes.get(key) else "")
+        state_now = "aborted, waits for you" if aborted(report) else "waits for you" if waits(report) else "finished" if now == FINISHED else f"{'stopped at ' if stopped(report) else ''}step {now} of {len(steps_of(report))}" + (f", {notes[key]}" if notes and notes.get(key) else "")
         return (f'<button type="button" data-to="{esc(key)}"{' aria-current="true"' if key == first else ""}{' class="waits"' if waits(report) else ""}>'
                 f"{esc(title_of(report))}<small>{esc(repo_of(key, core))}{state_now}</small></button>")
     still = "".join(button(key, report) for key, report, _view in views if not over(report))
@@ -737,7 +758,7 @@ def view(report, tested="", before=None, status="", alarm="", rails=""):
     moved = []
 
     cards = []
-    for n, step, lane, *_rest in STEPS:
+    for n, step, lane, *_rest in steps_of(report):
         kind, facts = steps[n]
         body = ""
         for label, items in facts:
@@ -763,9 +784,9 @@ def view(report, tested="", before=None, status="", alarm="", rails=""):
         backs = "".join(
             f'<li class="back{" taken" if back in marks else ""}" data-back="{back}">{esc(label)}'
             + (f" · taken {esc(marks[back])}" if back in marks else "") + "</li>"
-            for back, _word, label in BACKS if back.startswith(f"{n}-"))
+            for back, _word, label in backs_of(report) if back.startswith(f"{n}-"))
         cards.append(
-            f'<article class="step {kind}{" changed" if changed else ""}" data-step="{n}" data-state="{kind}"{' data-changed="yes"' if changed else ""}{"" if n == min(now, len(STEPS)) else " hidden"}>'
+            f'<article class="step {kind}{" changed" if changed else ""}" data-step="{n}" data-state="{kind}"{' data-changed="yes"' if changed else ""}{"" if n == min(now, len(steps_of(report))) else " hidden"}>'
             f'<header><h3>{n}. {esc(step)}</h3>{'<span class="pill fresh">Updated</span>' if changed else ""}<span class="pill">{STATES[kind]}</span></header>'
             f'<p class="lane">{lane}</p>{body}'
             + (f'<ul class="backs">{backs}</ul>' if backs else "") + "</article>")
@@ -791,13 +812,13 @@ def view(report, tested="", before=None, status="", alarm="", rails=""):
         needs = '<p class="quiet">Nothing needs Charlie right now.</p>'
     count, drawn = promises_part(report)
     read_by = field(summary, "Checker")
-    if now < 7:
+    if now < step_no(report, "Real run"):
         checker = ""
     elif read_by.startswith("Read again after the last fix"):
         checker = '<p class="quiet">A checker with a clean context read this again after the last fix.</p>'
     else:
         checker = '<p class="warn">No checker has read this since the last fix.</p>'
-    went = "; ".join(f"{label} (taken {marks[back]})" for back, _word, label in BACKS if back in marks) or "None so far"
+    went = "; ".join(f"{label} (taken {marks[back]})" for back, _word, label in backs_of(report) if back in marks) or "None so far"
     if before is None:
         changes = "First build of this page: there is nothing to compare it with."
     elif fresh:
@@ -823,7 +844,7 @@ def view(report, tested="", before=None, status="", alarm="", rails=""):
                      if drawn and now > 3 else "")
             .replace("@@NEEDS@@", needs)
             .replace("@@CHECKER@@", checker)
-            .replace("@@TESTED@@", ('<p class="quiet">Step 6 has not happened yet, so these numbers may be from the run before.</p>' if now < 6 and entered(6, marks) == 1 and tested else "")
+            .replace("@@TESTED@@", ('<p class="quiet">' + f"Step {step_no(report, 'Evidence')} has not happened yet, so these numbers may be from the run before.</p>" if now < step_no(report, "Evidence") and entered(step_no(report, "Evidence"), marks) == 1 and tested else "")
                      + tested_part(tested))
             .replace("@@CARDS@@", "\n".join(cards)))
 
@@ -834,7 +855,7 @@ SHELL = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>core: the runs</title>
-<meta name="claude:search" content="Status page of the runs of a ten-step build loop, with a switch between the runs. Each run shows its start time, a progress bar, the expected end, a picture of the loop in which a tap on a step shows what happened there, pictures of the run itself, and how close it is to each guardrail. A table lists the decisions that wait for the owner. Also called a run board or run status.">
+<meta name="claude:search" content="Status page of the runs of a build loop, with a switch between the runs. Each run shows its start time, a progress bar, the expected end, a picture of the loop in which a tap on a step shows what happened there, pictures of the run itself, and how close it is to each guardrail. A table lists the decisions that wait for the owner. Also called a run board or run status.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
 :root {
@@ -1169,7 +1190,7 @@ def warnings_line(run, source, log):
 
 
 def message(source, recount):
-    """Print what the message at step 7 says of the open issues and of the warnings, and write the same lines into the report. The issues are counted again, also in TESTED.md."""
+    """Print what the message at step 6 says of the open issues and of the warnings, and write the same lines into the report. The issues are counted again, also in TESTED.md."""
     home, run, report = source.parent.parent, script("run"), source.read_text(encoding="utf-8")
     if not (home / "TESTED.md").exists():
         sys.exit(f"refused: {home.name} has no TESTED.md. Plant its faults first, with breaks.py")
@@ -1177,8 +1198,8 @@ def message(source, recount):
     log = run.read_log(run.log_of(source))
     lines = kind_lines(table) + [("Warnings passed", warnings_line(run, source, log))]
     missing = [name for name, _words in lines if not re.search(rf"(?m)^- \*\*{name}:\*\* ", report)]
-    if run_of(report)[3] != 7 or missing:
-        sys.exit(f"refused: {source.name} is not at step 7" if not missing else f"refused: {source.name} has no line for: {', '.join(missing)}")
+    if run_of(report)[3] != step_no(report, "Real run") or missing:
+        sys.exit(f"refused: {source.name} is not at step {step_no(report, 'Real run')}" if not missing else f"refused: {source.name} has no line for: {', '.join(missing)}")
     for name, words in lines:
         report = re.sub(rf"(?m)^- \*\*{name}:\*\* .*$", lambda _old, line=f"- **{name}:** {words}": line, report, count=1)
         print(f"- **{name}:** {words}")
@@ -1217,12 +1238,12 @@ def main(words):
     print("Also waiting for Charlie: " + (", ".join(others) or "no other run"))
     print("\n".join(adoption().damaged()) if (adoption().CORE / ".git").exists() else "", end="\n")
     told = section(report, "What was delivered")
-    if run_of(report)[3] == 7 and field(told, "Weak checks").startswith("["):
+    if run_of(report)[3] == step_no(report, "Real run") and field(told, "Weak checks").startswith("["):
         run = script("run")
         lines = (kind_lines(table_of(source.parent.parent, more["recount"])) if "recount" in more else []) + [("Warnings passed", warnings_line(run, source, run.read_log(run.log_of(source))))]
         differ = [name for name, line in lines if field(told, name) != line]
         if differ:
-            sys.exit(f"the message at step 7 has other counts than the page: {', '.join(differ)}. Run: python page.py message {words[0]}")
+            sys.exit(f"the message at step 6 has other counts than the page: {', '.join(differ)}. Run: python page.py message {words[0]}")
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from xml.etree import ElementTree
 
 # given by test.py: the folder under test, and what the other checks use
@@ -23,18 +24,20 @@ LONGEST = 1000  # words in one file: about five minutes. The list of old changes
 THIS_RUN = "2026-12-29-control-and-self-improvement"  # the rules hold for the report of this run and for every later one
 RULES = ["You decide three things: what is promised, whether the result is right, and anything that can't be undone.", "A promise may stay broad. The test cases make it exact.",
          "Before a test case is taken out, merged or made weaker, Claude shows you", "It happens only after your yes.", "New and stricter test cases need no yes.", "What that is stands at the top of the guardrails.", "Only your yes changes a file in this folder."]
-BETTER = ["Claude tells you in plain words what went wrong, and why no test case caught it.", "Claude proposes what to do with the test cases: add, change, merge or take out.", "A bug gets a test case that fails before the fix. Only then is it fixed.", "A missing feature first becomes a promise that you approve.", "Every mistake has to make the work better, so that it does not come back.",
-          "A promise was broken: back to step 4.", "back to step 5. The test case that fails comes first here too", "You want something new: back to step 2.", "waits as an open issue"]
+BETTER = ["Every mistake and every idea has to make the work better, but not every one needs a new promise.", "For a bug it also says what went wrong, and why no test case caught it.", "tells you in one line where it goes", "Claude adds the missing test cases, shows them failing, and builds: back to step 4.", "You see the old and the new words: back to step 2.",
+          "Claude shows you one promise for both: back to step 2.", "Claude writes a new promise: back to step 2.", "it names the closest promise and asks you", "waits as an open issue", "A bug always gets a test case that fails before the fix."]
 ASKS = ["money or keys", "a message to somebody else", "a deletion of something you may want back", "Claude asks first, every time."]
 HOME = {"human-doc/1-your-control.md": (None, RULES), "human-doc/2-the-loop.md": ("Self-improvement", BETTER), "human-doc/3-guardrails.md": ("Always ask first", ASKS)}  # each rule has one place: its file, and there its part
 PICTURE = "human-doc/loop.svg"  # what the loop looks like, with self-improvement in it
-BOXES = [("you", "1 Goal", "say what you want"), ("claude", "2 Promises", "one plain line each"), ("you", "3 Yes", "or no: back to 2"), ("claude", "4 Tests", "shown failing first"), ("claude", "5 Build", "until the tests pass"),
-         ("claude", "6 Evidence", "a fresh reader checks"), ("you", "7 Real run", "right or not right"), ("claude", "9 Clean-up", "what you approved"), ("claude", "10 Ship", "GitHub, then merge"),
-         ("claude", "Claude finds it", "a bug, or a gap"), ("you", "8 Correction", "say what is wrong"), ("claude", "Claude tells you why", "what went wrong, why no test caught it"),
-         ("claude", "The test cases get better", "add, change, merge or take out none goes without your yes"), ("claude", "A bug", "back to 4 or 5"), ("claude", "A new want", "back to 2"), ("claude", "For later", "its own run")]
-LABELS = {"next run": "1", "right": "9", "a fault": "Claude finds it", "not right": "8"}  # the words at an arrow, and where that arrow ends
-WAYS = [("1", "2"), ("2", "3"), ("3", "4"), ("4", "5"), ("5", "6"), ("6", "7"), ("7", "9"), ("9", "10"), ("10", "1"), ("6", "Claude finds it"), ("7", "8"), ("Claude finds it", "Claude tells you why"), ("8", "Claude tells you why"),
-        ("Claude tells you why", "The test cases get better"), ("The test cases get better", "A bug"), ("The test cases get better", "A new want"), ("The test cases get better", "For later"), ("A bug", "4"), ("A bug", "5"), ("A new want", "2")]
+BOXES = [("you", "1 Goal", "say what you want"), ("claude", "2 Promises", "and old tests that go"), ("you", "3 Yes", "or no: back to 2"), ("claude", "4 Build", "tests fail, then pass"),
+         ("claude", "5 Evidence", "a fresh reader checks"), ("you", "6 Real run", "right or not right"), ("claude", "8 Clean-up", "what you approved"), ("claude", "9 Ship", "GitHub, then merge"),
+         ("claude", "Claude finds", "a bug or a gap"), ("you", "Your idea", "at any time"), ("you", "7 Correction", "what is wrong"), ("claude", "Claude tells you what it is", "for a bug also why no test case caught it"),
+         ("claude", "Do we have a promise for it?", "Claude tells you in one line, or asks if not sure"), ("claude", "Yes, but a part is missing", "the promise stays, tests are added: back to 4"),
+         ("claude", "Yes, but its words don\u2019t fit", "you see the old and the new words: back to 2"), ("claude", "Two say nearly the same", "Claude shows you one for both: back to 2"), ("claude", "No", "Claude writes you a new promise: back to 2")]
+LABELS = {"next run": "1", "right": "8", "a fault": "Claude finds", "not right": "7"}  # the words at an arrow, and where that arrow ends
+TOLD, ASKED, SORTED = "Claude tells you what it is", "Do we have a promise for it?", [name for _who, name, _words in BOXES[-4:]]
+WAYS = [("1", "2"), ("2", "3"), ("3", "4"), ("4", "5"), ("5", "6"), ("6", "8"), ("8", "9"), ("9", "1"), ("5", "Claude finds"), ("6", "7"), ("Claude finds", TOLD), ("Your idea", TOLD), ("7", TOLD), (TOLD, ASKED),
+        *((ASKED, name) for name in SORTED), *zip(SORTED, ("4", "2", "2", "2"))]
 ELSEWHERE = ["Charlie controls what is promised", "Claude decides what is promised", "Claude controls what is promised", "Charlie decides what is promised", "Charlie marks which promises", "Charlie is not asked about them", "Charlie is not asked;", "never ask Charlie about test cases", "He is not asked about test cases",
              "takes out a check that catches no break", "Only Charlie adds, changes or drops", "only Charlie can skip a step", "is skipped only on Charlie's word", "Nothing is pushed or merged before the verdict",
              "changes only after Charlie's yes", "Nothing is built before Charlie's yes"]  # his control in other words, or the rule from before
@@ -51,6 +54,76 @@ NO_BUG = "No bug was found."
 FAILED = re.compile(r'(?:Failed|Planted fault|New promise): ["\u201c][^"\u201d]*\w')  # what the new test case said before the fix, the planted fault that nothing caught, or the promise that something missing became
 TIMES = {"once": 1, "twice": 2, **{f"{word} times": n for n, word in enumerate(("three", "four", "five", "six", "seven", "eight", "nine", "ten"), 3)}}
 
+STAYS = "No old test case goes or changes."
+SORT = "Where each idea goes"  # the part of a report, and its table: one row for each idea and each bug
+SORT_HEAD = ["Idea or bug", "Closest promise", "Where it goes", "Charlie"]
+KINDS = {"A part is missing": None, "The words don't fit": "Changed", "Two say the same": "Changed", "No promise": "New", "Not sure": None}  # and the mark that a promise of the run then has
+GOES_TO = re.compile(rf"({'|'.join(KINDS)})(?:: promises? (\d+(?:(?:, | and )\d+)*))?")
+CLOSEST = re.compile(r"None: \w.*|[^\W\d][^,|]*, \d+(?:(?:, | and )[^\W\d][^,|]*, \d+)*")
+
+
+def nine(report):
+    """Whether a report is one of today's loop. A run from before keeps its ten steps and the rules of its time."""
+    return bool(re.search(r"(?m)^## Step 9\. Ship$", report))
+
+
+def before_build_reason(report):
+    """Why nothing may be built yet, as the script that moves a run says it: one answer at step 3 covers the promises and the old test cases."""
+    return compares("run").unanswered(report) if nine(report) and 4 <= at_step(report) <= 11 else None
+
+
+def failed_first_reason(report):
+    """After the build: what the new test cases of each promise that is new, changed or got a missing part said before there was anything to pass them."""
+    if not nine(report) or not 5 <= at_step(report) <= 11:
+        return None
+    said, bugs = field(section(report, "Step 4. Build"), "Failed first"), [row[0] for row in rows_of(report, "What went wrong", BUGS) if not row[3].startswith("New promise")]
+    parts_missing = [(row[0], re.findall(r"\d+", row[2])) for row in rows_of(report, SORT, SORT_HEAD) if row[2].startswith("A part is missing") and row[0] not in bugs]  # a bug says it in its own table
+    if unnamed := next((what for what, numbers in parts_missing if not numbers), None):
+        return f"a part of an old promise was missing, and the report does not say which promise of the run that is: {unnamed[:60]}"
+    for number in dict.fromkeys([number for number, mark in marks_of(report) if mark in ("New", "Changed")] + [number for _what, numbers in parts_missing for number in numbers]):
+        if not re.search(rf'(?:^|; ){number}: ["\u201c][^"\u201d<>]*\w', said):
+            return f"promise {number} was built, and the report does not say what its new test case said before the build"
+    return None
+
+
+def marks_of(report):
+    """The number and the mark of each promise of the run."""
+    return [(row[0], row[4]) for row in rows_of(report, "The promises of this run", PROMISED)]
+
+
+def known_to(report, here, now, before):
+    """The promises that the report of the run open in this folder can name: today's, and those from before it, because it may merge one away. Every other report keeps the names of its time."""
+    return now | before if report == here else None
+
+
+def sorted_reason(report, known=None):
+    """From step 3 on: an idea or a bug that nobody compared with the promises there are, or a promise that is new, reworded or merged without one."""
+    if not nine(report) or not 3 <= at_step(report) <= 11:
+        return None
+    rows, last = rows_of(report, SORT, SORT_HEAD), at_step(report) >= 4
+    if not rows:
+        return "the report does not say where each idea goes"
+    named = {}
+    for what, closest, where, charlie in rows:
+        goes = GOES_TO.fullmatch(where.replace("\u2019", "'"))
+        if not goes:
+            return f"the report does not say in one of the known ways where this goes: {what[:60]}"
+        if not CLOSEST.fullmatch(closest) or known and closest[:4] != "None" and any(one not in known for one in re.split(r"(?<=\d)(?:, | and )(?=[^\W\d])", closest)):
+            return f"an idea names no closest promise, or one that is not there: {what[:60]}"
+        if goes[1] == "Not sure" and last:
+            return f"Claude was not sure where an idea goes, and it was built before Charlie said: {what[:60]}"
+        if last and goes[1] != "A part is missing" and not YES.fullmatch(charlie):
+            return f"a promise is new, reworded or merged without Charlie's own yes: {what[:60]}"
+        for number in re.findall(r"\d+", goes[2] or ""):
+            named.setdefault(number, set()).add(KINDS[goes[1]])
+    for number, mark in marks_of(report):
+        if mark in ("New", "Changed") and mark not in named.get(number, set()):
+            return f"promise {number} of the run is {mark.lower()}, and no idea says why no old promise covers it"
+    if lost := next((row[0] for row in rows_of(report, "What went wrong", BUGS) if row[0] not in [one[0] for one in rows]), None):
+        return f"a bug has no line that says where it goes: {lost[:60]}"
+    return None
+
+
 
 def rows_of(report, title, head):
     """The filled rows of the table with this head in one part of a report."""
@@ -64,12 +137,12 @@ def alone_in(text):
 
 
 def bugs_reason(report):
-    """A run that fixed a bug, found by Charlie or by Claude, and that does not say what went wrong, why no test case caught it and what now does. From step 7 on a run without one says that there was none."""
+    """A run that fixed a bug, found by Charlie or by Claude, and that does not say what went wrong, why no test case caught it and what now does. From step 6 on a run without one says that there was none."""
     rows = rows_of(report, "What went wrong", BUGS)
     if not rows and re.search(r"back to [45]", field((parts(report) or [("", "")])[0][1], "Ways back taken")):
         return "a bug was fixed, and the report does not say what went wrong and why no test case caught it"
     if not rows:
-        told = at_step(report) < 7 or NO_BUG in dict(parts(report)).get("What went wrong", "")
+        told = at_step(report) < 6 or NO_BUG in dict(parts(report)).get("What went wrong", "")
         return None if told else f"the report does not say which bugs were fixed, or: {NO_BUG}"
     empty = next((name for row in rows for name, cell in zip(BUGS, row) if cell in ("", "-", "None", "Not yet")), None)
     if empty or any(not FAILED.match(row[3]) for row in rows):
@@ -103,7 +176,7 @@ def human_reason(report, changed):
     left = [name for name in changed if name.split("/")[-1] not in said]
     if left:
         return f"a file of Charlie's changed, and the report does not name it: {left[0]}"
-    for name in changed if at_step(report) >= 8 else []:
+    for name in changed if at_step(report) >= 7 else []:
         own = entry_of(said, name.split("/")[-1])
         if not YES.search(own) or "No: " in own:
             return f"a file of Charlie's changed without his yes in his words: {name}"
@@ -220,12 +293,12 @@ def open_reason(branch):
         return f"the branch {branch} has no report of a run, so nothing holds its test cases"
     text = report.read_text(encoding="utf-8")
     over = field(parts(text)[0][1], "Now at").endswith(("aborted", "stopped"))
-    return None if 9 <= at_step(text) <= 11 and not over else "its report does not stand at step 9 or later"
+    return None if 8 <= at_step(text) <= 11 and not over else "its report does not stand at step 8 or later"
 
 
-def compares():
-    """The script of core that compares the test cases, also when another repo is merged."""
-    spec = importlib.util.spec_from_file_location("breaks", Path(__file__).resolve().parents[1] / "breaks.py")
+def compares(name="breaks"):
+    """A script of core, also when another repo is merged: the one that compares the test cases, or the one that moves a run."""
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / f"{name}.py")
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
     return script
@@ -248,11 +321,13 @@ def words(name):
 
 def ready_to_merge(told):
     """The report of a made-up run of another repo that stands at the clean-up with nothing left open."""
-    ready = re.sub(r"<[^<>\n]+>", "made-up", told.replace("Step 7. Real run", "Step 9. Clean-up", 1))
-    for step, said in (("3", '"yes, go"'), ("7", '"right"'), ("8", "There was no correction.")):
+    ready = re.sub(r"<[^<>\n]+>", "made-up", told.replace("Step 6. Real run", "Step 8. Clean-up", 1))
+    for step, said in (("3", '"yes, go"'), ("6", '"right"'), ("7", "There was no correction.")):
         ready = re.sub(rf"(?ms)(^## Step {step}\. .*?\n- \*\*What happened:\*\* )[^\n]*", lambda found: f"{found[1]}Charlie: {said}", ready)
     ready = re.sub(r"(?m)^- \*\*Gate:\*\* .*$", "- **Gate:** Would ship", ready)
-    ready = ready.replace("| made-up | made-up | made-up | made-up |\n", BUG, 1)
+    ready = with_table(ready, SORT, SORT_HEAD, 'made-up | made-up, 1 | The words don\'t fit: promise 1 | Yes: "yes"').replace("\n| made-up | made-up | made-up | made-up |\n", f"\n{BUG}", 1)
+    ready = ready.replace("| made-up | made-up | made-up | made-up | made-up |\n", '| made-up | made-up | made-up | made-up | Yes: "yes" |\n', 1)
+    ready = re.sub(r"(?m)^- \*\*Failed first:\*\* .*$", '- **Failed first:** 1: "made-up"', ready)
     ready = re.sub(r"(?m)^- \*\*Changed in human-doc:\*\* .*$", '- **Changed in human-doc:** `promises.md`: made-up. Yes: "yes"', ready)
     return re.sub(r"(?m)^- \*\*Page:\*\* .*$", "- **Page:** https://claude.ai/artifact/made-up", ready)
 
@@ -267,7 +342,7 @@ def in_another_repo(told, row, table):
         (Path(folder) / "TESTED.md").write_text(load_script("breaks.py").signed(f"- **Test files tried:** {load_script('breaks.py').tests_now(folder)}\n\n{table}"), encoding="utf-8")
         tester.git = lambda *_words, **_more: "run/made-up"
         said = []
-        for text in (ready, ready.replace(row + "\n", ""), re.sub(r"(?m)^- \*\*Ways back taken:\*\* .*$", "- **Ways back taken:** a promise was broken: back to 4 (once)", ready).replace(BUG, "", 1)):
+        for text in (ready, ready.replace(row + "\n", "").replace("## Test cases that go or change\n", f"## Test cases that go or change\n\n{STAYS}\n", 1), re.sub(r"(?m)^- \*\*Ways back taken:\*\* .*$", "- **Ways back taken:** a promise was broken: back to 4 (once)", ready).replace(BUG, "", 1)):
             report.write_text(text, encoding="utf-8")
             said.append(tester.unfinished(folder) or "")
         report.write_text(ready, encoding="utf-8")
@@ -325,10 +400,10 @@ def before_a_merge(told):
     with tempfile.TemporaryDirectory() as folder:
         tester.control.ROOT = Path(folder)
         (Path(folder) / "runs").mkdir()
-        for name, step in (("early", "Step 7. Real run"), ("ready", "Step 10. Ship")):
-            (Path(folder) / "runs" / f"{name}.md").write_text(told.replace("- **Now at:** Step 7. Real run", f"- **Now at:** {step}"), encoding="utf-8")
-        for name, step in (("aborted", "Step 9. Clean-up, aborted"), ("stopped", "Step 10. Ship, stopped")):
-            (Path(folder) / "runs" / f"{name}.md").write_text(told.replace("- **Now at:** Step 7. Real run", f"- **Now at:** {step}"), encoding="utf-8")
+        for name, step in (("early", "Step 6. Real run"), ("ready", "Step 9. Ship")):
+            (Path(folder) / "runs" / f"{name}.md").write_text(told.replace("- **Now at:** Step 6. Real run", f"- **Now at:** {step}"), encoding="utf-8")
+        for name, step in (("aborted", "Step 8. Clean-up, aborted"), ("stopped", "Step 9. Ship, stopped")):
+            (Path(folder) / "runs" / f"{name}.md").write_text(told.replace("- **Now at:** Step 6. Real run", f"- **Now at:** {step}"), encoding="utf-8")
         if [bool(tester.control.open_reason(name)) for name in ("run/early", "run/aborted", "run/stopped", "run/no-report", "another-name", "run/ready")] != [True] * 5 + [False]:
             return "a run of core is merged before its clean-up or without a report, or one that is ready is refused"
     return None
@@ -589,7 +664,7 @@ def picture_reason():
         return f"the picture of the loop does not say which colour is whose: {marks}"
     def at(x, y):
         return next((name.split(" ")[0] if name[0].isdigit() else name for _who, left, top, wide, high, name, _words in boxes if left - 4 <= x <= left + wide + 4 and top - 4 <= y <= top + high + 4), None)
-    ways, ends = set(), {}  # from box to box, as the arrows are drawn
+    ways, ends, drawings = set(), {}, []  # from box to box, as the arrows are drawn
     for way in drawn.iter(f"{svg}path"):
         if "way" in (way.get("class") or ""):
             x = y = 0
@@ -598,17 +673,29 @@ def picture_reason():
                 one = [float(number) for number in numbers.split()]
                 x, y = (one[0], y) if letter == "H" else (x, one[0]) if letter == "V" else one
                 points.append((x, y))
-            ways.add((at(*points[0]), at(*points[-1])))
-            ends.setdefault(at(*points[-1]), []).append(points[-1])
+            drawings.append(points)
+    on = lambda spot, points: any(min(a[0], b[0]) <= spot[0] <= max(a[0], b[0]) and min(a[1], b[1]) <= spot[1] <= max(a[1], b[1]) for a, b in zip(points, points[1:]))
+    def joined(points, which):
+        """The box at one end of an arrow. An arrow may leave another one, or run into it: then it is the box that one comes from, or leads to."""
+        spot = points[which]
+        other = next((one for one in drawings if one is not points and at(*spot) is None and on(spot, one)), None)
+        return joined(other, which) if other else spot
+    for points in drawings:
+        start, end = joined(points, 0), joined(points, -1)
+        ways.add((at(*start), at(*end)))
+        ends.setdefault(at(*end), []).append(points)
     if missing := sorted(set(WAYS) - ways):
         return f"the picture of the loop misses an arrow: {missing}"
     if more := [way for way in ways if way not in WAYS]:
         return f"the picture of the loop has an arrow that leads somewhere else: {more}"
     loose = {words.text: (float(words.get("x")), float(words.get("y"))) for words in drawn.findall(f"{svg}text")}
-    if "Self-improvement" not in loose:
-        return "the picture of the loop does not name self-improvement"
+    if missing := [words for words in ("Self-improvement", "Not part of this run? It waits for a run of its own.", "No test case goes or gets weaker without your yes.") if words not in loose]:
+        return f"the picture of the loop does not say: {missing[0]}"
+    def far(spot, points):
+        """How far a word stands from the line of an arrow."""
+        return min(max(min(a[0], b[0]) - spot[0], spot[0] - max(a[0], b[0]), 0) + max(min(a[1], b[1]) - spot[1], spot[1] - max(a[1], b[1]), 0) for a, b in zip(points, points[1:]))
     for label, end in LABELS.items():
-        if label not in loose or min(abs(loose[label][0] - x) + abs(loose[label][1] - y) for x, y in ends[end]) > 70:
+        if label not in loose or min(far(loose[label], points) for points in ends[end]) > min(40, *(far(loose[label], points) for points in drawings)):
             return f"the picture of the loop does not say this at the arrow it belongs to: {label}"
     return None
 
@@ -657,15 +744,15 @@ def c_folder(_text):
             return f"{name} does not point to the rules on Charlie's control"
     if "how a bug makes them better in `human-doc/2-the-loop.md`" not in read("TESTS.md"):
         return "TESTS.md does not point to the rules on self-improvement"
-    full = sample_report(now="Step 8. Correction")[0]
+    full = sample_report(now="Step 7. Correction")[0]
     yes = re.sub(r"(?m)^- \*\*Changed in human-doc:\*\* .*$", '- **Changed in human-doc:** `2-the-loop.md`: a step is new. Yes: "yes"', full)
     if rules.human_reason(full, []) or rules.human_reason(yes, ["human-doc/2-the-loop.md"]):
         return "a report is refused although no file of Charlie's changed, or although he said yes"
     if not rules.human_reason(full, ["human-doc/2-the-loop.md"]) or not rules.human_reason(yes, ["human-doc/1-your-control.md"]) or not rules.human_reason(yes.replace('Yes: "yes"', "It waits for Charlie"), ["human-doc/2-the-loop.md"]):
         return "a file of Charlie's that changed without his yes is not caught"
-    asked = yes.replace('Yes: "yes"', "It waits for Charlie").replace("- **Now at:** Step 8. Correction", "- **Now at:** Step 7. Real run")
+    asked = yes.replace('Yes: "yes"', "It waits for Charlie").replace("- **Now at:** Step 7. Correction", "- **Now at:** Step 6. Real run")
     if rules.human_reason(asked, ["human-doc/2-the-loop.md"]) or not rules.human_reason(asked, ["human-doc/1-your-control.md"]):
-        return "at step 7 a changed file of Charlie's cannot wait for his yes, or it need not be named"
+        return "at step 6 a changed file of Charlie's cannot wait for the yes, or it need not be named"
     if not rules.human_reason(yes.replace('Yes: "yes"', 'No: "no"'), ["human-doc/2-the-loop.md"]):
         return "a no of Charlie's to a changed file of theirs counts as a yes"
     if reason := each_file(rules, full):
@@ -676,7 +763,7 @@ def c_folder(_text):
     if reason:
         return reason
     here = report_here()
-    return rules.human_reason(here, changed_here()) if here and 6 <= at_step(here) <= 11 else None
+    return rules.human_reason(here, changed_here()) if here and 5 <= at_step(here) <= 11 else None
 
 
 BUG = '| made-up | made-up | made-up | Failed: "made-up" |\n'
@@ -753,7 +840,7 @@ def list_in_core(tester):
 def list_elsewhere(tester):
     """The table of another repo is the list itself: a run there cannot be merged when a promise is missing, when there is a second list, or when it changed without Charlie's yes."""
     tester.git = lambda *_words, **_more: "run/made-up"
-    ready = ready_to_merge(sample_report(now="Step 7. Real run")[0])
+    ready = ready_to_merge(sample_report(now="Step 6. Real run")[0])
     two = "| made-up | 2 | when-two | must-two | never-two |\n"
     more, empty, old = ONE_PROMISE + two, f"# The promises\n\n{TOP}", ONE_PROMISE.replace("must-one", "old-one")
     unlike = "# Promises\n\n| # | When | What must happen | What must never happen |\n| --- | --- | --- | --- |\n| 1 | when-one | old-one | never-one |\n| 2 | when-two | must-two | never-two |\n"
@@ -809,7 +896,7 @@ def list_named():
     if rules.table_reason("- **Changed in human-doc:** None\n", then, then):
         return "a report is refused although no promise of core changed"
     here = report_here()
-    return rules.table_reason(here, rules.promises_then(), rules.promises_now()) if here and 7 <= at_step(here) <= 11 else None
+    return rules.table_reason(here, rules.promises_then(), rules.promises_now()) if here and 6 <= at_step(here) <= 11 else None
 
 
 def c_promises(text):
@@ -822,13 +909,13 @@ def c_bug(_text):
     if BUGS not in [rows[0] for rows in tables(section(read("runs/TEMPLATE.md"), "What went wrong"))]:
         return "the report form has no place for what went wrong and why no test case caught it"
     row = '| made-up-bug | made-up-why | made-up-case is new | Failed: "made-up-case" |'
-    full = sample_report(now="Step 7. Real run", went="a promise was broken: back to 4 (once)")[0]
+    full = sample_report(now="Step 6. Real run", went="a promise was broken: back to 4 (once)")[0]
     told = re.sub(r"(?ms)(^## What went wrong\n.*?\n\| --- [^\n]*\n)(?:\|[^\n]*\n)*", lambda found: found[1] + row + "\n", full)
-    quiet = sample_report(now="Step 7. Real run", went="None")[0]
+    quiet = sample_report(now="Step 6. Real run", went="None")[0]
     none = quiet.replace("## What went wrong\n", "## What went wrong\n\nNo bug was found.\n", 1)
     if not rules.bugs_reason(quiet) or not rules.bugs_reason(none.replace("- **Ways back taken:** None", "- **Ways back taken:** a fault in its own promises: back to 5 (once)")):
         return "a bug that Claude found and fixed can stay out of the report"
-    if row not in told or rules.bugs_reason(told) or rules.bugs_reason(none) or rules.bugs_reason(quiet.replace("Step 7. Real run", "Step 5. Build", 1)):
+    if row not in told or rules.bugs_reason(told) or rules.bugs_reason(none) or rules.bugs_reason(quiet.replace("Step 6. Real run", "Step 4. Build", 1)):
         return "a report that tells about its bug, or one without a bug, is refused"
     if not rules.bugs_reason(told.replace(row + "\n", "")) or any(not rules.bugs_reason(told.replace(row, row.replace(cell, "-"))) for cell in ("made-up-why", "made-up-case is new", 'Failed: "made-up-case"')):
         return "a bug that was fixed without a test case, or without a word to Charlie, is not caught"
@@ -845,7 +932,7 @@ def c_bug(_text):
         return "a bug can be written down with an empty line on why no test case caught it"
     for path in reports():
         report = path.read_text(encoding="utf-8")
-        reason = rules.bugs_reason(report) if path.name != "TEMPLATE.md" and (new_rules(path.name, THIS_RUN) or 7 <= at_step(report) < 11 and not re.search("stopped|aborted", field(parts(report)[0][1], "Now at"))) else None
+        reason = rules.bugs_reason(report) if path.name != "TEMPLATE.md" and (new_rules(path.name, THIS_RUN) or 6 <= at_step(report) < 11 and not re.search("stopped|aborted", field(parts(report)[0][1], "Now at"))) else None
         if reason:
             return f"{path.name}: {reason}"
     return first_failing()
@@ -854,6 +941,19 @@ def c_bug(_text):
 OLD = "def a(t):\n    return 1\n\ndef b(t):\n    return 2\n\ndef c(t):\n    return 3\n\nGROUPS = [('g', [('promise-a', a), ('promise-b', b), ('promise-c', c)])]\n"
 OLD_FAULTS = "BREAKS = [('a', 'fault-one', 1), ('a', 'fault-two', 2), ('b', 'fault-three', 3), ('c', 'fault-four', 4)]\n"
 CAUGHT = {"a": ["fault-one", "fault-two"], "b": ["fault-three"], "c": ["fault-four"]}
+
+
+def taken_out(script):
+    """The older test cases and planted faults that are gone in this folder right now. It needs no pass over the planted faults, so a build is caught while it goes on."""
+    was = [script.at_last_run(name) for name in ("test.py", "breaks.py")]
+    return script.lost_cases(was[0], read("test.py"), was[1] or "", read("breaks.py"), {}, {}) if was[0] else []
+
+
+def touched_reason(here, script):
+    """An old test case that is gone while the run still builds, and that Charlie has not said yes to."""
+    if not nine(here) or not 4 <= at_step(here) <= 11:
+        return None
+    return going_reason(here, "\n".join([f"## {NEEDS_YES}", "", *(f"- {line}" for line in taken_out(script))]))
 
 
 def c_gone(_text):
@@ -896,7 +996,7 @@ def c_gone(_text):
         return "TESTED.md does not list the test cases that need Charlie's yes"
     if GOING not in [rows[0] for rows in tables(section(read("runs/TEMPLATE.md"), "Test cases that go or change"))]:
         return "the report form has no place for a test case that goes or changes"
-    full = sample_report(now="Step 7. Real run")[0]
+    full = sample_report(now="Step 6. Real run")[0]
     row = '| Taken out: "promise-b" | made-up-today | made-up-reason | made-up-after | Yes: "yes" |'
     told = re.sub(r"(?ms)(^## Test cases that go or change\n.*?\n\| --- [^\n]*\n)(?:\|[^\n]*\n)*", lambda found: found[1] + row + "\n", full)
     table = f'## {NEEDS_YES}\n\n- Taken out: "promise-b"\n'
@@ -921,6 +1021,197 @@ def c_gone(_text):
     if reason:
         return reason
     here = report_here()
-    if not here or not 6 <= at_step(here) <= 11:
+    if not here or not 4 <= at_step(here) <= 11:
         return None
-    return rules.going_reason(here, read("TESTED.md")) or (rules.stale_reason(ROOT) if at_step(here) >= 7 else None)
+    if reason := rules.touched_reason(here, script):
+        return reason
+    if at_step(here) < 5:
+        return None  # what a test case still catches is counted after the build
+    return rules.going_reason(here, read("TESTED.md")) or (rules.stale_reason(ROOT) if at_step(here) >= 6 else None)
+
+
+def with_table(report, title, head, *rows):
+    """A made-up report with these rows in one of its tables."""
+    top = f"| {' | '.join(head)} |\n|{' --- |' * len(head)}\n"
+    return re.sub(rf"(?ms)^## {title}\n.*?(?=^## )", lambda _old: f"## {title}\n\n{top}{''.join(f'| {row} |{chr(10)}' for row in rows)}\n", report)
+
+
+def moved_to_build(text):
+    """What the script answers when a made-up run is moved from step 3 to the build."""
+    script = load_script("run.py")
+    with tempfile.TemporaryDirectory() as folder:
+        report = Path(folder) / "runs" / "red.md"
+        report.parent.mkdir()
+        (Path(folder) / ".git").mkdir()
+        report.write_text(re.sub(r"(?ms)(^## Step 3\. .*?\n- \*\*What happened:\*\* )[^\n]*", lambda found: f'{found[1]}Charlie: "yes"', text), encoding="utf-8")
+        for step in "123":
+            refused(script.main, ["step", step, str(report)])
+        return refused(script.main, ["step", "4", str(report)])
+
+
+def old_loop(report):
+    """A saved report of a finished run from before the loop had nine steps: the page still shows its ten."""
+    page = load_page()
+    shown = page.build(report)
+    steps = re.findall(r'data-step="(\d+)"', shown)
+    if steps != [str(n) for n in range(1, 11)] or "Tests fail first" not in shown or shown.count('data-go="') < 10 or 'data-way="9-10"' not in shown:
+        return "the page no longer shows a finished run with its ten steps"
+    head, rest = report.split("\n## Step 1. Goal\n", 1)  # without its table of decisions, which would make it wait
+    ships = re.sub(r"(?m)^\|.*\n", "", head).replace("- **Now at:** Finished", "- **Now at:** Step 10. Ship", 1) + "\n## Step 1. Goal\n" + rest
+    try:
+        if not page.opening(ships).endswith(". Now at step 10 of 10, Ship.") or page.waits(ships) or not page.waits(ships.replace("Step 10. Ship", "Step 7. Real run", 1)):
+            return "a run that began with ten steps does not keep them until it is over"
+    except ValueError as stop:
+        return f"a run that began with ten steps cannot be read at its last step: {stop}"
+    script, page_log = load_script("run.py"), [{"at": "2026-01-01T12:00:00+00:00", "step": "7", "turn": "Charlie"}]
+    if script.place(page_log) != "Step 7. Real run" or "6 of 10 steps done" not in page.status_part(page_log, script.when(page_log[0])):
+        return "the log of a run that began with ten steps is read with today's numbers"
+    usual, begun = [{"at": f"2026-01-01T{hour}:00:00+00:00", "step": step, "turn": "Claude"} for hour, step in ((12, "4"), (13, "5"), (14, "6"), (15, "9"), (17, "finished"))], [{"at": "2026-01-01T12:00:00+00:00", "step": "5", "turn": "Claude", "steps": 9}]
+    if script.left(begun, [usual], script.when(begun[0])) != 180:
+        return "the times of the runs with ten steps no longer tell how long a run with nine takes"
+    if script.measured_by(begun, [usual, begun]) != [usual, begun] or script.measured_by(usual, [usual, begun]) != [usual] or script.measured_by(usual, [begun]) != [begun]:
+        return "the page counts other runs than the estimate is based on"
+    half = [{"at": f"2026-01-01T{at}:00+00:00", "step": step, "turn": "Claude", **more} for at, step, more in (("12:00", "4", {}), ("13:00", "5", {}), ("13:10", "5", {"done": 1, "of": 5}))]
+    past = [{**row, "at": f"2026-01-01T{at}:00+00:00"} for row, at in zip(usual, ("12:00", "13:00", "13:40", "14:00", "14:30"))]
+    if round(script.left(half, [past], script.when(half[-1]))) != 90:
+        return "the time of the tests counts as time of the build in a run that began with ten steps"
+    return open_ten(script, page)
+
+
+def open_ten(script, page):
+    """A run that is still open with ten steps keeps their numbers everywhere: in its log, on the page, in the status file and in these checks."""
+    text = re.sub(r"(?m)^## Step ([4-9])\. ", lambda found: f"## Step {int(found[1]) + 1}. ", sample_report(went="Not right, back to 4 (twice)")[0])
+    text = text.replace("## Step 5. Build", "## Step 4. Tests fail first\n\n- **In short:** made-up\n\n## Step 5. Build", 1)
+    now = lambda step: re.sub(r"(?m)^- \*\*Now at:\*\* .*$", f"- **Now at:** Step {step}", text)
+    with tempfile.TemporaryDirectory() as folder:
+        report = Path(folder) / "runs" / "red.md"
+        report.parent.mkdir()
+        report.write_text(text, encoding="utf-8")
+        for step in ("1", "2", "3", "4", "5", "6", "7"):
+            script.move(str(report), step)
+        log = script.read_log(script.log_of(report))
+        if "steps" in log[0] or (log[-1]["step"], log[-1]["turn"]) != ("7", "Charlie") or log[-2]["turn"] != "Claude":
+            return "a run whose report has ten steps is started with nine, or its real run is not Charlie's turn"
+        if refused(script.move, str(report), "10"):
+            return "a run that began with ten steps cannot go to its last one"
+    if [load_script("test.py").at_step(now(step)) for step in ("4. Tests fail first", "5. Build", "7. Real run", "10. Ship")] != [4, 4, 6, 9]:
+        return "the checks read the steps of a run that began with ten as today's"
+    if "8-4" not in page.run_of(now("9. Clean-up"))[4]:
+        return "the page draws the way back of a run that began with ten steps from the wrong step"
+    return None if load_script("schedule/task.py").Run(Path("red.md"), now("6. Evidence"), log).real == 7 else "the status file takes the wrong step for the real run of a run that began with ten"
+
+
+def c_one_question(text):
+    rules, script, page = load_script("test.py").control, load_script("run.py"), load_page()
+    names = ["Goal", "Promises", "Yes", "Build", "Evidence", "Real run", "Correction", "Clean-up", "Ship"]
+    in_text = re.findall(r"(?m)^\| \d\. ([\w -]+?) \|", section(text, "The steps"))
+    if in_text != names or [name for _n, name, *_rest in page.STEPS] != names or list(script.STEPS.values()) != names or re.findall(r"(?m)^## Step \d+\. (.*)$", read("runs/TEMPLATE.md")) != names:
+        return "the loop does not have its nine steps in this order everywhere: " + ", ".join(names)
+    if re.findall(r'data-step="(\d+)"', page.build(sample_report()[0])) != [str(n) for n in range(1, 10)]:
+        return "the page of a new run does not show the nine steps"
+    for words in ("every old test case that would go, be merged or get weaker", "One answer covers both", "leaves it alone until you answer"):
+        if words not in read("human-doc/2-the-loop.md"):
+            return f"human-doc/2-the-loop.md does not say: {words}"
+    if (script.YES.pattern, script.STAYS) != (rules.YES.pattern, rules.STAYS):
+        return "the script that moves a run and the checks do not take the same words for a yes"
+    form = section(read("runs/TEMPLATE.md"), "Step 4. Build")
+    if "**Failed first:**" not in form or not hasattr(rules, "before_build_reason"):
+        return "the report form has no place for what the new test cases said before the build"
+    full = sample_report(now="Step 3. Yes", went="None")[0]
+    row = 'Taken out: "promise-b" | made-up-today | made-up-reason | made-up-after'
+    asked, fine = with_table(full, "Test cases that go or change", GOING, f"{row} | Not asked yet"), with_table(full, "Test cases that go or change", GOING, f'{row} | Yes: "yes"')
+    none = full.replace("## Test cases that go or change\n", f"## Test cases that go or change\n\n{STAYS}\n")
+    idea = 'idea-one | The tests, 1 | No promise: promise 1 | Yes: "yes"'
+    asked, fine, full, none = (with_table(one, SORT, SORT_HEAD, idea) for one in (asked, fine, full, none))
+    for what, line in (("no word on where its ideas go", ()), ("an idea that Claude is not sure about", ("idea-two | None: nothing is near | Not sure | -",)), ("an idea that is not sorted although Charlie said yes", ('idea-two | None: nothing is near | Not sure | Yes: "yes"',)), ("a new promise without a yes", (idea.replace('Yes: "yes"', "-"),)), ("a reworded promise that got a no", (idea.replace("No promise", "The words don't fit").replace('Yes: "yes"', 'No: "leave it"'),))):
+        if "idea" not in moved_to_build(with_table(none, SORT, SORT_HEAD, *line)):
+            return f"the script moves a run to the build with {what}"
+    if said := moved_to_build(with_table(none, SORT, SORT_HEAD, "idea-three | The tests, 1 | A part is missing: promise 1 | -")):
+        return f"a missing part of an old promise needs a yes: {said[:80]}"
+    moved = with_table(full, "Test cases that go or change", GOING, 'Moved: "promise-b" | made-up-today | made-up-reason | made-up-after | For your information')
+    moved = with_table(moved, SORT, SORT_HEAD, idea)
+    for what, report, stops in (("an old test case that Charlie has not answered", asked, True), ("no word on the old test cases", full, True), ("a yes to both", fine, False), ("an old test case that stays because Charlie said no", with_table(fine, "Test cases that go or change", GOING, f'{row} | No: "leave it"'), False), ("a no without Charlie's words", with_table(fine, "Test cases that go or change", GOING, f'{row} | No: "their words"'), True), ("no old test case that changes", none, False), ("a test case that only moves", moved, False)):
+        if bool(rules.before_build_reason(report.replace("- **Now at:** Step 3. Yes", "- **Now at:** Step 4. Build"))) != stops:
+            return f"a run {'may be built' if stops else 'may not be built'} with {what}"
+        if (said := moved_to_build(report)) and not stops or stops and "old test case" not in said:
+            return f"the script {'moves a run to the build' if stops else 'keeps a run from the build'} with {what}: {said[:80]}"
+    built = with_table(sample_report(now="Step 5. Evidence", went="None")[0], "The promises of this run", PROMISED, "1 | w | m | n | New | -", "2 | w | m | n | Unchanged | -")
+    told = re.sub(r"(?m)^- \*\*Failed first:\*\* .*$", '- **Failed first:** 1: "made-up words"', built)
+    if rules.failed_first_reason(told) or rules.failed_first_reason(built.replace("Step 5. Evidence", "Step 4. Build", 1)) or not rules.failed_first_reason(built) or not rules.failed_first_reason(told.replace('1: "made-up words"', "1: it failed")):
+        return "a run is built before its new test case has failed, and nobody notices, or one that did it right is refused"
+    part = with_table(with_table(built, "The promises of this run", PROMISED, "1 | w | m | n | Unchanged | -"), SORT, SORT_HEAD, "idea-one | The tests, 1 | A part is missing: promise 1 | -")
+    shown = re.sub(r"(?m)^- \*\*Failed first:\*\* .*$", '- **Failed first:** 1: "made-up words"', part)
+    if rules.failed_first_reason(shown) or not rules.failed_first_reason(part) or not rules.failed_first_reason(shown.replace("missing: promise 1", "missing")):
+        return "a missing part of an old promise is built before its new test case has failed, and nobody notices"
+    if rules.failed_first_reason(with_table(part.replace("missing: promise 1", "missing"), "What went wrong", BUGS, 'idea-one | why | case | Failed: "x"')):
+        return "a bug that shows how its test case failed has to show it twice"
+    if not rules.failed_first_reason(with_table(part, "What went wrong", BUGS, 'idea-one | why | case | New promise: "x"')):
+        return "a missing part is built although nothing says that its test case failed"
+    breaks, gone = compares(), 'BREAKS = [\n    ("p2", "made-up-fault", swap(P, "a", "b")),\n'
+    before = SimpleNamespace(at_last_run=lambda name: read(name).replace("BREAKS = [\n", gone, 1), lost_cases=breaks.lost_cases)
+    same = SimpleNamespace(at_last_run=read, lost_cases=breaks.lost_cases)
+    builds = none.replace("- **Now at:** Step 3. Yes", "- **Now at:** Step 4. Build", 1)
+    if "made-up-fault" not in (rules.touched_reason(builds, before) or "") or rules.touched_reason(builds, same) or rules.touched_reason(none, before):
+        return "an old test case that is gone while the run builds is not found, or one is found that is still there"
+    for path in reports():
+        if path.name != "TEMPLATE.md" and (reason := rules.failed_first_reason(path.read_text(encoding="utf-8"))):
+            return f"{path.name}: {reason}"
+    if "failed_first_reason" not in inspect.getsource(load_script("test.py").unfinished) or "before_build_reason" not in inspect.getsource(load_script("test.py").unfinished):
+        return "a run of another repo is not held to the question at step 3 before its merge"
+    old = next((path.read_text(encoding="utf-8") for path in reports() if "## Step 10. Ship" in path.read_text(encoding="utf-8") and at_step(path.read_text(encoding="utf-8")) == 11), "")
+    return old_loop(old) if old else "no saved report of ten steps is left"
+
+
+def c_sorting(text):
+    rules = load_script("test.py").control
+    if not hasattr(rules, "sorted_reason") or rows_of(read("runs/TEMPLATE.md").replace("<", ""), SORT, SORT_HEAD) == []:
+        return "the report form has no place for where each idea goes"
+    said = " ".join(read("CLAUDE.md").split())
+    if "Compare each idea and each bug with `human-doc/promises.md` first" not in said:
+        return "a new session is not told to compare an idea with the promises there are"
+    known = {f"{topic}, {number}" for topic, number in numbered(promises_now())}
+    base = with_table(sample_report(now="Step 3. Yes", went="None")[0], "The promises of this run", PROMISED, "1 | w | m | n | New | -", "2 | w | m | n | Changed | old")
+    rows = ['idea-one | The tests, 1 | No promise: promise 1 | Yes: "yes"', 'idea-two | Your control, 2 and The tests, 2 | Two say the same: promise 2 | Yes: "yes"', "bug-one | Shipping, 1 | A part is missing | -", "idea-four | None: nothing is near | Not sure | -"]
+    at = lambda step, *lines: with_table(base, SORT, SORT_HEAD, *lines).replace("- **Now at:** Step 3. Yes", f"- **Now at:** {step}")
+    if reason := rules.sorted_reason(at("Step 3. Yes", *rows), known) or rules.sorted_reason(at("Step 4. Build", *rows[:3]), known):
+        return f"a report is refused that says where each idea goes: {reason}"
+    if not rules.sorted_reason(at("Step 4. Build", *rows), known) or not rules.sorted_reason(at("Step 4. Build", *rows[:3], rows[3].replace("| -", '| Yes: "yes"')), known):
+        return "an idea that Claude is not sure about is built before Charlie answers"
+    wrong = (("no line at all", []), ("a new promise that no idea asks for", rows[1:3]), ("a changed promise that no idea asks for", [rows[0], rows[2]]), ("no closest promise", [rows[0].replace("The tests, 1", "-"), *rows[1:3]]),
+             ("a closest promise that is not there", [rows[0].replace("The tests, 1", "The tests, 99"), *rows[1:3]]), ("a way that nobody knows", [rows[0], rows[1], rows[2].replace("A part is missing", "Somewhere")]),
+             ("a new promise without a yes", [rows[0].replace('Yes: "yes"', "-"), *rows[1:3]]), ("a merge without a yes", [rows[0], rows[1].replace('Yes: "yes"', 'No: "no"'), rows[2]]))
+    for what, lines in wrong:
+        if not rules.sorted_reason(at("Step 4. Build", *lines), known):
+            return f"a report is not refused with {what}"
+    bug = with_table(at("Step 4. Build", *rows[:3]), "What went wrong", BUGS, 'bug-one | why | case | Failed: "x"')
+    if rules.sorted_reason(bug, known) or not rules.sorted_reason(bug.replace('| bug-one | why', '| bug-two | why'), known):
+        return "a bug without a line that says where it goes is not found, or one with it is refused"
+    shown = load_page().build(at("Step 3. Yes", *rows))
+    if "idea-one" not in shown or "Two say the same" not in shown or shown.index("idea-one") > shown.index("What needs Charlie"):
+        return "the page does not tell Charlie where each idea goes"
+    if "sorted_reason" not in inspect.getsource(load_script("test.py").unfinished):
+        return "a run of another repo is not held to the sorting before its merge"
+    mine, gone = at("Step 4. Build", *rows[:3]), {"The tests, 99"}
+    others = [at("Finished", *rows[:3]), at("Step 9. Ship", *rows[:3]), at("Step 5. Evidence, stopped", *rows[:3])]  # a merged report says Ship on main, and a stopped one never says Finished
+    if any(rules.known_to(one, mine, known, gone) for one in others) or rules.known_to(mine, "", known, gone) or rules.known_to(mine, mine, known, gone) != known | gone:
+        return "the report of another run has to name promises of today, or a run may not name the promise that it merges away"
+    if rules.sorted_reason(at("Step 4. Build", *rows[:2], "bug-one | Orders & fills, 1 | The words don\u2019t fit: promise 2 | " + 'Yes: "yes"'), {"Orders & fills", "Orders & fills, 1", *known}):
+        return "a report is refused for the name of a topic, or for the shape of an apostrophe"
+    before = named_in(compares().at_last_run(LIST) or "")
+    for path in reports():
+        if path.name != "TEMPLATE.md" and (reason := rules.sorted_reason(path.read_text(encoding="utf-8"), rules.known_to(path.read_text(encoding="utf-8"), report_here(), known, before))):
+            return f"{path.name}: {reason}"
+    return None
+
+
+def named_in(listed):
+    """Topic and number of each promise in the table of all promises."""
+    return {f"{topic}, {number}" for topic, number in re.findall(r"(?m)^\| ([^|]+?) \| (\d+) \|", listed)}
+
+
+def numbered(promises):
+    """The topic of each promise and its number there."""
+    counted = {}
+    for topic, _promise in promises:
+        counted[topic] = counted.get(topic, 0) + 1
+        yield topic, counted[topic]

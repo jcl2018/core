@@ -18,7 +18,7 @@ import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
-ROOT = named_report = rails_reason = MADE = None  # the folder under test, two helpers of test.py, and the made-up world to copy
+ROOT = named_report = rails_reason = parts = tables = MADE = None  # the folder under test, four helpers of test.py, and the made-up world to copy
 OWNER = "owner@example.invalid"
 SCRIPT = "loop/scripts/adopt.py"
 FAKE = "FAKE0fake" * 4  # every key in these checks is made up from this when they run, so no file holds one
@@ -125,14 +125,14 @@ def at_step(repo, name, step, turn="Claude", *more):
     """A made-up run of a repo in the folder of that repo, at one step."""
     if not (repo / ".git" / "HEAD").read_text().strip().endswith(f"/run/{name}"):
         git(repo, "switch", "-q", "-c", f"run/{name}")
-    write(repo / "runs" / f"{name}.md", named_report(name, {"3": "Step 3. Yes", "5": "Step 5. Build"}.get(step, "Finished")))
-    rows = [{"at": datetime.now().astimezone().isoformat(), "step": step, "turn": turn}, *more]
+    write(repo / "runs" / f"{name}.md", named_report(name, {"3": "Step 3. Yes", "4": "Step 4. Build"}.get(step, "Finished")))
+    rows = [{"at": datetime.now().astimezone().isoformat(), "step": step, "turn": turn, "steps": 9}, *more]
     write(repo / "runs" / f"{name}.times.jsonl", "".join(json.dumps(row) + "\n" for row in rows))
     return repo / "runs" / f"{name}.md"
 
 
 def ship(core, number):
-    """Change the loop of a made-up core on a branch, and merge it the way step 10 does."""
+    """Change the loop of a made-up core on a branch, and merge it the way step 9 does."""
     git(core, "switch", "-q", "--no-track", "-c", f"run/change-{number or 'none'}", "origin/main")
     with (core / "PRINCIPLES.md").open("a", encoding="utf-8", newline="\n") as out:
         out.write("\nOne more rule.\n")
@@ -149,11 +149,27 @@ def ship(core, number):
 def done_report(old, new=""):
     """A real finished report of core, which stands at the clean-up with Charlie's verdict in it, with one thing in it changed."""
     text = (ROOT / "runs" / "2026-12-25-findings-become-runs.md").read_text(encoding="utf-8")
-    text = re.sub(r"(?m)^- \*\*Now at:\*\* .*$", "- **Now at:** Step 9. Clean-up", text)  # that run is over by now
+    text = re.sub(r"(?m)^- \*\*Now at:\*\* .*$", "- **Now at:** Step 8. Clean-up", text)  # that run is over by now
     text = text.replace("\n- **Page:** ", '\n- **Changed in human-doc:** `promises.md`: the promises of this run. Yes: "yes"\n- **Page:** ', 1)  # and this line
     text = text.replace("\n## Step 1. Goal\n", "\n## What went wrong\n\nNo bug was found.\n\n## Step 1. Goal\n", 1)  # the form got this part later
+    text = as_today(text)
     assert old in text
     return text.replace(old, new)
+
+
+def as_today(text):
+    """A saved report of ten steps in the form of today: the tests and the build are one step, and it says where each idea goes and what failed first."""
+    tests, build = (re.search(rf"(?ms)^## Step {n}\. .*?(?=^## )", text)[0] for n in (4, 5))
+    marks = [(row[0], row[4]) for rows in tables(dict(parts(text)).get("The promises of this run", "")) for row in rows[1:] if len(row) == 6]
+    text = re.sub(r"(?m)^## Step (\d+)\. ", lambda n: f"## Step {int(n[1]) - (int(n[1]) > 4)}. ", text.replace(tests, "").replace(build, build.replace("\n- **Evidence:**", "\n- **Failed first:** " + "; ".join(f'{n}: "it is not there"' for n in [n for n, _mark in marks] or ["1"]) + "\n- **Evidence:**", 1)))
+    rows = "".join(f"| idea {n} | None: it is new | {'No promise' if mark == 'New' else chr(84) + 'he words don' + chr(39) + 't fit'}: promise {n} | Yes: \"yes\" |\n" for n, mark in marks if mark in ("New", "Changed")) or "| the goal | The tests, 1 | A part is missing: promise 1 | - |\n"
+    form = "## Where each idea goes\n\n| Idea or bug | Closest promise | Where it goes | Charlie |\n| --- | --- | --- | --- |\n" + rows
+    return text.replace("\n## Step 1. Goal\n", f"\n{form}\n## Test cases that go or change\n\nNo old test case goes or changes.\n\n## Step 1. Goal\n", 1)
+
+
+def sorted_out(text):
+    """A new report in which the one idea of the run goes to a promise that is there already."""
+    return re.sub(r"(?m)^\| <the idea or the bug[^\n]*$", "| idea-one | The tests, 1 | A part is missing: promise 1 | - |", text, count=1)
 
 
 def told_by(call, *words):
@@ -362,7 +378,7 @@ def first_run(home, repo):
     page, real = load(shared / "page.py"), load(shared / "page.py").script
     page.script = lambda name: breaker if name == "breaks" else real(name)
     if "no TESTED.md" not in refused(page.main, ["message", str(report)]):
-        return "in a repo without a table of what is tested the lines for step 7 get no plain word"
+        return "in a repo without a table of what is tested the lines for step 6 get no plain word"
     if "faults.json" not in refused(breaker.main, str(folder)):
         return "a repo without a list of faults gets no plain word"
     write(folder / "tests" / "faults.json", json.dumps([{"what": "no greeting", "where": "The page, 1", "file": "pages/home.txt", "old": "hello", "new": "bye"}]))
@@ -388,11 +404,11 @@ def first_run(home, repo):
         return "the page does not show the tests and the open faults of another repo"
     if "1 <i>of 400 planted faults" not in html or "not counted in another repo" not in html or "First, this run" not in html:
         return "the page does not show the numbers of the tests of another repo, or does not say which one is not counted there"
-    write(report, named_report("first", "Step 7. Real run"))
+    write(report, named_report("first", "Step 6. Real run"))
     asked.clear()
     told = told_by(page.main, ["message", str(report)])
     if "[1 planned](https://github.com/owner/empty/issues" not in told or "Warnings passed" not in told or "repos/owner/core" in str(asked):
-        return "the lines for step 7 of a run in another repo do not hold the open issues of that repo"
+        return "the lines for step 6 of a run in another repo do not hold the open issues of that repo"
     write(report, done_report("# Run report: Findings become runs", "# Run report: The first"))
     if "merged" not in merge(shared, folder) or git(folder, "rev-parse", "origin/main^{tree}") != git(folder, "rev-parse", "HEAD^{tree}"):
         return "the first run of a repo that was empty is not merged"
@@ -430,6 +446,14 @@ def a_drive(_text):
             return "a run in another repo builds before Charlie's yes"
         text = report.read_text(encoding="utf-8").replace("<Charlie's yes and his edits, with his words in quotes: \"...\">", 'Charlie said "yes, build it".')
         write(report, text)
+        if "old test case" not in move("4"):
+            return "a run in another repo builds before the report says which old test cases go"
+        text = text.replace("## Test cases that go or change\n", "## Test cases that go or change\n\nNo old test case goes or changes.\n", 1)
+        write(report, text)
+        if "idea" not in move("4"):
+            return "a run in another repo builds before the report says where each idea goes"
+        text = sorted_out(text)
+        write(report, text)
         if move("4") or move("2") or "yes" not in move("4"):
             return "after Charlie's yes a run in another repo does not go on, or new promises are built on an old yes"
         script.main(["open", "own", "Core's own"]) if refused(script.main, ["open", "own", "Core's own"]) else None
@@ -461,14 +485,14 @@ def waiting(home, script, report):
     if "It goes on when that code is settled" not in shown():
         return "the page does not say what a run in another repo waits for"
     log = script.log_of(other)
-    write(log, log.read_text(encoding="utf-8").replace('"step": "1"', '"step": "6"'))
+    write(log, log.read_text(encoding="utf-8").replace('"step": "1"', '"step": "5"'))
     commit(other.parent.parent)
     if "this run can go on" not in shown():
         return "the page does not say that a run in another repo can go on"
     if "is settled" not in refused(script.main, ["wait", other.stem, "how a letter ends", str(report)]):
         return "a run in another repo waits for code of that repo that is settled"
     now, folder = datetime.now().astimezone(), report.parent.parent
-    log = [{"at": (now - timedelta(hours=1)).isoformat(), "step": "1", "turn": "Claude"}]
+    log = [{"at": (now - timedelta(hours=1)).isoformat(), "step": "1", "turn": "Claude", "steps": 9}]
     for path in (path for path in folder.rglob("*") if path.is_file()):
         os.utime(path, (1, 1))
     if len(script.looked(report, log, now)) != 2:
@@ -513,9 +537,9 @@ def working(home, script, report, folder):
     def merges(wanted):
         told = merge(shared, folder)
         return (f"refused: {wanted}" in told if wanted else "refused" not in told) and (git(folder, "rev-parse", "origin/main^{tree}") == git(folder, "rev-parse", "HEAD^{tree}")) != bool(wanted)
-    verdict = re.search(r"(?ms)^## Step 7\..*?(?=^## )", done_report("## Step 7.", "## Step 7.")).group(0)
+    verdict = re.search(r"(?ms)^## Step 6\..*?(?=^## )", done_report("## Step 6.", "## Step 6.")).group(0)
     template = report.read_text(encoding="utf-8")
-    for text in (template, done_report("Step 9. Clean-up", "Step 5. Build"), done_report("Step 9. Clean-up", "Step 9. Clean-up, aborted"), done_report(verdict, verdict.replace('"', "'")),
+    for text in (template, done_report("Step 8. Clean-up", "Step 4. Build"), done_report("Step 8. Clean-up", "Step 8. Clean-up, aborted"), done_report(verdict, verdict.replace('"', "'")),
                  done_report("- **Files and lines:** ", "- **Files and lines:** <each file with its line count> ")):
         write(report, text)
         if not merges("the run is not finished"):
@@ -545,7 +569,7 @@ def a_safe(_text):
         for name in ("newsletter", "trading"):
             adoption(core).main(["repo", str(home / name)])
             git(home / name, "push", "-q", "origin", "adopt-core:main")
-        report = at_step(repo, "2026-01-02-letter", "5")
+        report = at_step(repo, "2026-01-02-letter", "4")
         write(home / "words.md", "The letter has no end.\n\nWhy no test case caught it: no letter was read to its end.\n")
         find = lambda core, finder, *more, text="No end": refused(core.main, ["find", "fault", "All", finder, text, str(home / "words.md"), *more])
         here, there, sent = runner(core), runner(shared), []
@@ -586,7 +610,7 @@ def a_page(_text):
     with world() as home:
         core, repo = home / "core", home / "newsletter"
         adoption(core).main(["repo", str(repo)])
-        own, other = at_step(core, "blue", "5"), at_step(repo, "red", "3", "Charlie")
+        own, other = at_step(core, "blue", "4"), at_step(repo, "red", "3", "Charlie")
         for script, report in ((core, own), (home / "core-shipped", other), (home / "core-shipped", own)):
             page = load(script / "page.py")
             built = page.write(report)
@@ -598,7 +622,7 @@ def a_page(_text):
                 if not button or its not in button.group(1) or not re.search(rf'<(?:main|template)[^>]*data-run="[^"]*{name}"', html):
                     return f"the page does not show the run of {its} with the name of its repo"
             told = re.search(rf'<(?:main|template)[^>]*data-run="[^"]*red"[^>]*>(.*?)</(?:main|template)>', html, re.S).group(1)
-            line = f"Run: {'Red in newsletter' if report == other else 'Blue'}. Now at step {3 if report == other else 5} of 10"
+            line = f"Run: {'Red in newsletter' if report == other else 'Blue'}. Now at step {3 if report == other else 4} of 9"
             said = told_by(page.main, [str(report)])
             if line not in said or line not in re.sub(r"<[^>]+>", "", html) or ("Red in newsletter" not in said and "red in newsletter" not in said):
                 return "the lines for the chat do not name the repo of a run that is not core's"
@@ -664,7 +688,7 @@ def a_version(_text):
         script.settle()
         if used() != "v1.0.0" or "One more rule" in (shared / "PRINCIPLES.md").read_text(encoding="utf-8"):
             return "another repo uses a core that is still being built"
-        at_step(repo, "red", "5")
+        at_step(repo, "red", "4")
         reason = ship(core, "1.1.0")
         if reason or git(core, "rev-parse", "v1.1.0") != git(core, "rev-parse", "origin/main") or "v1.1.0" not in git(core, "ls-remote", "--tags", "origin"):
             return f"a shipped loop gets no tag on main, here and on GitHub: {reason}"
@@ -675,7 +699,7 @@ def a_version(_text):
         if [word for word in ("1.0.0", "1.1.0", "newsletter", "red") if word not in waiting]:
             return "the page is not told which version all repos use, and which one waits for which run"
         page = load(core / "page.py")
-        own = at_step(core, "blue", "5")
+        own = at_step(core, "blue", "4")
         if "1.1.0 waits for the run red in newsletter" not in page.write(own).read_text(encoding="utf-8"):
             return "the page does not show the version that waits, with the run it waits for"
         at_step(repo, "red", "3", "Charlie")
@@ -693,7 +717,7 @@ def a_version(_text):
             return "a file of another repo changes with a new version"
         known = script.folders(repo)
         script.adopted, script.folders = lambda: [repo], lambda _repo: known
-        for step, held in (("4", True), ("10", True), ("finished", False), ("stopped", False), ("2", False), ("3 aborted", False), ("5 aborted", True)):
+        for step, held in (("4", True), ("9", True), ("finished", False), ("stopped", False), ("2", False), ("3 aborted", False), ("4 aborted", True)):
             at_step(repo, "red", step.split()[0], "Claude", *([{"step": "aborted", "turn": "Charlie"}] if " " in step else []))
             if bool(script.building()) != held:
                 return f"a run at step {step} {'does not hold' if held else 'holds'} a new version back"
@@ -709,9 +733,9 @@ def a_version(_text):
             runner(core, version).main(["step", step, str(own)])
             return re.findall(r"(?m)^- \*\*Made with:\*\* (.*)$", own.read_text(encoding="utf-8"))
         own = at_step(core, "green", "3", "Charlie")
-        write(own, own.read_text(encoding="utf-8").replace('with his words in quotes: "..."', "").replace("## Step 3. Yes\n", '## Step 3. Yes\n\nCharlie: "yes"\n'))
+        write(own, sorted_out(own.read_text(encoding="utf-8")).replace('with his words in quotes: "..."', "").replace("## Step 3. Yes\n", '## Step 3. Yes\n\nCharlie: "yes"\n').replace("## Test cases that go or change\n", "## Test cases that go or change\n\nNo old test case goes or changes.\n", 1))
         made("3", "1.0")
-        if made("4", "2.0") != ["core 1.1.0, gstack 2.0"] or made("5", "2.0") != ["core 1.1.0, gstack 2.0"] or made("6", "3.0") != ["core 1.1.0, gstack 2.0; from step 6: core 1.1.0, gstack 3.0"] or len(made("7", "3.0")[0].split(";")) != 2:
+        if made("4", "2.0") != ["core 1.1.0, gstack 2.0"] or made("4", "2.0") != ["core 1.1.0, gstack 2.0"] or made("5", "3.0") != ["core 1.1.0, gstack 2.0; from step 5: core 1.1.0, gstack 3.0"] or len(made("6", "3.0")[0].split(";")) != 2:
             return "the version a run was built with is written over by a later one"
     return None
 
@@ -833,17 +857,17 @@ def ways_out(home, key):
     git(core, "switch", "-q", "run/2026-01-02-blue")
     write(core / "both.txt", "ours\n")
     commit(core)
-    told = refused(script.main, ["step", "10", str(report)])
+    told = refused(script.main, ["step", "9", str(report)])
     shown = lambda: (told_by(page.main, [str(report)]), (core / "pages" / "live.html").read_text(encoding="utf-8"))
     if told or 'data-share="0"><b>Private things' not in shown()[1]:
-        return f"a run with nothing private in it does not go to step 10, or the page does not show the count: {told[:100]}"
+        return f"a run with nothing private in it does not go to step 9, or the page does not show the count: {told[:100]}"
     script.main(["step", "9", str(report)])
     commit(core)
     subprocess.run(["git", "-C", str(core), "merge", "-q", "other"], capture_output=True)  # both changed one file, so somebody writes how it goes on
     write(core / "both.txt", f"use {key} here\n")
     commit(core)
     before = report.read_text(encoding="utf-8")
-    for step in ("10", "finished"):
+    for step in ("9", "10", "finished"):
         told = refused(script.main, ["step", step, str(report)])
         if "something like a key in both.txt" not in told or key in told or report.read_text(encoding="utf-8") != before:
             return f"a run with a key in it goes to step {step}, or the message does not name the place"
@@ -884,5 +908,5 @@ if __name__ == "__main__":
     else:
         name, MADE, sys.argv = sys.argv[1], sys.argv[3], ["test.py", str(ROOT)]
         tests = load(Path(__file__).resolve().parents[1] / "test.py")
-        named_report, rails_reason = tests.named_report, tests.rails_reason
+        named_report, rails_reason, parts, tables = tests.named_report, tests.rails_reason, tests.parts, tests.tables
         print(json.dumps(globals()[name]("")))
