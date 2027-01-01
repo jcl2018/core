@@ -365,7 +365,7 @@ BREAKS = [
     ("k_offer", "the offer does not say that it waits for Charlie's word", swap(N, "Each of them runs only after " + "Charlie's word.", "They run now.")),
     ("k_offer", "after a merge nobody offers the skills", swap("test.py", 'load_script("run.py").offer(' + '"Next run")', '""')),
     ("k_offer", "a new session is not told how to offer the skills", swap(C, 'python run.py skills "Self-improvement"', "nothing")),
-    ("p2", "step 5 loses its label in the flowchart", swap(H2, '"Step 5: Save the run report and stop"', '"Save the run report and stop"')),
+    ("p2", "step 5 loses its label in the flowchart", swap(H2, '"Step 5: Save the run report and stop', '"Save the run report and stop')),
     ("p2", "Claude's lane is renamed in the flowchart", swap(H2, "subgraph CLAUDE", "subgraph HELPER")),
     ("p2", "the arrow from step 4 to step 5 is removed", swap(H2, "    build --> evidence\n", "")),
     ("p3", "step 5 loses its row in the steps table", sub(P, r"^\| 5\. Evidence \| \|[^\n]*\n", "")),
