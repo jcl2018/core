@@ -3,16 +3,20 @@
 ## Summary
 
 - **Goal:** "in step 1 to 9, automatcially aply these skills"
-- **Result:** Approved on 2026-12-31, and being built
-- **Files and lines:** None yet.
-- **Needs Charlie:** Nothing
+- **Result:** All four promises are kept, and every check passes
+- **Files and lines:** 18 files; about 1,020 lines new and 215 gone, close to half of them test cases
+- **Needs Charlie:** Is the new picture of the loop right, and are the messages in the chat what you wanted?
 - **Now at:** Step 5. Evidence
 - **Made with:** core 1.2.0, gstack 1.114.1.0; from step 4: core 1.3.0, gstack 1.114.1.0
 - **Ways back taken:** None
 - **Changed in human-doc:** `2-the-loop.md`: the skills of each step and the choice of the next run. Yes: "yes to both"; `loop.svg`: the picture that Charlie sent. Yes: "yes to both"; `promises.md`: `Shipping, 3` and `The principles file, 2` have other words, `Skills and messages, 1` and `Skills and messages, 2` are new. Yes: "yes to both"
 - **Page:** https://claude.ai/artifact/RzwMpd4Nxo6newE6hTMqpn
-- **Checker:** Not read yet
+- **Checker:** Read once, not since the last fix
 - **Skill questions:** None
+
+| # | Decision | Claude recommends | Why | Reply |
+| --- | --- | --- | --- | --- |
+| 1 | Is it right? | Yes | All four promises are kept, and this run already sent you its messages in the new way | - |
 
 ## The promises of this run
 
@@ -31,6 +35,16 @@
 | Say in the chat which step it is and what was done | Runs side by side, 1 | No promise: promise 2 | Yes: "yes to both" |
 | Offer the skills outside the nine steps | The principles file, 10 | No promise: promise 3 | Yes: "yes to both" |
 | The picture of the loop shows the skills | The principles file, 2 | The words don't fit: promise 4 | Yes: "yes to both" |
+| A run could jump over a step and its skills | Shipping, 3 | A part is missing | - |
+| "Skipped, no time" counted as a skill that ran | Shipping, 3 | A part is missing | - |
+| After a way back the old findings were told as new ones | Shipping, 3 | A part is missing | - |
+| A new run began without a message | Skills and messages, 1 | A part is missing | - |
+| The message of an aborted run said that it goes on | Skills and messages, 1 | A part is missing | - |
+| A stop could ask you for nothing, or for what it had asked at the stop before | Skills and messages, 1 | A part is missing | - |
+| The picture had lost the ways from a fault and from a correction into self-improvement | The principles file, 2 | A part is missing | - |
+| Words or a box that belong to nobody could stand in the picture, and wrong arrows in the flowchart | The principles file, 2 | A part is missing | - |
+| The page did not mark it when a skill found something new | The status printout, 7 | A part is missing | - |
+| The skills for the next run were offered twice, and the one for the status without being asked | Skills and messages, 2 | A part is missing | - |
 
 ## The pictures of this run
 
@@ -55,15 +69,25 @@ Promises: 1, 2, 3, 4
 
 | Mark | Where | What it says | Result |
 | --- | --- | --- | --- |
-| 1 | b1>c2 | A skill of every run that is missing in the report fails. | planned |
-| 2 | b1>c1 | A step without its message fails. | planned |
-| 3 | a1>b2 | A skill that runs there without a word of Charlie fails. | planned |
-| 4 | a1>b1 | A skill in the picture and not in the rules fails, and the other way round. | planned |
+| 1 | b1>c2 | A skill of every run that is missing in the report fails. | pass |
+| 2 | b1>c1 | A step without its message fails. | pass |
+| 3 | a1>b2 | A skill that runs there without a word of Charlie fails. | pass |
+| 4 | a1>b1 | A skill in the picture and not in the rules fails, and the other way round. | pass |
 
 ## What went wrong
 
 | What went wrong | Why no test case caught it | What happens to the test cases | Failed before the fix |
 | --- | --- | --- | --- |
+| A run could jump over a step and its skills | Only the step that a run leaves was looked at | Added: each step in between is looked at too, and a skipped one needs your words | Failed: "the script lets a run jump over a step" |
+| "Skipped, no time" counted as a skill that ran | The script knew only the words "not run" | Stricter: each skill says "found" and what, or "not run" and why | Failed: "its report says in other words that one did not run: skipped, no time" |
+| After a way back the old findings were told as new ones | The made-up run took the same words for both passes, and the check expected it to pass | Changed: a second pass needs words of its own | Failed: "after a way back the script takes the words of the first pass for those of the second" |
+| A new run began without a message | The check began with a run that was already open | Added: a run is opened and its first words are read | Planted fault: "a run is opened and the chat does not hear it" |
+| The message of an aborted run said that it goes on | No made-up run reached a limit while it moved | Added: a run that is aborted on the way | Planted fault: "the chat hears that an aborted run goes on" |
+| A stop could ask you for nothing, or for what it had asked at the stop before | Only a made-up question was tried | Added: empty words and repeated ones are refused | Failed: "a run may stop for Charlie without saying what it needs" |
+| The picture had lost the ways from a fault and from a correction into self-improvement | They were not in the picture that you sent, and Claude took them out of the check too | Back: both stand in the picture and in the check again | Failed: "the picture of the loop misses an arrow" |
+| Words or a box that belong to nobody could stand in the picture, and wrong arrows in the flowchart | The checks looked only for what has to be there | Added: whatever else stands there fails | Planted fault: "a loose word in the picture says that a step may be skipped" |
+| The page did not mark it when a skill found something new | The older check knew nothing of skills | Added: a changed finding is marked, and each pass is shown | Planted fault: "the page does not mark what a skill found since the last time" |
+| The skills for the next run were offered twice, and the one for the status without being asked | Each place was looked at alone | Added: once after a merge, and the status only when you ask | Failed: "the script does not say which skills fit here and what each gives: Next run" |
 
 ## Test cases that go or change
 
@@ -71,23 +95,42 @@ No old test case goes or changes.
 
 | Test case | What it catches today | Why it goes or changes | What catches it afterwards | Charlie |
 | --- | --- | --- | --- | --- |
+| Moved: the check on the picture of the loop | Steps, words, colours and arrows that are missing or wrong | It reads the new picture that you said yes to. The five ways of self-improvement stand as lines in one box there | The same check, and it also catches words, boxes and arrows that belong to nobody | For your information |
+| Moved: six planted faults on the picture, such as "in the picture a bug does not go back to the tests" | A picture with a wrong way, box or colour | They are aimed at the same things in the new picture | The same faults at their new places | For your information |
+| Moved: the check that the pages and the flowchart have the same arrows, and the planted fault on the name of step 5 | An arrow that one of them misses | The flowchart also shows the next run and self-improvement, and the small picture on the page does not | The same check for the nine steps, and a new one for the other two | For your information |
 
 ## What was delivered
 
 | Promise | New test case | It would catch | Result |
 | --- | --- | --- | --- |
+| 1 | The list of skills is compared with what you said yes to, each at its step | A skill at the wrong step, one too many, or one that is missing | pass |
+| 1 | A run tries to leave each step with one skill left out, without a reason or in empty words | A skill that is missing without a word, or named although it did not run | pass |
+| 1 | A run tries to go on without a skill of every run, and to jump over a step | A step without its skills | pass |
+| 1 | A skill takes part at step 3 | A skill that decides for you | pass |
+| 1 | A second pass with the words of the first | Old findings that look new | pass |
+| 2 | A made-up run goes through all nine steps and one way back, and each message is read | A step without its message, a fourth line, or words that are not on the page | pass |
+| 2 | A new run, an aborted one and one in another repo | A start without a word, a wrong next step, or a missing name of the repo | pass |
+| 2 | A stop without a question, or with the question of the stop before | A message that does not say what it needs from you | pass |
+| 3 | The offer for the next run, for the status and for a bug on main | A skill that runs there by itself, or an offer that leaves one out | pass |
+| 3 | The end of a merge, in core and in another repo | An offer that is missing or comes twice | pass |
+| 4 | The picture, the flowchart and the list are compared | A skill that only one of them shows, one beside the wrong step, or a wrong colour | pass |
+| 4 | A box, a word and an arrow that belong to nobody | A picture that says more than the words | pass |
 
 | # | Promise | What was built | Not covered |
 | --- | --- | --- | --- |
+| 1 | Each step uses its skills | One list in the rules, which the script reads. The report has a field for each step, and no run leaves a step before it is filled | Whether a skill really ran, and how well, no script can see. It sees only what the report says |
+| 2 | A message at each step | The script prints three short lines at each step, in the words of the page | Whether Claude sends them in the chat, no script can see |
+| 3 | Skills outside the steps are only offered | The script names them with what each gives, and says that one runs only after your word | That Claude does not offer them again after a no, no script can see |
+| 4 | The picture shows the skills | The picture after the one you sent, and the flowchart under it with the same skills and arrows. Two arrows from before are back in it: a fault at step 5 and a correction go into self-improvement | Nothing |
 
-- **Totals:** Not yet
-- **For accepting:** Not yet
-- **Against accepting:** Not yet
+- **Totals:** 73 of 73 promises pass; 955 of 956 planted faults caught; 171 open gaps, all listed
+- **For accepting:** Each of the 92 new or changed planted faults is caught. Open runs and the ones in other repos keep their form
+- **Against accepting:** Claude has more to write at each step. This session cannot call the plugin skills by name and follows their files instead; a new session can call them
 - **Faults not fixed:** Not yet
 - **Weak checks:** Not yet
 - **Rests on Claude:** Not yet
 - **Warnings passed:** Not yet
-- **Short list:** Not yet
+- **Short list:** The principles file, 4: merge with The principles file, 7, because both say who decides what. You said yes to that already, and it comes in a later run
 
 ## Step 1. Goal
 
@@ -144,13 +187,13 @@ No old test case goes or changes.
 ## Step 5. Evidence
 
 - **Who:** Claude, with a checker that has a clean context
-- **In short:** -
-- **Skills:** -
-- **What happened:** Waiting for the build.
-- **Evidence:** None yet.
-- **What changed:** Nothing.
-- **Problems and fixes:** None.
-- **Still open:** Nothing.
+- **In short:** all four promises kept; 955 of 956 planted faults caught
+- **Skills:** code-review: found nothing open; /review: found nothing open in its last pass
+- **What happened:** Somebody with a clean context read the change against the four promises and found ten things. After the fixes a second one read it again and found seven more, most of them in the fixes. All seventeen are fixed, each with a test case. Then all planted faults were tried on the whole code. Claude read the last fixes once more; no fresh reader has seen them.
+- **Evidence:** All 73 checks pass. 955 of 956 planted faults are caught, and the one that is missed was missed before this run, too (#14, #16). The real output is `human-doc/loop.svg`, the page, and the messages in the chat since this step began.
+- **What changed:** `run.py`, `page.py`, `test.py`, `tests/control.py`, `tests/adopt.py`, `breaks.py`, `human-doc/loop.svg`, `human-doc/2-the-loop.md` and this report.
+- **Problems and fixes:** The seventeen findings stand in "What went wrong", the small ones together with the big one they belong to. The second reader showed that guessing at words does not work, so a skill now says "found" or "not run" and nothing else.
+- **Still open:** What no script can see: whether a skill really ran, whether the lines are sent, and whether an offer comes again after a no (#198, #199, #200).
 
 ## Step 6. Real run
 
