@@ -12,6 +12,9 @@
     python run.py find KIND "Shipping, 3" "Checker in RUN" "Title" words.md    a finding becomes an open issue
     python run.py close 7 "what closed it"               close the issue of a finding
     python run.py next                                   open one run for the planned faults, or name the one they join
+    python run.py skills "Next run"                      the skills that fit there (or: Status, Self-improvement, or the number of a step)
+
+When a run comes to another step, the first command prints at most three lines for the chat.
 
 Every time comes from the computer's clock. The log lies next to the report, as
 runs/REPORT.times.jsonl, one line for each move. The estimate of the work that is
@@ -46,6 +49,8 @@ STAYS = "No old test case goes or changes."
 YES = re.compile(r'Yes: ["\u201c](?!\W*(?:no|nope|not yet|not now|never|don.t|his words|their words)\W*["\u201d])[^"\u201c\u201d<>]*\w[^"\u201c\u201d<>]*["\u201d]', re.I)  # Claude writes down that it is a yes, and Charlie's words. What they mean is no question for a script; only a bare no is refused
 NO = re.compile(r'No: ["\u201c](?!\W*his words|\W*their words)[^"\u201c\u201d<>]*\w[^"\u201c\u201d<>]*["\u201d]', re.I)  # an answer too: that test case stays as it is
 OVER = ("finished", "stopped")
+LONGEST = 400  # letters in one line for the chat
+NOT_RUN = re.compile(r"(?i)((did not|didn.t) run|skipped|not (needed|used|applicable)|no (time|need)|n/?a)\b|(none|later|unused)\W*$")  # a skill did not run, in other words than "not run, and why"
 WHY_MISSED = "Why no test case caught it:"  # the line that every fault has to answer
 HARD, WARNS = "Hard limit", "Warning"  # the two kinds of lines in 3-guardrails.md
 OF_TESTS = PROMISES, FAULTS, CHECKS, PLANTED = ("Promises", "Planted faults", "Time for all checks", "Time for all planted faults")
@@ -65,6 +70,109 @@ def adoption():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+# ---- the skills inside the steps, and the words for the chat ---------------------
+
+def skills():
+    """The skills of the loop, from the table in PRINCIPLES.md: where each belongs, its name, whose it is, when it runs and what it gives."""
+    about = Path(__file__).with_name("PRINCIPLES.md").read_text(encoding="utf-8").partition("\n## The tools inside the steps\n")[2].partition("\n## ")[0]
+    rows = [[cell.strip().strip("`") for cell in line.strip("| ").split("|")] for line in about.splitlines() if line.startswith("|")]
+    return [row for row in rows if len(row) == 5 and row[1:] != ["---"] * 4 and row[0] != "Step"]
+
+
+def skills_of(step):
+    """The skills of a step by its number, or of a place outside the steps by its name."""
+    return [row for row in skills() if step in (row[0], row[0].split(".")[0])]
+
+
+@functools.cache
+def page_script():
+    """The script of the page: the chat says the same words, cut at the same places."""
+    spec = importlib.util.spec_from_file_location("page", Path(__file__).with_name("page.py"))
+    page = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(page)
+    return page
+
+
+def told_at(text, step, name):
+    """A field of a step in a report as it is after the last pass: the name of that pass, and its items."""
+    part = (re.search(rf"(?ms)^## Step {step}\. .*?(?=^## |\Z)", text) or [""])[0]
+    return (page_script().passes(page_script().field(part, name)) or [("", [])])[-1]
+
+
+def found_by(text, step):
+    """What the report says of each skill of a step: pairs of its name and what it found, or that it did not run."""
+    return [tuple(part.strip() for part in one.partition(": ")[::2]) for one in told_at(text, step, "Skills")[1]]
+
+
+def what_was_done(text, step):
+    """The line for the chat on a step that is over: what was done, and what each skill found that ran."""
+    ran = "; ".join(f"{name}: {words}" for name, words in found_by(text, step) if not words.lower().startswith("not run"))
+    return f"Done: step {step}, {STEPS[step]}: {'; '.join(told_at(text, step, 'In short')[1])}." + (f" Skills: {ran}." if ran else " No skill ran." if skills_of(step) else "")
+
+
+def unsaid(text, step, back=False, visit=1):
+    """Why a run may not leave a step yet: its report says what was done there, and of every skill of the step what it found or why it did not run.
+
+    One of every run has to run before the run goes on. Only a run that goes back may leave it out, with the reason. A later visit has words of its own."""
+    if "- **Skills:**" not in text or step not in STEPS:
+        return None  # a run that began before the steps had their skills
+    told, rows = found_by(text, step), skills_of(step)
+    names = [row[1] for row in rows]
+    if strange := next((name for name, _words in told if name not in names), None):
+        return f'"{strange}" is no skill of step {step}. Only the skills are split by "; "'
+    for _where, name, _whose, when, _gives in rows:
+        words = [words for one, words in told if one == name]
+        if len(words) != 1 or not re.search(r"\w", re.sub(r"(?i)^not run\b", "", words[0])) or "<" in words[0] or words[0].startswith("what it found") or NOT_RUN.match(words[0]):
+            return f"step {step} of its report does not say once what {name} found, or: {name}: not run, and why"
+        if when == "every run" and not back and words[0].lower().startswith("not run"):
+            return f"{name} runs at step {step} in every run, and its report says that it did not"
+    if not told_at(text, step, "In short")[1]:
+        return f"step {step} of its report does not say in short what was done"
+    for name in ("In short", *(["Skills"] if rows else [])):
+        if visit > 1 and told_at(text, step, name)[0] != f"Pass {visit}":
+            return f'the run is at step {step} for the {visit}. time, and "{name}" there does not say it: Pass 1: ... | Pass {visit}: ...'
+    return f"the words on step {step} are too long for the chat: {len(what_was_done(text, step))} letters, and {LONGEST} are allowed" if len(what_was_done(text, step)) > LONGEST else None
+
+
+def stays_at(text, log, step):
+    """Why a run may not go from its step to another one: something is unsaid, a step would be jumped over, or a stop does not say what it needs from Charlie."""
+    last = last_step(log)
+    if "- **Skills:**" not in text or last not in STEPS:
+        return None
+    path = [row["step"] for row in log if row["step"] != "aborted"]
+    if left_out := unsaid(text, last, step in STEPS and int(step) < int(last), sum(one == last and (n == 0 or path[n - 1] != last) for n, one in enumerate(path))):
+        return left_out
+    for between in range(int(last) + 1, int(step) if step in STEPS else len(STEPS) + 1):
+        if STEPS[str(between)] != "Correction" and not (told_at(text, between, "In short")[1] or [""])[0].lower().startswith("skipped"):
+            return f"step {between}, {STEPS[str(between)]}, comes first. Only Charlie can skip a step"
+    if step in STEPS and STEPS[step] in CHARLIES and re.match(r"(?i)(nothing|none|waiting|-|<.*|)\W*$", page_script().field(text, "Needs Charlie")):
+        return f'the line "Needs Charlie" in the summary does not say what step {step} needs from Charlie'
+    return None
+
+
+def message(text, step, before, repo="", reached=""):
+    """The words for the chat when a run comes to a step: at most three short lines, in the words of the page."""
+    now = [row[1:4:2] for row in skills_of(step)]
+    always, others = [name for name, when in now if when == "every run"], [f"{name} ({when})" for name, when in now if when != "every run"]
+    here = f" Skills: {', '.join(always)}{'; ' if always and others else ''}{'when it fits: ' + ', '.join(others) if others else ''}." if now else ""
+    if step in STEPS and STEPS[step] in CHARLIES:
+        here = f" From you: {page_script().field(text, 'Needs Charlie') or 'your answer'}."
+    after = {"3": "after your yes step 4, Build", "6": "step 8, Clean-up, when it is right, or step 7, Correction, when it is not", "7": "back to step 4, Build, or to step 2, Promises, when the want is new",
+             "9": "the merge, and then step 9 is done and the run is finished", "finished": "you choose the next run"}
+    following = f"Next: {after.get(step) or f'step {int(step) + 1}, {STEPS[str(int(step) + 1)]}'}."
+    if reached:
+        here, following = f" The reason: {reached}.", "Next: Claude writes down why, and one solution. The run goes on after your answer."
+    first, rest = page_script().opening(text, repo) + here, " … the rest is on the page."
+    return "\n".join([first if len(first) <= LONGEST else first[:LONGEST - len(rest)] + rest, *([what_was_done(text, before)] if before else []), following])
+
+
+def offer(where):
+    """The skills that fit at a place, one line for each, and that one outside the nine steps runs only after Charlie's word. The one for the status is offered only when Charlie asks for it."""
+    status = lambda row: row[3] == "you ask for status"
+    rows = [row for row in (skills() if where == "Status" else skills_of(where)) if status(row) == (where == "Status")] or sys.exit(f"refused: there are no skills at {where!r}. Take one of: " + ", ".join(dict.fromkeys(row[0] for row in skills())))
+    return "\n".join([*(f"- {name} ({whose}), {when}: {gives}" for _where, name, whose, when, gives in rows), *([] if where[0].isdigit() else ["Each of them runs only after Charlie's word."])])
 
 
 # ---- the log ---------------------------------------------------------------
@@ -261,6 +369,8 @@ def move(report, step, done=None, of=None, what=None, **more):
             sys.exit("refused: nothing is built before Charlie's yes. The run comes from step 3, and step 3 of its report quotes his words.")
         if steps is STEPS and (left_open := unanswered(text)):
             sys.exit(f"refused: nothing is built before Charlie's yes, and it covers the old test cases and the ideas too: {left_open}")
+    if log and (report.resolve().parent.parent / ".git").exists() and step not in ("stopped", "aborted", last_step(log)) and steps is STEPS and (left_out := stays_at(text, log, step)):
+        sys.exit(f"refused: the run does not leave step {last_step(log)} yet: {left_out}")
     old, before = len(log), log[-1].get("turn") if log else None
     try:
         log = looked(report, log, now)  # the time without a sign of work is nobody's
@@ -688,7 +798,8 @@ def open_run(short, name):
     text = re.sub(r"(?s)<!--.*?-->\n\n?", "", text, count=1).replace("<name of the run>", name)
     report.write_text(text, encoding="utf-8", newline="\n")
     move(report, "1")
-    print("\n".join([f"{name}: branch run/{title}, folder {folder}", *(adoption().damaged() if (ROOT / ".git").exists() else [])]))
+    text = report.read_text(encoding="utf-8")
+    print("\n".join([f"{name}: branch run/{title}, folder {folder}", *(adoption().damaged() if (ROOT / ".git").exists() else []), *([message(text, "1", None, HOME.name if HOME else "")] if "- **Skills:**" in text else [])]))
     return folder
 
 
@@ -833,7 +944,7 @@ def main(words):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")  # a sign the computer cannot print stops nothing
     global HOME
-    more = {"open": 4, "find": 7, "close": 4, "next": 2}.get(words[0] if words else "")  # as many words when the last one is a repo
+    more = {"open": 4, "find": 7, "close": 4, "next": 2, "skills": 3}.get(words[0] if words else "")  # as many words when the last one is a repo
     place = Path(words[-1]) if more == len(words) else Path(words[-1]).resolve().parent.parent if words and more is None else None
     HOME = adoption().repo_for_run(place) if place and (more or (place / ".git").exists()) and adoption().first_of(place) != adoption().first_of(ROOT) else None
     if more == len(words):
@@ -847,7 +958,15 @@ def main(words):
         found = adoption().problems(home) if words[1] in ("9", "10", "finished") and (home / ".git").exists() else []  # the last moments before a push that a script sees
         if found:
             sys.exit("refused: this may not go to GitHub. Take it out first; the run goes on.\n" + "\n".join(found))
+        log = read_log(log_of(words[2])) if Path(words[2]).exists() else []
+        before = last_step(log) if log else None
         print(move(words[2], words[1]))
+        text = Path(words[2]).read_text(encoding="utf-8")
+        if words[1] not in OVER[1:] and words[1] != before and "- **Skills:**" in text:
+            last = read_log(log_of(words[2]))[-1]
+            print(message(text, words[1], before, HOME.name if HOME else "", str(last.get("limit")) if last["step"] == "aborted" else ""))
+    elif len(words) == 2 and words[0] == "skills":
+        print(offer(words[1]))
     elif len(words) == 5 and words[0] == "part":
         print(move(words[4], step_of(words[4]), int(words[1]), int(words[2]), words[3]))
     elif len(words) == 2 and words[0] == "stop":

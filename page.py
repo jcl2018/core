@@ -779,6 +779,9 @@ def view(report, tested="", before=None, status="", alarm="", rails=""):
             changed, what = True, what + [f"{len(gone)} {'line' if len(gone) == 1 else 'lines'} removed"]
         if changed:
             moved.append(f"{n}. {step}: {', '.join(what)}")
+        used = passes(field(section(report, f"Step {n}."), "Skills")) if facts else []  # what the skills of the step found, next to what was done
+        if used:
+            body += '<h4>Skills</h4><ul class="skills">' + "".join(f"<li>{esc(item)}</li>" for item in used[-1][1]) + "</ul>"
         if n == 2:
             body += promises(section(report, "Step 2."), None if fresh else before.get("promises", []))
         backs = "".join(

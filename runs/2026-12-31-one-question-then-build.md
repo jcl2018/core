@@ -6,7 +6,7 @@
 - **Result:** Both promises are kept, and every check passes
 - **Files and lines:** 24 files; about 1,230 lines new and 700 taken out, most of them step numbers
 - **Needs Charlie:** Nothing
-- **Now at:** Step 10. Ship
+- **Now at:** Finished
 - **Made with:** core 1.1.1, gstack 1.114.1.0; from step 5: core 1.2.0, gstack 1.114.1.0
 - **Ways back taken:** None
 - **Changed in human-doc:** `1-your-control.md`: two step numbers, and that you see old test cases at step 3. Yes: "yes, merge them and replace the draft". `2-the-loop.md`: nine steps, and the table that says where an idea goes. Yes: "also in the principle write down". `3-guardrails.md`: the message at step 7 is at step 6 now, twice. Yes: "yes, merge them and replace the draft". `loop.svg`: the new picture of the loop. Yes: "update that artifact chart to reflect these changes". `promises.md`: two new promises, The principles file, 9 and The principles file, 10. In these only the step number or the count of steps changed: The principles file, 8; The status printout, 2; The status printout, 5; The status printout, 13; What is tested, 4; What is tested, 5; What is tested, 6; The tests, 1; The tests, 4; The tests, 5; Shipping, 1; Shipping, 2; Shipping, 3; Shipping, 4; Runs side by side, 3; Other repos, 2; The guardrails, 1. Yes: "right yes to both"
